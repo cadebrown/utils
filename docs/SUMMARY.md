@@ -3,6 +3,7 @@
 [What belongs here](scope.md)
 
 # Working together
+- [Review a change](review.md)
 - [Repositories and worktrees](worktrees.md)
 - [Utility design and delivery](utilities.md)
 

@@ -20,3 +20,7 @@ Prefer a complete working example over an empty framework. Keep shared defaults,
 - Test the public feature without any private checkout. Exercise the real behavior and an important failure. For settings, check preview, scope, a second application and recovery in a disposable environment. State exactly which platforms were tested.
 - Update the guide alongside the behavior. For documentation, run `mdbook build`, open the affected page and check navigation and search. Check generated files and the search index for unintended disclosures.
 - Review all intended outgoing changes and new files, including provenance, secrets and public wording. Prepare a focused PR locally with rationale, example, tests and limitations. **Ask before the first public push.** A trusted session may make a scoped local commit after completing and checking an authorized implementation. Offer the proposed PR. Obtain explicit approval for pushing, opening a PR, changing visibility, merging, activating or deploying. Honor authorization already given. Never use a private change as implicit approval for public release.
+
+## Make nontrivial changes reviewable
+
+Use [the PR skill](agents/skills/pull-request/SKILL.md) and [review guide](docs/review.md). Give a short walkthrough and show the real result with synthetic inputs where appropriate. Keep the human decision prominent. State which checks ran and what remains untested. Keep the implementation in a review branch when a PR is requested.

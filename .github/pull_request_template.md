@@ -1,11 +1,21 @@
-## Behavior
+**TL;DR** <!-- In one sentence, what gets easier for the person using this? -->
 
-What can someone do now? Give a reproducible example with synthetic inputs.
+## Walkthrough
+
+<!-- Start with the old behavior, show the new one, and give one small example. -->
+
+## Visual evidence
+
+<!-- For a visible change, add an inline screenshot with alt text or a diagram. Use synthetic data. Otherwise say why a visual would add little. -->
 
 ## Verification
 
-List the commands, platforms, results and any checks still needed.
+<!-- Give commands, platforms, observed results and anything untested. -->
 
-## Ownership and rollout
+## Risks and rollback
 
-Identify mutable settings, compatibility concerns, rollback steps and third-party attribution. Check the diff and fixtures for private identifiers.
+<!-- Include compatibility, permissions, data ownership and how to undo the change. -->
+
+## Review request
+
+<!-- Name the decision or interaction where feedback would help most. -->

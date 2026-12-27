@@ -36,7 +36,7 @@ The twelve roles share their instructions across the four clients that support u
 
 The explorer, extractor, researcher, reviewer, design-critic and infra-scout inspect evidence. Supply the diff or relevant paths if shell use is unavailable. The coder and patcher implement assigned changes. The verifier and nix-doctor may need to run checks that write temporary outputs. The ui-operator follows an agreed interaction path and stops at consequential actions. These instructions leave model selection to the client. Role descriptions alone cannot enforce isolation. Check effective permissions and connected tools on the actual client before delegating sensitive work.
 
-The ten skills have a single source each, rendered under both `.agents/skills/` and [`.claude/skills/`](https://code.claude.com/docs/en/skills). Clients that [search both locations](https://opencode.ai/docs/skills/) can discover the same skill twice. Keep the copies identical. If the directories are already linked together, select only one destination. The profile assumes default user directories. Check custom home variables and instruction overrides before rollout.
+The eleven skills have a single source each, rendered under both `.agents/skills/` and [`.claude/skills/`](https://code.claude.com/docs/en/skills). Clients that [search both locations](https://opencode.ai/docs/skills/) can discover the same skill twice. Keep the copies identical. If the directories are already linked together, select only one destination. The profile assumes default user directories. Check custom home variables and instruction overrides before rollout.
 
 ## Preferences and MCP
 

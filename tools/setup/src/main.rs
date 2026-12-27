@@ -1,5 +1,6 @@
 mod display;
 mod merge;
+mod review;
 mod state;
 mod tui;
 
@@ -48,6 +49,8 @@ enum Command {
     /// Review or apply managed agent settings
     #[command(subcommand)]
     Agents(AgentCommand),
+    /// Summarize committed changes, draft a PR or check a description
+    Review(review::Review),
     /// Print a shell completion script to standard output
     Completions { shell: Shell },
 }
@@ -170,6 +173,7 @@ fn run(command: Command) -> io::Result<bool> {
             }
         }
         Command::Tui => tui::run()?,
+        Command::Review(args) => return review::run(args),
         Command::Agents(action) => return merge::run(matches!(action, AgentCommand::Apply)),
         Command::Completions { shell } => {
             let generator = match shell {

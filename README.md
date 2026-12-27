@@ -14,6 +14,12 @@ cargo run --locked -- status --json
 
 [CLI guide](tools/setup/README.md) · [Merge user settings](tools/setup/merge.md) · [Start a private setup](templates/setup/README.md) · [Rust language project](templates/rust/README.md)
 
+![Interactive terminal showing sample hardware and CPU history](docs/review/tui.png)
+
+## Review a change
+
+Run `just review` for a change map, `just pr-draft` for a Markdown draft and `just pr-check path/to/body.md` to check it. These commands stay local. See the [review guide](docs/review.md) for the automatic checks and a worked example.
+
 ## Choose capabilities
 
 | Area | What it provides |

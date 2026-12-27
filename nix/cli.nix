@@ -10,5 +10,6 @@ in pkgs.rustPlatform.buildRustPackage {
     fileset = lib.fileset.unions [ ../Cargo.toml ../Cargo.lock ../tools/setup ];
   };
   cargoLock.lockFile = ../Cargo.lock;
+  nativeCheckInputs = [ pkgs.git ];
   meta.mainProgram = "setup";
 }

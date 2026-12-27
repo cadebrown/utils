@@ -13,7 +13,7 @@ let
   roles = import ./roles.nix;
   desired = import ./settings.nix { inherit preferences servers; };
   names = attrNames roles;
-  skillNames = [ "deslop" "tldr" "handoff" "environment" "lean" "git-workflow" "native-debug" "mlir" "second-opinion" "source-review" ];
+  skillNames = [ "deslop" "tldr" "handoff" "environment" "lean" "git-workflow" "native-debug" "mlir" "second-opinion" "source-review" "pull-request" ];
   file = name: value: { inherit name value; };
   packages = map (name: pkgs.${name}) packageNames;
   inventory = attrNames (listToAttrs (map (name: file name true) tools));

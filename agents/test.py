@@ -10,7 +10,7 @@ import tomllib
 
 
 ROOT = Path(__file__).resolve().parent
-SKILLS = {"deslop", "environment", "handoff", "tldr", "lean", "git-workflow", "native-debug", "mlir", "second-opinion", "source-review"}
+SKILLS = {"deslop", "environment", "handoff", "tldr", "lean", "git-workflow", "native-debug", "mlir", "second-opinion", "source-review", "pull-request"}
 ROLES = {
     "coder", "explorer", "extractor", "patcher", "researcher", "reviewer", "verifier",
     "worker", "design-critic", "ui-operator", "nix-doctor", "infra-scout",

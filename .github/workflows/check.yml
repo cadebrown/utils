@@ -1,9 +1,17 @@
 name: Check
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   check:
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -13,9 +21,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@d698718aa798980d17dd749f03beae0b51183399
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - run: nix flake check --no-update-lock-file --no-build
       - run: nix develop --no-update-lock-file -c just check
       - run: nix develop --no-update-lock-file -c python3 agents/test.py
       - run: nix build --no-update-lock-file .#setup
-      - run: ./result/bin/setup status --json
+      - run: ./result/bin/setup status --json | jq -e 'has("schemaVersion")'

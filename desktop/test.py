@@ -18,7 +18,10 @@ class DesktopConfig(unittest.TestCase):
 
     def test_niri_bindings_are_unique(self):
         text = (ROOT / 'niri.kdl').read_text()
-        keys = re.findall(r'^\s+([\w+]+)(?:\s+repeat=false)?\s+\{', text, re.M)
+        binds = text.split("binds {", 1)[1]
+        keys = re.findall(r'^\s+([\w+]+)(?:\s+[\w-]+=(?:true|false))*\s+\{', binds, re.M)
+        self.assertIn("XF86AudioRaiseVolume", keys)
+        self.assertIn("Mod+Ctrl+Escape", keys)
         self.assertEqual(len(keys), len(set(keys)))
         self.assertIn('Mod+Shift+9', keys)
         self.assertIn('Mod+Return', keys)
