@@ -1,0 +1,55 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    echo 'usage: lean-pad init leanprover/lean4:vX.Y.Z | lean-pad [--scratch] < input.lean' >&2
+    exit 2
+}
+
+scratch=${LEAN_PAD_DIR:-${XDG_DATA_HOME:-"$HOME/.local/share"}/lean-pad}
+case "$scratch" in
+    /*) ;;
+    *) echo "lean-pad needs an absolute scratch directory" >&2; exit 2 ;;
+esac
+
+case "${1-}" in
+    init)
+        [ "$#" -eq 2 ] || usage
+        case "$2" in
+            leanprover/lean4:v[0-9]*) ;;
+            *) usage ;;
+        esac
+        mkdir -p "$(dirname "$scratch")"
+        # Creation must fail on an existing project, even a partially initialized one.
+        mkdir "$scratch"
+        cd "$scratch"
+        lake "+$2" init Scratch math-lax
+        lake exe cache get
+        exit 0
+        ;;
+    --scratch) [ "$#" -eq 1 ] || usage ;;
+    '') [ "$#" -eq 0 ] || usage ;;
+    *) usage ;;
+esac
+
+if [ "$#" -eq 0 ]; then
+    while :; do
+        if [ -f lakefile.toml ] || [ -f lakefile.lean ]; then
+            exec lake env lean --stdin
+        fi
+        if [ -f lean-toolchain ]; then
+            exec lean --stdin
+        fi
+        [ "$PWD" != / ] || break
+        cd ..
+    done
+fi
+
+if [ ! -f "$scratch/lean-toolchain" ] || {
+    [ ! -f "$scratch/lakefile.toml" ] && [ ! -f "$scratch/lakefile.lean" ]
+}; then
+    echo "No Lean project or initialized scratch directory at $scratch" >&2
+    usage
+fi
+cd "$scratch"
+exec lake env lean --stdin

@@ -1,0 +1,22 @@
+[package]
+name = "setup"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Inspect local hardware and the selected setup inventory"
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+clap_complete = "4.5"
+crossterm = "0.29"
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+rustix = { version = "1", features = ["fs"] }
+unicode-width = "0.2"
+toml_edit = "0.25"
+toml = "1"
+
+[dev-dependencies]
+tempfile = "3"

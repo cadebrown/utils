@@ -1,0 +1,44 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    echo 'Usage: ssh-resume [--mosh] [USER@]HOST [SESSION]'
+    echo 'Create or reattach a remote tmux session (default: main). Detach with Ctrl-b d.'
+}
+
+transport=ssh
+case ${1-} in
+    -h|--help) usage; exit 0 ;;
+    --mosh) transport=mosh; shift ;;
+esac
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+    usage >&2
+    exit 2
+fi
+
+destination=$1
+session=${2-main}
+case "$destination" in
+    ''|-*|@*|*@|*@-*|*@*@*|*[!a-zA-Z0-9@._-]*)
+        echo 'ssh-resume: use an SSH alias, hostname or user@host' >&2
+        exit 2 ;;
+esac
+# SSH joins remote arguments into a shell command. Accept only a simple name.
+case "$session" in
+    ''|-*|*[!a-zA-Z0-9_-]*)
+        echo 'ssh-resume: use letters, digits, underscores or internal hyphens for the session' >&2
+        exit 2 ;;
+esac
+if ! [ -t 0 ] || ! [ -t 1 ]; then
+    echo 'ssh-resume: an interactive terminal is required' >&2
+    exit 2
+fi
+
+# Use a fresh connection without disturbing other clients of a shared master.
+set -- -a -x -S none -o ClearAllForwardings=yes -o StrictHostKeyChecking=yes \
+    -o ConnectTimeout=12 -o ServerAliveInterval=20 -o ServerAliveCountMax=3
+if [ "$transport" = mosh ]; then
+    # Mosh parses --ssh as words. Only the fixed options above go in this string.
+    exec mosh --ssh="ssh $*" -- "$destination" tmux new-session -A -s "$session"
+fi
+exec ssh "$@" -t -- "$destination" tmux new-session -A -s "$session"

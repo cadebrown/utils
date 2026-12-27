@@ -1,0 +1,16 @@
+{
+  "google": {
+    "gmail": "https://gmailmcp.googleapis.com/mcp/v1",
+    "drive": "https://drivemcp.googleapis.com/mcp/v1",
+    "docs": "https://docsmcp.googleapis.com/mcp/v1",
+    "sheets": "https://sheetsmcp.googleapis.com/mcp/v1",
+    "slides": "https://slidesmcp.googleapis.com/mcp/v1",
+    "calendar": "https://calendarmcp.googleapis.com/mcp/v1",
+    "chat": "https://chatmcp.googleapis.com/mcp/v1",
+    "tasks": "https://tasksmcp.googleapis.com/mcp/v1",
+    "people": "https://people.googleapis.com/mcp/v1"
+  },
+  "cloudflare": {
+    "api": "https://mcp.cloudflare.com/mcp"
+  }
+}

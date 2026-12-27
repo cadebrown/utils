@@ -1,0 +1,98 @@
+{
+  "codex": {
+    "command": "codex",
+    "config": ".codex/config.toml",
+    "plugins": "native plugin marketplace",
+    "install": "Nix package: codex"
+  },
+  "claude-code": {
+    "command": "claude",
+    "config": ".claude/settings.json",
+    "plugins": "native plugin marketplace",
+    "install": "Nix package: claude-code",
+    "pluginFile": ".claude/settings.json",
+    "pluginFormat": "claude-enabled"
+  },
+  "cursor-cli": {
+    "command": "cursor-agent",
+    "config": ".cursor/cli-config.json",
+    "plugins": "client-specific",
+    "install": "Nix package: cursor-cli"
+  },
+  "opencode": {
+    "command": "opencode",
+    "config": ".config/opencode/opencode.json",
+    "plugins": "plugin configuration",
+    "install": "Nix package: opencode"
+  },
+  "pi-coding-agent": {
+    "command": "pi",
+    "config": ".pi/agent/settings.json",
+    "plugins": "packages and extensions",
+    "install": "Nix package: pi-coding-agent"
+  },
+  "vscode": {
+    "command": "code",
+    "config": ".vscode/extensions/extensions.json",
+    "plugins": "editor extensions",
+    "install": "Nix package: vscode or vendor distribution",
+    "pluginFile": ".vscode/extensions/extensions.json",
+    "pluginFormat": "editor-extensions"
+  },
+  "gemini-cli": {
+    "command": "gemini",
+    "config": ".gemini/settings.json",
+    "plugins": "extensions",
+    "install": "Legacy option where the account still supports it. Prefer antigravity-cli."
+  },
+  "antigravity": {
+    "command": "antigravity",
+    "config": ".antigravity/extensions/extensions.json",
+    "plugins": "editor extensions",
+    "install": "Nix package: antigravity-ide; vendor distribution on other platforms"
+  },
+  "zed": {
+    "command": "zed",
+    "config": ".config/zed/settings.json",
+    "plugins": "editor extensions",
+    "install": "Nix package: zed-editor where supported; vendor distribution on macOS"
+  },
+  "cursor": {
+    "command": "cursor",
+    "config": ".cursor/extensions/extensions.json",
+    "plugins": "editor extensions",
+    "install": "Nix package: code-cursor; vendor distribution on other platforms",
+    "pluginFile": ".cursor/extensions/extensions.json",
+    "pluginFormat": "editor-extensions"
+  },
+  "kimi": {
+    "command": "kimi",
+    "config": ".kimi/config.toml",
+    "plugins": "client-specific",
+    "install": "Vendor installation; no kimi-cli attribute in the pinned Nix package set"
+  },
+  "devin": {
+    "command": "devin",
+    "config": null,
+    "plugins": "service and client specific",
+    "install": "Vendor service or client; account required"
+  },
+  "grok-build": {
+    "command": "grok",
+    "config": null,
+    "plugins": "client-specific",
+    "install": "Nix package: grok-build"
+  },
+  "copilot": {
+    "command": "copilot",
+    "config": ".copilot/config.json",
+    "plugins": "client-specific",
+    "install": "Nix package: github-copilot-cli"
+  },
+  "antigravity-cli": {
+    "command": "agy",
+    "config": null,
+    "plugins": "vendor extensions",
+    "install": "Nix package: antigravity-cli"
+  }
+}

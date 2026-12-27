@@ -1,0 +1,30 @@
+name: Review
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  review:
+    name: Description and change map
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Review committed changes and the current description
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/body.md"
+          cargo run --quiet --locked --manifest-path Cargo.toml -- review \
+            --base "$BASE" --head "$HEAD_SHA" --body "$RUNNER_TEMP/body.md" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          git diff --check "$BASE...$HEAD_SHA"

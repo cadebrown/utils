@@ -1,0 +1,12 @@
+default:
+    @just --list
+
+plan:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    folder=$(python3 systems/export.py)
+    trap 'rm -rf -- "$folder"' EXIT
+    nix eval --no-update-lock-file --json "path:$folder#inventories"
+
+status:
+    cargo run --locked --manifest-path utils/Cargo.toml -- status

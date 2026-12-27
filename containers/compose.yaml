@@ -1,0 +1,10 @@
+# Run with a locally available image. Do not pull or publish any ports.
+services:
+  probe:
+    image: "${PROBE_IMAGE:-docker.io/library/alpine:3.22}"
+    pull_policy: never
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    user: "65534:65534"
+    command: ["/bin/sh", "-ec", "test -r /etc/os-release && echo container-ok"]
