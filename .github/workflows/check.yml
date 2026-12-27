@@ -1,0 +1,21 @@
+name: Check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@d698718aa798980d17dd749f03beae0b51183399
+      - run: nix flake check --no-update-lock-file --no-build
+      - run: nix develop --no-update-lock-file -c just check
+      - run: nix develop --no-update-lock-file -c python3 agents/test.py
+      - run: nix build --no-update-lock-file .#setup
+      - run: ./result/bin/setup status --json

@@ -1,0 +1,8 @@
+# Refresh only when asked. Keep searches local and lexical.
+update_check = false
+auto_index_on_search = false
+embeddings = false
+include_reasoning = false
+
+[redaction]
+enabled = true

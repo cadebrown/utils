@@ -1,0 +1,644 @@
+//! Explicit, local three-way updates to client-owned settings.
+use rustix::fs::{AtFlags, Mode, OFlags, mkdirat, openat, renameat, unlinkat};
+use serde_json::Value as Json;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    env,
+    fs::File,
+    io::{self, Read, Write},
+    path::Path,
+};
+use toml_edit::{DocumentMut, Item};
+
+pub fn run(apply: bool) -> io::Result<bool> {
+    let home = env::var_os("HOME").ok_or_else(|| io::Error::other("Set HOME first"))?;
+    execute(Path::new(&home), apply, &mut io::stdout().lock())
+}
+
+#[derive(PartialEq)]
+enum Node {
+    Fields(BTreeMap<String, Node>),
+    Json(Json),
+    Toml(toml::Value),
+}
+
+impl From<Json> for Node {
+    fn from(value: Json) -> Self {
+        match value {
+            Json::Object(map) => {
+                Self::Fields(map.into_iter().map(|(k, v)| (k, v.into())).collect())
+            }
+            value => Self::Json(value),
+        }
+    }
+}
+
+impl From<toml::Value> for Node {
+    fn from(value: toml::Value) -> Self {
+        match value {
+            toml::Value::Table(map) => {
+                Self::Fields(map.into_iter().map(|(k, v)| (k, v.into())).collect())
+            }
+            value => Self::Toml(value),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Action {
+    Set,
+    Remove,
+    Local,
+    Conflict,
+}
+
+struct Change {
+    path: Vec<String>,
+    action: Action,
+}
+
+// Only the union of baseline and desired keys is managed. Omitting a section
+// can remove its managed children without erasing new application-owned keys.
+fn compare(
+    path: &mut Vec<String>,
+    base: Option<&Node>,
+    live: Option<&Node>,
+    desired: Option<&Node>,
+    changes: &mut Vec<Change>,
+) {
+    if live == desired {
+        return;
+    }
+    let empty = Node::Fields(BTreeMap::new());
+    if let (Node::Fields(b), Some(Node::Fields(l)), Node::Fields(d)) =
+        (base.unwrap_or(&empty), live, desired.unwrap_or(&empty))
+        && (desired.is_some() || live != base)
+    {
+        for key in b.keys().chain(d.keys()).collect::<BTreeSet<_>>() {
+            path.push(key.clone());
+            compare(path, b.get(key), l.get(key), d.get(key), changes);
+            path.pop();
+        }
+        return;
+    }
+    let action = if base == desired {
+        Action::Local
+    } else if live != base {
+        Action::Conflict
+    } else if desired.is_some() {
+        Action::Set
+    } else {
+        Action::Remove
+    };
+    changes.push(Change {
+        path: path.clone(),
+        action,
+    });
+}
+
+#[derive(Clone, Copy)]
+enum Agent {
+    Codex,
+    Claude,
+}
+
+// serde_json accepts duplicate object keys and silently keeps the last.
+// In valid JSON each unquoted colon denotes exactly one object member.
+fn all_members_retained(text: &str, value: &Json) -> bool {
+    fn members(value: &Json) -> usize {
+        match value {
+            Json::Array(items) => items.iter().map(members).sum(),
+            Json::Object(map) => map.len() + map.values().map(members).sum::<usize>(),
+            _ => 0,
+        }
+    }
+    let mut quoted = false;
+    let mut bytes = text.bytes();
+    let mut count = 0;
+    while let Some(byte) = bytes.next() {
+        match byte {
+            b'\\' if quoted => {
+                bytes.next();
+            }
+            b'"' => quoted = !quoted,
+            b':' if !quoted => count += 1,
+            _ => {}
+        }
+    }
+    count == members(value)
+}
+
+impl Agent {
+    fn file(self) -> &'static str {
+        match self {
+            Self::Codex => "codex.toml",
+            Self::Claude => "claude.json",
+        }
+    }
+
+    fn target(self) -> &'static str {
+        match self {
+            Self::Codex => ".codex/config.toml",
+            Self::Claude => ".claude/settings.json",
+        }
+    }
+
+    fn parse(self, text: &str) -> io::Result<Node> {
+        match self {
+            Self::Codex => text
+                .parse::<toml::Table>()
+                .map(|t| toml::Value::Table(t).into())
+                .map_err(|_| io::Error::other("invalid TOML")),
+            Self::Claude => serde_json::from_str::<Json>(text)
+                .ok()
+                .filter(|v| v.is_object() && all_members_retained(text, v))
+                .map(Node::from)
+                .ok_or_else(|| io::Error::other("expected a JSON object with unique keys")),
+        }
+    }
+
+    fn render(self, live: &str, desired: &str, changes: &[Change]) -> io::Result<String> {
+        let edits = changes
+            .iter()
+            .filter(|c| matches!(c.action, Action::Set | Action::Remove));
+        let invalid = || io::Error::other("cannot safely represent settings change");
+        match self {
+            Self::Claude => {
+                let mut doc: Json = serde_json::from_str(live).map_err(|_| invalid())?;
+                let source: Json = serde_json::from_str(desired).map_err(|_| invalid())?;
+                for change in edits {
+                    let (key, parents) = change.path.split_last().ok_or_else(invalid)?;
+                    let mut dst = &mut doc;
+                    let mut src = &source;
+                    for part in parents {
+                        dst = dst.get_mut(part).ok_or_else(invalid)?;
+                        src = &src[part];
+                    }
+                    let map = dst.as_object_mut().ok_or_else(invalid)?;
+                    if change.action == Action::Remove {
+                        map.shift_remove(key);
+                    } else {
+                        map.insert(key.clone(), src.get(key).ok_or_else(invalid)?.clone());
+                    }
+                }
+                Ok(serde_json::to_string_pretty(&doc)? + "\n")
+            }
+            Self::Codex => {
+                let mut doc = live.parse::<DocumentMut>().map_err(|_| invalid())?;
+                let source = desired.parse::<DocumentMut>().map_err(|_| invalid())?;
+                for change in edits {
+                    let (key, parents) = change.path.split_last().ok_or_else(invalid)?;
+                    let mut dst = doc.as_item_mut();
+                    let mut src = Some(source.as_item());
+                    for part in parents {
+                        dst = dst.get_mut(part).ok_or_else(invalid)?;
+                        src = src.and_then(|s| s.get(part));
+                    }
+                    let inline = dst.is_inline_table();
+                    let table = dst.as_table_like_mut().ok_or_else(invalid)?;
+                    if change.action == Action::Remove {
+                        table.remove(key);
+                        continue;
+                    }
+                    let mut item = src.and_then(|s| s.get(key)).ok_or_else(invalid)?.clone();
+                    if inline {
+                        item = Item::Value(item.into_value().map_err(|_| invalid())?);
+                    }
+                    if let Some(old) = table.get_mut(key) {
+                        if let (Some(a), Some(b)) = (old.as_value(), item.as_value_mut()) {
+                            *b.decor_mut() = a.decor().clone();
+                        }
+                        *old = item;
+                    } else {
+                        if let Some(v) = item.as_value_mut() {
+                            v.decor_mut().clear();
+                        }
+                        table.insert(key, item);
+                    }
+                }
+                Ok(doc.to_string())
+            }
+        }
+    }
+}
+
+const LIMIT: u64 = 4 * 1024 * 1024;
+
+fn read(file: File) -> io::Result<String> {
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::other("expected a regular settings file"));
+    }
+    let mut text = String::new();
+    file.take(LIMIT + 1).read_to_string(&mut text)?;
+    if text.len() as u64 > LIMIT {
+        return Err(io::Error::other("settings exceed 4 MiB"));
+    }
+    Ok(text)
+}
+
+fn desired(home: &Path, agent: Agent) -> io::Result<Option<String>> {
+    // Read-only input may be a link to a managed generation.
+    let path = home.join(".config/setup/desired").join(agent.file());
+    let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    match rustix::fs::open(&path, flags, Mode::empty()) {
+        Ok(fd) => read(fd.into()).map(Some),
+        Err(rustix::io::Errno::NOENT) if !path.is_symlink() => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+// Each component below HOME is a fixed literal. Anchor both reads and rename
+// to a directory descriptor so a replaced ancestor cannot redirect a write.
+fn directory(home: &Path, relative: &str, create: bool) -> io::Result<File> {
+    let mut dir = File::open(home)?;
+    let flags = OFlags::DIRECTORY | OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    for part in relative.split('/') {
+        let fd = match openat(&dir, part, flags, Mode::empty()) {
+            Err(rustix::io::Errno::NOENT) if create => {
+                mkdirat(&dir, part, Mode::RWXU)?;
+                openat(&dir, part, flags, Mode::empty())?
+            }
+            other => other?,
+        };
+        dir = fd.into();
+    }
+    Ok(dir)
+}
+
+fn contents(dir: &File, name: &str) -> io::Result<Option<String>> {
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
+    match openat(dir, name, flags, Mode::empty()) {
+        Ok(fd) => read(fd.into()).map(Some),
+        Err(rustix::io::Errno::NOENT) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn snapshot(home: &Path, relative: &str) -> io::Result<Option<String>> {
+    let (parent, name) = relative.rsplit_once('/').unwrap();
+    match directory(home, parent, false) {
+        Ok(dir) => contents(&dir, name),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+fn changed() -> io::Error {
+    io::Error::other("settings changed during planning, run setup agents diff again")
+}
+
+fn replace(home: &Path, relative: &str, before: Option<&str>, after: &str) -> io::Result<()> {
+    let (parent, name) = relative.rsplit_once('/').unwrap();
+    let dir = directory(home, parent, true)?;
+    let tmp = format!(".setup-{name}-{}.tmp", std::process::id());
+    let flags = OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let mut file = File::from(openat(&dir, &tmp, flags, Mode::RUSR | Mode::WUSR)?);
+    let result = (|| -> io::Result<()> {
+        file.write_all(after.as_bytes())?;
+        file.sync_all()?;
+        if contents(&dir, name)?.as_deref() != before {
+            return Err(changed());
+        }
+        renameat(&dir, &tmp, &dir, name)?;
+        Ok(())
+    })();
+    if result.is_err() {
+        unlinkat(&dir, &tmp, AtFlags::empty())?;
+    }
+    result
+}
+
+struct Plan {
+    agent: Agent,
+    baseline: String,
+    base: Option<String>,
+    live: Option<String>,
+    wanted: String,
+    output: Option<String>,
+    changes: Vec<Change>,
+}
+
+impl Plan {
+    fn build(home: &Path, agent: Agent, wanted: String) -> io::Result<Self> {
+        let baseline = format!(".local/state/setup/agents/{}", agent.file());
+        let base = snapshot(home, &baseline)?;
+        let live = snapshot(home, agent.target())?;
+        let empty = match agent {
+            Agent::Codex => "",
+            Agent::Claude => "{}",
+        };
+        let old = base.as_deref().unwrap_or(empty);
+        let current = live.as_deref().unwrap_or(empty);
+        let parse = |s, role| {
+            agent
+                .parse(s)
+                .map_err(|e| io::Error::other(format!("{role}: {e}")))
+        };
+        let mut changes = Vec::new();
+        compare(
+            &mut Vec::new(),
+            Some(&parse(old, "baseline")?),
+            Some(&parse(current, "live")?),
+            Some(&parse(&wanted, "desired")?),
+            &mut changes,
+        );
+        let mut output = None;
+        if changes
+            .iter()
+            .any(|c| matches!(c.action, Action::Set | Action::Remove))
+        {
+            let text = agent.render(current, &wanted, &changes)?;
+            if text.len() as u64 > LIMIT {
+                return Err(io::Error::other("merged settings exceed 4 MiB"));
+            }
+            parse(&text, "merged output")?;
+            output = Some(text);
+        }
+        Ok(Self {
+            agent,
+            baseline,
+            base,
+            live,
+            wanted,
+            output,
+            changes,
+        })
+    }
+
+    fn check(&self, home: &Path) -> io::Result<()> {
+        if desired(home, self.agent)?.as_ref() != Some(&self.wanted)
+            || snapshot(home, &self.baseline)? != self.base
+            || snapshot(home, self.agent.target())? != self.live
+        {
+            return Err(changed());
+        }
+        Ok(())
+    }
+
+    fn apply(&self, home: &Path) -> io::Result<()> {
+        self.check(home)?;
+        if let Some(text) = &self.output {
+            replace(home, self.agent.target(), self.live.as_deref(), text)?;
+        }
+        if snapshot(home, self.agent.target())?.as_ref()
+            != self.output.as_ref().or(self.live.as_ref())
+        {
+            return Err(changed());
+        }
+        if self.base.as_ref() != Some(&self.wanted) {
+            replace(home, &self.baseline, self.base.as_deref(), &self.wanted)?;
+        }
+        Ok(())
+    }
+}
+
+fn execute(home: &Path, apply: bool, out: &mut impl Write) -> io::Result<bool> {
+    if !home.is_absolute() {
+        return Err(io::Error::other("HOME must be absolute"));
+    }
+    let mut plans = Vec::new();
+    let mut conflict = false;
+    for agent in [Agent::Codex, Agent::Claude] {
+        let Some(wanted) = desired(home, agent)? else {
+            continue;
+        };
+        let plan = Plan::build(home, agent, wanted)
+            .map_err(|e| io::Error::other(format!("{}: {e}", agent.file())))?;
+        for change in &plan.changes {
+            let action = match change.action {
+                Action::Set => "set",
+                Action::Remove => "remove",
+                Action::Local => "keep local",
+                Action::Conflict => {
+                    conflict = true;
+                    "conflict"
+                }
+            };
+            let path = change
+                .path
+                .iter()
+                .map(|s| {
+                    if !s.is_empty()
+                        && s.len() <= 64
+                        && s.chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                    {
+                        s.as_str()
+                    } else {
+                        "<key>"
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(".");
+            writeln!(out, "{}: {action} {path}", agent.file())?;
+        }
+        if plan.base.as_ref() != Some(&plan.wanted) {
+            writeln!(out, "{}: update baseline", agent.file())?;
+        } else if plan.changes.is_empty() {
+            writeln!(out, "{}: unchanged", agent.file())?;
+        }
+        plans.push(plan);
+    }
+    if plans.is_empty() {
+        return Err(io::Error::other(
+            "no desired settings in ~/.config/setup/desired",
+        ));
+    }
+    if conflict {
+        writeln!(out, "Resolve conflicts before applying. No files changed.")?;
+        return Ok(false);
+    }
+    if apply {
+        for plan in &plans {
+            plan.check(home)?;
+        }
+        for plan in plans {
+            plan.apply(home)?;
+        }
+        writeln!(out, "Settings verified.")?;
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        fs,
+        os::unix::fs::{MetadataExt, symlink},
+    };
+    use tempfile::TempDir;
+
+    const CODEX: &str = ".config/setup/desired/codex.toml";
+    const CLAUDE: &str = ".config/setup/desired/claude.json";
+    const BASE: &str = ".local/state/setup/agents/codex.toml";
+
+    fn write(home: &Path, name: &str, text: &str) {
+        let path = home.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn attempt(home: &Path, apply: bool, expected: bool) -> String {
+        let mut out = Vec::new();
+        assert_eq!(execute(home, apply, &mut out).unwrap(), expected);
+        String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn adopt_toml_preserve_comments_and_unmanaged_values_then_recover() {
+        let tmp = TempDir::new().unwrap();
+        let h = tmp.path();
+        let target = Agent::Codex.target();
+        let first = "[features]\nalpha = true\n";
+        let live = "# note\ncache = 0xA\n[features]\n# keep\nalpha = true # inline\nbeta = 4\n";
+        write(h, CODEX, first);
+        write(h, target, live);
+        attempt(h, false, true);
+        assert!(!h.join(".local").exists());
+        attempt(h, true, true);
+        assert_eq!(fs::read_to_string(h.join(target)).unwrap(), live);
+        write(h, CODEX, "[features]\nalpha = false\n");
+        attempt(h, true, true);
+        assert_eq!(
+            fs::read_to_string(h.join(target)).unwrap(),
+            live.replace("true", "false")
+        );
+        for name in [target, BASE] {
+            let path = h.join(name);
+            let meta = path.metadata().unwrap();
+            assert_eq!(meta.mode() & 0o777, 0o600);
+            attempt(h, true, true);
+            assert_eq!(path.metadata().unwrap().ino(), meta.ino());
+        }
+        write(h, CODEX, first);
+        attempt(h, true, true);
+        assert_eq!(fs::read_to_string(h.join(target)).unwrap(), live);
+        write(h, CODEX, "");
+        attempt(h, true, true);
+        let doc = fs::read_to_string(h.join(target))
+            .unwrap()
+            .parse::<toml::Table>()
+            .unwrap();
+        assert_eq!(doc["features"]["beta"].as_integer(), Some(4));
+        assert!(doc["features"].get("alpha").is_none());
+    }
+
+    #[test]
+    fn local_edits_and_deletions_survive_until_both_change() {
+        let tmp = TempDir::new().unwrap();
+        let h = tmp.path();
+        let target = Agent::Claude.target();
+        write(h, CLAUDE, r#"{"options":{"x":1,"y":2,"z":3},"list":[1]}"#);
+        attempt(h, true, true);
+        let live = r#"{"options":{"x":4,"z":3,"extra":null},"list":[2]}"#;
+        write(h, target, live);
+        write(h, CLAUDE, r#"{"options":{"x":1,"y":2,"z":5},"list":[1]}"#);
+        let report = attempt(h, true, true);
+        assert!(report.contains("keep local options.y"));
+        let settings: Json =
+            serde_json::from_str(&fs::read_to_string(h.join(target)).unwrap()).unwrap();
+        assert_eq!(
+            settings,
+            serde_json::json!({"options":{"x":4,"z":5,"extra":null},"list":[2]})
+        );
+        write(h, CLAUDE, r#"{"options":{"x":2,"y":3,"z":5},"list":[3]}"#);
+        let report = attempt(h, true, false);
+        for key in ["options.x", "options.y", "list"] {
+            assert!(report.contains(&format!("conflict {key}")));
+        }
+        // Explicitly choose the local version, then remove its managed values.
+        write(h, CLAUDE, r#"{"options":{"x":4,"z":5},"list":[2]}"#);
+        attempt(h, true, true);
+        write(h, CLAUDE, "{}");
+        attempt(h, true, true);
+        let settings: Json =
+            serde_json::from_str(&fs::read_to_string(h.join(target)).unwrap()).unwrap();
+        assert_eq!(settings, serde_json::json!({"options":{"extra":null}}));
+    }
+
+    #[test]
+    fn refuse_redirected_writes_and_stale_plans() {
+        let tmp = TempDir::new().unwrap();
+        let h = tmp.path();
+        let target = Agent::Codex.target();
+        let text = "model = 'demo'";
+        write(h, CODEX, text);
+        let plan = Plan::build(h, Agent::Codex, text.into()).unwrap();
+        write(h, target, "# intervening change");
+        assert!(plan.apply(h).is_err());
+        assert!(!h.join(BASE).exists());
+        fs::remove_file(h.join(target)).unwrap();
+        symlink(h.join(CODEX), h.join(target)).unwrap();
+        assert!(execute(h, true, &mut Vec::new()).is_err());
+        fs::remove_file(h.join(target)).unwrap();
+        symlink(h.join(".config"), h.join(".local")).unwrap();
+        assert!(execute(h, true, &mut Vec::new()).is_err());
+        assert!(!h.join(target).exists());
+        assert!(!h.join(".config/state").exists());
+    }
+
+    #[test]
+    fn merge_inline_and_dotted_toml_and_compare_values_semantically() {
+        let tmp = TempDir::new().unwrap();
+        let h = tmp.path();
+        let target = Agent::Codex.target();
+        write(h, target, "features = { a = 0xf, b = 2 }\np.q = 'keep'\n");
+        write(h, CODEX, "[features]\na = 15\nc = 1\n[p]\nr = true\n");
+        attempt(h, true, true);
+        let doc = fs::read_to_string(h.join(target))
+            .unwrap()
+            .parse::<toml::Table>()
+            .unwrap();
+        assert_eq!(doc["features"]["a"].as_integer(), Some(15));
+        assert_eq!(doc["features"]["b"].as_integer(), Some(2));
+        assert_eq!(doc["features"]["c"].as_integer(), Some(1));
+        assert_eq!(doc["p"]["q"].as_str(), Some("keep"));
+        assert_eq!(doc["p"]["r"].as_bool(), Some(true));
+    }
+
+    #[test]
+    fn reject_duplicate_members_before_rewriting_other_keys() {
+        let tmp = TempDir::new().unwrap();
+        let h = tmp.path();
+        let live = r#"{"items":[{"a": 1,"\u0061": 2}]}"#;
+        write(h, Agent::Claude.target(), live);
+        write(h, CLAUDE, r#"{"theme":"dark"}"#);
+        assert!(execute(h, true, &mut Vec::new()).is_err());
+        assert_eq!(
+            fs::read_to_string(h.join(Agent::Claude.target())).unwrap(),
+            live
+        );
+        assert!(
+            Agent::Claude
+                .parse(r#"{"a:b":["one:\"two",{"c":1}]}"#)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn redact_values_and_dynamic_paths_even_on_errors() {
+        let tmp = TempDir::new().unwrap();
+        let h = tmp.path();
+        write(h, CODEX, "[projects.'/demo/private']\nexample = 'hidden'");
+        write(
+            h,
+            Agent::Codex.target(),
+            "[projects.'/demo/private']\nexample = 'local-example'",
+        );
+        let report = attempt(h, true, false);
+        assert!(
+            !report.contains("private")
+                && !report.contains("hidden")
+                && !report.contains("local-example")
+        );
+        write(h, CODEX, "invalid = 'hidden");
+        assert!(
+            !execute(h, true, &mut Vec::new())
+                .unwrap_err()
+                .to_string()
+                .contains("hidden")
+        );
+        assert!(!h.join(BASE).exists());
+    }
+}

@@ -1,0 +1,15 @@
+[book]
+title = "utils"
+language = "en"
+src = "docs"
+
+[build]
+create-missing = false
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "coal"
+no-section-label = true
+
+[output.html.print]
+enable = false

@@ -1,0 +1,67 @@
+{ preferences, servers }:
+let
+  inherit (builtins) all attrNames concatStringsSep elem filter isAttrs isList
+    isString listToAttrs map mapAttrs match toJSON;
+  only = allowed: attrs: all (key: elem key allowed) (attrNames attrs);
+  variable = name: isString name && match "[A-Za-z_][A-Za-z0-9_]*" name != null;
+  reference = name: "$" + "{${name}}";
+  validServer = name: server:
+    match "[A-Za-z0-9_-]+" name != null && isAttrs server &&
+    (if server ? command then
+      only [ "command" "args" "envVars" ] server &&
+      isString server.command && server.command != "" &&
+      isList (server.args or [ ]) && all isString (server.args or [ ]) &&
+      isList (server.envVars or [ ]) && all variable (server.envVars or [ ])
+    else
+      only [ "url" "bearerTokenEnvVar" ] server && isString (server.url or null) &&
+      match "(https://[A-Za-z0-9._-]+|http://(localhost|127[.]0[.]0[.]1))(:[0-9]+)?(/[^[:space:]?#]*)?" server.url != null &&
+      (!(server ? bearerTokenEnvVar) || variable server.bearerTokenEnvVar));
+  codexServer = _: server:
+    if server ? command then {
+      inherit (server) command;
+      args = server.args or [ ];
+      env_vars = server.envVars or [ ];
+    } else { inherit (server) url; } // (if server ? bearerTokenEnvVar then {
+      bearer_token_env_var = server.bearerTokenEnvVar;
+    } else { });
+  claudeServer = _: server:
+    if server ? command then {
+      type = "stdio";
+      inherit (server) command;
+      args = server.args or [ ];
+      env = listToAttrs (map (name: { inherit name; value = reference name; }) (server.envVars or [ ]));
+    } else { type = "http"; inherit (server) url; } // (if server ? bearerTokenEnvVar then {
+      headers.Authorization = "Bearer ${reference server.bearerTokenEnvVar}";
+    } else { });
+
+  # TOML supports JSON-style strings, but uses '=' for members of inline tables.
+  value = x:
+    if isList x then "[" + concatStringsSep ", " (map value x) + "]"
+    else if isAttrs x then "{ " + concatStringsSep ", " (map (assignment x) (attrNames x)) + " }"
+    else if elem (builtins.typeOf x) [ "bool" "int" "float" "string" ] then toJSON x
+    else throw "Unsupported TOML preference type";
+  assignment = set: key: "${toJSON key} = ${value set.${key}}";
+  table = path: set:
+    let keys = attrNames set;
+    in concatStringsSep "\n" (
+      (if path == [ ] then [ ] else [ "[${concatStringsSep "." (map toJSON path)}]" ])
+      ++ map (assignment set) (filter (k: !isAttrs set.${k}) keys)
+      ++ map (k: table (path ++ [ k ]) set.${k}) (filter (k: isAttrs set.${k}) keys)
+    );
+  codex = preferences.codex or { };
+  claude = preferences.claude or { };
+  codexSettings = codex // {
+    agents = { max_depth = 2; } // (codex.agents or { });
+  } // (if servers == { } then { } else { mcp_servers = mapAttrs codexServer servers; });
+  claudeSettings = claude // {
+    env = { CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH = "2"; } // (claude.env or { });
+  };
+in
+assert only [ "codex" "claude" ] preferences;
+assert !(codex ? mcp_servers) && !(claude ? mcpServers);
+assert all (name: validServer name servers.${name}) (attrNames servers);
+{
+  ".config/setup/desired/codex.toml" = table [ ] codexSettings + "\n";
+  ".config/setup/desired/claude.json" = toJSON claudeSettings + "\n";
+  ".config/setup/desired/claude-mcp.json" = toJSON { mcpServers = mapAttrs claudeServer servers; } + "\n";
+}

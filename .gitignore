@@ -1,0 +1,25 @@
+# Local build output
+/book/
+/result
+/result-*
+.DS_Store
+
+# Local inputs and session material
+/.local/
+/.private/
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+*.pem
+*.agekey
+*.1pux
+*.kdbx
+*.sqlite*
+*.tfstate*
+
+/target/
+
+__pycache__/
