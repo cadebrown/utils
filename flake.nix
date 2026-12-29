@@ -18,6 +18,14 @@
         in {
           inherit (self.packages.${system}) setup;
           inventory = pkgs.writeText "inventory.json" (builtins.deepSeq profile.files (builtins.toJSON profile.inventory));
+        } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          niri = let
+            file = options: pkgs.writeText "keyboard.kdl" (import ./desktop/render.nix options).niri;
+          in pkgs.runCommand "niri-config-check" { nativeBuildInputs = [ pkgs.niri ]; } ''
+            niri validate -c ${file {}}
+            niri validate -c ${file { clipboardHistory = true; }}
+            touch "$out"
+          '';
         });
       devShells = each (system: let pkgs = import nixpkgs { inherit system; }; in {
         default = pkgs.mkShell { packages = with pkgs; [ rustc cargo clippy rustfmt just python3 mdbook git tmux openssh ]; };

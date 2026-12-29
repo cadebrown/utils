@@ -38,3 +38,24 @@ pr-draft base="origin/main":
 # Check a completed PR body without contacting GitHub
 pr-check file base="origin/main":
     cargo run --quiet --locked --manifest-path Cargo.toml -- review --base "{{base}}" --body "{{file}}"
+
+# Inspect supplied shortcuts without reading live desktop settings
+[positional-arguments]
+keys *args:
+    cargo run --quiet --locked -- keys "$@"
+
+# Verify the native examples and macOS settings without activation
+desktop-check:
+    nix eval --json --file ./desktop/check.nix
+    python3 desktop/test_darwin.py
+
+# Recreate the checked-in native examples from the shortcut catalog
+desktop-render:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    temp=$(mktemp -d)
+    trap 'rm -r -- "$temp"' EXIT
+    nix eval --impure --raw --expr '(import ./desktop/render.nix {}).niri' > "$temp/niri.kdl"
+    nix eval --impure --raw --expr '(import ./desktop/render.nix {}).omniwm' > "$temp/settings.luau"
+    cp "$temp/niri.kdl" desktop/niri.kdl
+    cp "$temp/settings.luau" desktop/settings.luau

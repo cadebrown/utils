@@ -20,6 +20,10 @@ cargo run --locked -- status --json
 
 Run `just review` for a change map, `just pr-draft` for a Markdown draft and `just pr-check path/to/body.md` to check it. These commands stay local. See the [review guide](docs/review.md) for the automatic checks and a worked example.
 
+## Desktop shortcuts
+
+Run `just keys "workspace 7"` to compare macOS and Linux. Export a searchable offline reference with `just keys --html > keys.html`. See [desktop configuration](desktop/README.md) for overrides and validation.
+
 ## Choose capabilities
 
 | Area | What it provides |

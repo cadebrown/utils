@@ -1,4 +1,5 @@
 mod display;
+mod keys;
 mod merge;
 mod review;
 mod state;
@@ -44,6 +45,8 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Look up desktop shortcuts or export a searchable offline guide
+    Keys(keys::Options),
     /// Check local inventory, system measurements and generation consistency
     Doctor,
     /// Review or apply managed agent settings
@@ -58,7 +61,11 @@ enum Command {
 #[derive(Subcommand)]
 enum AgentCommand {
     /// Preview changes and conflicts without writing files
-    Diff,
+    Diff {
+        /// Compare a candidate directory against user settings without installing it
+        #[arg(long)]
+        from: Option<std::path::PathBuf>,
+    },
     /// Merge managed preferences into local agent settings
     Apply,
 }
@@ -174,6 +181,10 @@ fn run(command: Command) -> io::Result<bool> {
         }
         Command::Tui => tui::run()?,
         Command::Review(args) => return review::run(args),
+        Command::Keys(args) => return keys::run(args),
+        Command::Agents(AgentCommand::Diff {
+            from: Some(directory),
+        }) => return merge::preview_from(&directory),
         Command::Agents(action) => return merge::run(matches!(action, AgentCommand::Apply)),
         Command::Completions { shell } => {
             let generator = match shell {

@@ -24,6 +24,10 @@ jobs:
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - run: nix flake check --no-update-lock-file --no-build
       - run: nix develop --no-update-lock-file -c just check
+      - run: nix develop --no-update-lock-file -c just desktop-check
       - run: nix develop --no-update-lock-file -c python3 agents/test.py
+      - name: Validate niri with clipboard history off and on
+        if: runner.os == 'Linux'
+        run: nix build --no-link --no-update-lock-file .#checks.x86_64-linux.niri
       - run: nix build --no-update-lock-file .#setup
       - run: ./result/bin/setup status --json | jq -e 'has("schemaVersion")'

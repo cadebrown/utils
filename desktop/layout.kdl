@@ -1,0 +1,16 @@
+// Super is Mod. Edit commands and bindings to suit the session.
+input {
+    keyboard { repeat-delay 250; repeat-rate 40; }
+}
+layout {
+    gaps 8
+    center-focused-column "never"
+    preset-column-widths {
+        proportion 0.33333
+        proportion 0.5
+        proportion 0.66667
+    }
+    default-column-width { proportion 0.5; }
+    focus-ring { width 2; }
+}
+hotkey-overlay { skip-at-startup; }

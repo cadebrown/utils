@@ -1,29 +1,34 @@
-# Keybindings that travel
+# Find a desktop shortcut
 
-A shortcut should have a stable meaning when moving between a laptop, an external keyboard and a remote desktop. Start by naming the action. Pick its key only after identifying which layer receives the event.
+Run `just keys 'workspace 7'` from the repository root to see the two relevant actions. Add Shift to take the column with you.
 
-## An action vocabulary
-
-| Intent | Expected result | Question to resolve before picking a chord |
+| Action | macOS | Linux |
 | --- | --- | --- |
-| Focus left, down, up or right | Move focus only | What happens at the edge of a monitor or pane grid? |
-| Move | Carry the focused item in a direction | Should focus follow the item? |
-| Resize | Adjust the boundary in that direction | Is the change repeatable and reversible? |
-| Select a workspace | Show a numbered workspace | Does a terminal or remote session need those digits? |
-| Split | Add a pane without changing the outer window | Which layer owns the split? |
-| Zoom | Temporarily isolate an item | Does the same chord restore the prior arrangement? |
-| Open or dismiss a terminal | Show the terminal or return to the previous target | Where does the next keystroke land? |
-| Close | Dismiss the smallest intended unit | Can this discard work or terminate a remote process? |
-| Lock | Require authentication before resuming | Does the shortcut really lock the device or just blank the display? |
+| Focus workspace 7 | Right Option + 7 | Super + 7 |
+| Move column to workspace 7 | Right Option + Shift + 7 | Super + Shift + 7 |
+| Return to the last workspace | Right Option + Backslash | Super + Backslash or Super + Tab |
+| Focus the next display | Right Option + Page Down | Super + Page Down |
+| Cycle widths backward | Right Option + Shift + R | Super + Shift + R |
+| Center visible columns | Right Option + Shift + C | Super + Shift + C |
 
-## A candidate worth testing
+## Explore the full reference
 
-Keep direction consistent with arrows and, where useful, H J K L. Give the desktop, terminal multiplexer and editor separate contexts. Choose whether a modifier changes the verb or the layer. Reserve a way to type accents, symbols and ordinary application shortcuts. Publish the complete selected bindings and explanations here once tested.
+```sh
+just keys --html > keys.html
+just keys --platform linux 'capture'
+just keys --json
+```
 
-For example, a global shortcut for workspace 2 can prevent an identical shortcut from selecting terminal tab 2. A remote host cannot receive a key the local desktop already consumed. A terminal prefix followed by 2 may resolve the conflict at the cost of another keystroke. Compare that with changing the desktop modifier in a real session.
+Open the exported HTML locally. Search by action or chord and compare both platforms side by side. The guide makes no network requests. A missing binding means the profile supplies no shortcut for that platform. Your OS may provide its own.
 
-## How to evaluate the map
+For a rendered selection, run `setup keys --from ~/.config/setup/keys.json --html > selected.html`. The ordinary guide includes opt-in actions, while the selected guide reflects enabled settings. Check active keyboard behavior after application. A local desktop can intercept a key before a remote shell, editor or multiplexer can see it.
 
-Test an ordinary browser, an editor, local terminal, remote shell, nested multiplexer and a different physical keyboard. For each action record the device layer, OS binding, app binding, intended recipient and observed result. Include one case where the shortcut must be ignored. Check focus after closing a window and reconnecting a monitor.
+![Desktop shortcut search with separate macOS and Linux columns](review/desktop-keys.png)
 
-A hardware layout needs the exact model, revision, firmware and a restore method. Publish a portable map only after testing the correct device. Keep the physical unit's identity in its owner's inventory. Avoid a generator until maintaining two working maps has demonstrated what actually needs to be shared.
+[Phone layout](review/mobile-keys.png)
+
+## Design rules
+
+Use one primary modifier for the desktop and leave ordinary application shortcuts alone. Reserve left Option on macOS for text and terminal Meta. Arrows focus, Shift moves a column and Control with vertical arrows reorders a window in its stack. Window traversal on macOS may visit another window within the same column. On Linux the horizontal arrows select adjacent columns.
+
+The repository's `desktop/bindings.json` drives both native files and the searchable catalog. Regenerate the examples with the commands in `desktop/README.md`. Test a keyboard-only session, an ordinary application, hot-plugging a display and a remote shell before adopting changes. Keep local overrides and hardware identities in the consumer.

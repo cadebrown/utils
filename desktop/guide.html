@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop shortcuts</title>
+<style>
+  :root {
+    --ink: #172339;
+    --muted: #52617a;
+    --line: #dbe1e9;
+    --teal: #05655b;
+    --mint: #a3f0d6;
+    --lavender: #d8d2ff;
+    --mono: "Ubuntu Mono", ui-monospace, Menlo, Consolas, monospace;
+    font: 100%/1.5 Ubuntu, system-ui, sans-serif;
+    color: var(--ink);
+    background: #fbfcfe;
+  }
+  * { box-sizing: border-box }
+  body, h1, h2, p, fieldset { margin: 0 }
+  fieldset { padding: 0; border: none; min-width: 0 }
+  button, input, select { font: inherit; color: inherit }
+  label, button, select { cursor: pointer }
+  :focus-visible, label:has(input:focus-visible) {
+    outline: 3px solid #1175df;
+    outline-offset: 3px;
+  }
+  .sr, input[type=radio] {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .wrap { max-width: 80rem; padding-inline: clamp(1rem, 4vw, 3rem); margin-inline: auto }
+  header { background: var(--ink); color: white; padding-block: 2.25rem 1.75rem }
+  .intro, .controls, .summary, .filters label, .modifiers {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+  }
+  h1 { font-size: clamp(1.85rem, 4vw, 2.55rem); line-height: 1.1; letter-spacing: -.04em }
+  header p { margin-top: .65rem; color: #cad5e8; font-size: .94rem }
+  .modifiers { gap: 1.4rem; color: #cad5e8; font-size: .87rem }
+  .modifiers span { display: grid; gap: .35rem; justify-items: start }
+  .controls { margin-top: 1.6rem }
+  .search {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: .8rem;
+    border-radius: .55rem;
+    padding: 0 1rem;
+    color: var(--muted);
+    background: white;
+    cursor: text;
+  }
+  .search:focus-within, header label:has(input:focus-visible) { outline: 3px solid var(--mint); outline-offset: 3px }
+  input[type=search] {
+    appearance: none;
+    background: transparent;
+    border: 0;
+    min-height: 3rem;
+    padding: 0;
+    color: var(--ink);
+    width: 100%;
+    min-width: 0;
+    outline: none;
+  }
+  input::placeholder { color: var(--muted); opacity: 1 }
+  .os {
+    display: flex;
+    background: #25344d;
+    border-radius: .6rem;
+    padding: .2rem;
+    box-shadow: inset 0 0 0 1px #43536c;
+  }
+  .os label { flex: 1; padding: .54rem 1.35rem; text-align: center; font-weight: 500; border-radius: .4rem }
+  .os label:has(:checked) { background: var(--mint); color: var(--ink) }
+  .os label:hover:not(:has(:checked)) { background: #334663 }
+  main { display: grid; grid-template-columns: 12.5rem minmax(0, 1fr); gap: 3rem; padding-block: 1.8rem 4rem }
+  aside { align-self: start; position: sticky; top: 1rem }
+  .filters legend, .summary { color: var(--muted); font-size: .9rem; line-height: 2.1rem }
+  .filters legend { padding: 0 .75rem .6rem }
+  .filters label { padding: .65rem .75rem; border-radius: .5rem; overflow-wrap: anywhere }
+  .filters label:hover { background: #ecf0f6 }
+  .filters label:has(:checked) { background: #daf4ed; color: var(--teal); font-weight: 600 }
+  .filters span { font: .9rem var(--mono); color: var(--muted) }
+  select { display: none; background: white; border: 1px solid #adb8ca; border-radius: .5rem; width: 100%; padding: .68rem }
+  .summary { margin-bottom: .6rem; font-variant-numeric: tabular-nums }
+  button { padding: 0; background: none; border: none; color: var(--teal); font-weight: 500; text-decoration: underline; text-underline-offset: .2rem }
+  table { border-spacing: 0; table-layout: fixed; width: 100%; text-align: left }
+  table + table { margin-top: 2.1rem }
+  th, td { padding: .8rem .75rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere }
+  thead th { color: var(--muted); font-size: .9rem; font-weight: 500; border-bottom: 2px solid #bdc8d7; padding-block: .5rem }
+  thead th:first-child { width: 35% }
+  thead th:nth-child(2):not(:last-child) { width: 37% }
+  h2 { color: var(--ink); font-size: 1.25rem; line-height: 1.3; letter-spacing: -.02em }
+  tbody th { font-weight: 500 }
+  tbody tr:hover { background: #f0f4fa }
+  tbody p, .missing { display: block; font-size: .875rem; line-height: 1.45; color: var(--muted); font-weight: 400 }
+  tbody p { margin-top: .25rem }
+  .optional { display: inline-block; margin-inline-start: .55rem; padding: .07rem .4rem; border-radius: .25rem; background: #ffebbf; color: #784500; font-size: .78rem; font-weight: 600 }
+  .chord { display: flex; gap: .35rem; flex-wrap: wrap; align-items: center }
+  .chord + .chord { margin-top: .6rem }
+  .part { display: inline-flex; align-items: center; max-width: 100%; gap: .35rem; color: var(--muted) }
+  kbd {
+    display: inline-block;
+    font: 500 .89rem/1.3 var(--mono);
+    color: var(--ink);
+    padding: .28rem .48rem;
+    min-width: 1.95rem;
+    text-align: center;
+    background: white;
+    border-radius: .38rem;
+    border: 1px solid #bbc6d5;
+    border-bottom-width: 3px;
+    overflow-wrap: anywhere;
+  }
+  .option { background: #ece9ff; border-color: #c2b9ed; color: #403277 }
+  .super { background: #dbf7ef; border-color: #a5d9ce; color: #095951 }
+  .arrow { font: 1.15rem/1 Ubuntu, system-ui, sans-serif }
+  header kbd { padding: .46rem .8rem; font-size: 1rem; border-bottom-width: 4px }
+  header .option { background: var(--lavender); border-color: #a399d1 }
+  header .super { background: var(--mint); border-color: #67b6a4 }
+  .platform { display: none }
+  #empty { padding: 2rem .75rem; border-top: 1px solid var(--line); color: var(--muted) }
+  #empty h2 { margin-bottom: .5rem }
+  @media (max-width: 68rem) {
+    main { grid-template-columns: 1fr; gap: .6rem; padding-top: 1.2rem }
+    aside { position: static }
+    .filters { display: none }
+    select { display: block; max-width: 20rem }
+  }
+  @media (max-width: 49rem) {
+    header { padding-block: 1.5rem 1.15rem }
+    .intro, .controls { flex-direction: column; align-items: stretch }
+    .controls { margin-top: 1.1rem; gap: .8rem }
+    .modifiers { justify-content: start; gap: 1rem }
+    .modifiers span { display: flex; align-items: center; gap: .5rem }
+    header kbd { font-size: .84rem; padding: .27rem .4rem; border-bottom-width: 3px }
+    .os label { padding-inline: .5rem }
+    main { grid-template-columns: minmax(0, 1fr) }
+    select { max-width: none }
+    table, thead, tbody, tr, th, td { display: block }
+    thead th:first-child { width: auto; padding-inline: 0 }
+    thead th:not(:first-child) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; padding: 0 }
+    tbody tr { padding-block: 1rem; border-bottom: 1px solid var(--line) }
+    tbody th, td { padding: 0; border: none }
+    td { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); gap: .35rem; margin-top: .6rem; align-items: center }
+    .platform { display: block; color: var(--muted); font-size: .85rem }
+    .chord, .part { gap: .25rem }
+    kbd { font-size: .84rem; padding: .28rem .38rem }
+    table + table { margin-top: 1.4rem }
+  }
+  @media (max-width: 23rem) {
+    .modifiers { flex-wrap: wrap; gap: .5rem .9rem }
+    td { display: block }
+    .platform { margin-bottom: .15rem }
+  }
+  @media (forced-colors: active) {
+    label:has(:checked) { outline: 2px solid Highlight; outline-offset: -3px }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="intro">
+      <div>
+        <h1>Desktop shortcuts</h1>
+        <p>Compare the configured shortcuts. Your active desktop may differ.</p>
+      </div>
+      <div class="modifiers">
+        <span>macOS <kbd class="option">Right Option</kbd></span>
+        <span>Linux <kbd class="super">Super</kbd></span>
+      </div>
+    </div>
+    <div class="controls">
+      <label class="search">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="8" cy="8" r="6"/><path d="m12.5 12.5 5.5 5.5" stroke-linecap="round"/>
+        </svg>
+        <input id="search" type="search" aria-label="Search actions or keys" placeholder="Search actions or keys" autocomplete="off" spellcheck="false">
+      </label>
+      <fieldset class="os">
+        <legend class="sr">Operating system</legend>
+        <label><input type="radio" name="os" value="both" checked>Both</label>
+        <label><input type="radio" name="os" value="macos">macOS</label>
+        <label><input type="radio" name="os" value="linux">Linux</label>
+      </fieldset>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <aside>
+    <fieldset class="filters" id="filters"><legend>Groups</legend></fieldset>
+    <select id="group" aria-label="Group"></select>
+  </aside>
+  <section aria-label="Shortcut list">
+    <div class="summary">
+      <span id="count" role="status"></span>
+      <button id="reset" hidden>Clear filters</button>
+    </div>
+    <div id="results"></div>
+    <div id="empty" hidden>
+      <h2>No matching shortcuts</h2>
+      <p>Try a different key or clear the filters to see all actions.</p>
+    </div>
+    <noscript>Enable JavaScript to search the guide, or run <code>setup keys</code> in a terminal.</noscript>
+  </section>
+</main>
+<script type="application/json" id="bindings">__KEYS_JSON__</script>
+<script>
+  const { bindings } = JSON.parse(document.querySelector("#bindings").textContent);
+  const names = { macos: "macOS", linux: "Linux" };
+  const search = document.querySelector("#search");
+  const filters = document.querySelector("#filters");
+  const group = document.querySelector("#group");
+  const reset = document.querySelector("#reset");
+  const results = document.querySelector("#results");
+
+  function element(tag, text, style) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (style) node.className = style;
+    return node;
+  }
+
+  const groups = ["", ...new Set(bindings.map(binding => binding.group))].map(value => {
+    const name = value || "All groups";
+    const option = new Option(name, value);
+    group.add(option);
+    const radio = element("input");
+    radio.type = "radio";
+    radio.name = "group";
+    radio.value = value;
+    radio.checked = !value;
+    const label = element("label");
+    const count = element("span");
+    label.append(radio, document.createTextNode(name), count);
+    filters.append(label);
+    return { name, value, option, radio, count };
+  });
+
+  const arrows = { Left: "←", Right: "→", Up: "↑", Down: "↓" };
+  function renderKeys(keys) {
+    const block = element("div");
+    if (!keys.length) block.append(element("span", "None supplied", "missing"));
+    for (const key of keys) {
+      const chord = element("div", undefined, "chord");
+      key.split("+").forEach((part, index) => {
+        const segment = element("span", undefined, "part");
+        if (index) segment.append(element("span", "+"));
+        const modifier = part === "Right Option" ? "option" : part === "Super" ? "super" : "";
+        const arrow = arrows[part.replace(/ Arrow$/, "")];
+        const cap = element("kbd", part, modifier);
+        if (arrow) {
+          const glyph = element("span", arrow, "arrow");
+          glyph.setAttribute("aria-hidden", "true");
+          cap.replaceChildren(glyph, element("span", part, "sr"));
+          cap.title = part;
+        }
+        segment.append(cap);
+        chord.append(segment);
+      });
+      block.append(chord);
+    }
+    return block;
+  }
+
+  function tableFor(name, rows, platforms) {
+    const table = element("table");
+    table.setAttribute("aria-label", name);
+    const header = table.createTHead().insertRow();
+    const title = element("th");
+    title.scope = "col";
+    title.append(element("h2", name));
+    header.append(title);
+    for (const platform of platforms) {
+      const column = element("th", names[platform]);
+      column.scope = "col";
+      header.append(column);
+    }
+    const body = table.createTBody();
+    for (const binding of rows) {
+      const row = body.insertRow();
+      const task = element("th", binding.action);
+      task.scope = "row";
+      if (binding.optional) task.append(element("span", "Opt-in", "optional"));
+      if (binding.note) task.append(element("p", binding.note));
+      row.append(task);
+      for (const platform of platforms) {
+        const label = element("span", names[platform], "platform");
+        label.setAttribute("aria-hidden", "true");
+        row.insertCell().append(label, renderKeys(binding[platform]));
+      }
+    }
+    return table;
+  }
+
+  function normalize(value) {
+    // Keep "right" available for the direction, even on a Right Option chord.
+    return value.toLowerCase().replace(/\bright\s+option\b|⌥/g, " option ").replace(/⇧/g, " shift ")
+      .replace(/⌃/g, " ctrl ").replace(/\bcontrol\b/g, "ctrl")
+      .replace(/[←→↑↓]/g, arrow => " " + Object.keys(arrows).find(key => arrows[key] === arrow).toLowerCase())
+      .replace(/[+_\s]+/g, " ").trim();
+  }
+
+  function render() {
+    const os = document.querySelector("input[name=os]:checked").value;
+    const platforms = os === "both" ? Object.keys(names) : [os];
+    const query = normalize(search.value);
+    const matches = bindings.filter(binding => {
+      const keys = platforms.flatMap(platform => binding[platform]);
+      if (!keys.length) return false;
+      if (!query) return true;
+      const chords = keys.map(normalize);
+      if (search.value.includes("+")) return chords.some(chord => (" " + chord + " ").includes(" " + query + " "));
+      const text = normalize([binding.group, binding.action, binding.note, ...keys].join(" "));
+      return query.split(" ").every(term => term.length === 1
+        ? chords.some(chord => chord.split(" ").includes(term))
+        : text.includes(term));
+    });
+    let total = 0;
+    results.replaceChildren();
+    for (const entry of groups) {
+      const rows = entry.value ? matches.filter(binding => binding.group === entry.value) : matches;
+      entry.radio.checked = entry.value === group.value;
+      entry.count.textContent = rows.length;
+      entry.option.textContent = entry.name + " (" + rows.length + ")";
+      if (!entry.value || (group.value && !entry.radio.checked) || !rows.length) continue;
+      results.append(tableFor(entry.name, rows, platforms));
+      total += rows.length;
+    }
+    document.querySelector("#count").textContent = total + " of " + bindings.length + " actions";
+    document.querySelector("#empty").hidden = total > 0;
+    reset.hidden = !search.value && !group.value && os === "both";
+  }
+
+  filters.addEventListener("change", event => { group.value = event.target.value; render() });
+  group.addEventListener("change", render);
+  search.addEventListener("input", render);
+  document.querySelector(".os").addEventListener("change", render);
+  reset.addEventListener("click", () => {
+    group.value = search.value = "";
+    document.querySelector("input[value=both]").checked = true;
+    render();
+    search.focus();
+  });
+  render();
+</script>
+</body>
+</html>
