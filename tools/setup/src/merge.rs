@@ -12,7 +12,18 @@ use toml_edit::{DocumentMut, Item};
 
 pub fn run(apply: bool) -> io::Result<bool> {
     let home = env::var_os("HOME").ok_or_else(|| io::Error::other("Set HOME first"))?;
-    execute(Path::new(&home), apply, &mut io::stdout().lock())
+    execute(Path::new(&home), None, apply, &mut io::stdout().lock())
+}
+
+/// Preview rendered desired settings against the current HOME without writing.
+pub fn preview_from(directory: &Path) -> io::Result<bool> {
+    let home = env::var_os("HOME").ok_or_else(|| io::Error::other("Set HOME first"))?;
+    execute(
+        Path::new(&home),
+        Some(directory),
+        false,
+        &mut io::stdout().lock(),
+    )
 }
 
 #[derive(PartialEq)]
@@ -236,9 +247,9 @@ fn read(file: File) -> io::Result<String> {
     Ok(text)
 }
 
-fn desired(home: &Path, agent: Agent) -> io::Result<Option<String>> {
+fn desired(directory: &Path, agent: Agent) -> io::Result<Option<String>> {
     // Read-only input may be a link to a managed generation.
-    let path = home.join(".config/setup/desired").join(agent.file());
+    let path = directory.join(agent.file());
     let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC;
     match rustix::fs::open(&path, flags, Mode::empty()) {
         Ok(fd) => read(fd.into()).map(Some),
@@ -366,7 +377,7 @@ impl Plan {
     }
 
     fn check(&self, home: &Path) -> io::Result<()> {
-        if desired(home, self.agent)?.as_ref() != Some(&self.wanted)
+        if desired(&home.join(".config/setup/desired"), self.agent)?.as_ref() != Some(&self.wanted)
             || snapshot(home, &self.baseline)? != self.base
             || snapshot(home, self.agent.target())? != self.live
         {
@@ -392,14 +403,27 @@ impl Plan {
     }
 }
 
-fn execute(home: &Path, apply: bool, out: &mut impl Write) -> io::Result<bool> {
+fn execute(
+    home: &Path,
+    candidate: Option<&Path>,
+    apply: bool,
+    out: &mut impl Write,
+) -> io::Result<bool> {
     if !home.is_absolute() {
         return Err(io::Error::other("HOME must be absolute"));
+    }
+    if candidate.is_some() && apply {
+        return Err(io::Error::other("candidate input is preview-only"));
+    }
+    let default_directory = home.join(".config/setup/desired");
+    let input = candidate.unwrap_or(&default_directory);
+    if candidate.is_some() && !input.is_dir() {
+        return Err(io::Error::other("candidate must be a directory"));
     }
     let mut plans = Vec::new();
     let mut conflict = false;
     for agent in [Agent::Codex, Agent::Claude] {
-        let Some(wanted) = desired(home, agent)? else {
+        let Some(wanted) = desired(input, agent)? else {
             continue;
         };
         let plan = Plan::build(home, agent, wanted)
@@ -440,9 +464,11 @@ fn execute(home: &Path, apply: bool, out: &mut impl Write) -> io::Result<bool> {
         plans.push(plan);
     }
     if plans.is_empty() {
-        return Err(io::Error::other(
-            "no desired settings in ~/.config/setup/desired",
-        ));
+        return Err(io::Error::other(if candidate.is_some() {
+            "no desired settings in candidate directory"
+        } else {
+            "no desired settings in ~/.config/setup/desired"
+        }));
     }
     if conflict {
         writeln!(out, "Resolve conflicts before applying. No files changed.")?;
@@ -481,7 +507,7 @@ mod tests {
 
     fn attempt(home: &Path, apply: bool, expected: bool) -> String {
         let mut out = Vec::new();
-        assert_eq!(execute(home, apply, &mut out).unwrap(), expected);
+        assert_eq!(execute(home, None, apply, &mut out).unwrap(), expected);
         String::from_utf8(out).unwrap()
     }
 
@@ -570,10 +596,10 @@ mod tests {
         assert!(!h.join(BASE).exists());
         fs::remove_file(h.join(target)).unwrap();
         symlink(h.join(CODEX), h.join(target)).unwrap();
-        assert!(execute(h, true, &mut Vec::new()).is_err());
+        assert!(execute(h, None, true, &mut Vec::new()).is_err());
         fs::remove_file(h.join(target)).unwrap();
         symlink(h.join(".config"), h.join(".local")).unwrap();
-        assert!(execute(h, true, &mut Vec::new()).is_err());
+        assert!(execute(h, None, true, &mut Vec::new()).is_err());
         assert!(!h.join(target).exists());
         assert!(!h.join(".config/state").exists());
     }
@@ -604,7 +630,7 @@ mod tests {
         let live = r#"{"items":[{"a": 1,"\u0061": 2}]}"#;
         write(h, Agent::Claude.target(), live);
         write(h, CLAUDE, r#"{"theme":"dark"}"#);
-        assert!(execute(h, true, &mut Vec::new()).is_err());
+        assert!(execute(h, None, true, &mut Vec::new()).is_err());
         assert_eq!(
             fs::read_to_string(h.join(Agent::Claude.target())).unwrap(),
             live
@@ -634,7 +660,7 @@ mod tests {
         );
         write(h, CODEX, "invalid = 'hidden");
         assert!(
-            !execute(h, true, &mut Vec::new())
+            !execute(h, None, true, &mut Vec::new())
                 .unwrap_err()
                 .to_string()
                 .contains("hidden")

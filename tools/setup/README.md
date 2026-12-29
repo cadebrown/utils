@@ -95,3 +95,9 @@ or a merge conflict. Exit 2 means invalid arguments. Exit 3 means the command
 could not run, for example because `tools` needs a valid inventory or `tui`
 needs a terminal. Diagnose inventory errors by checking the generated JSON
 and correcting its source. The CLI never repairs the profile on its own.
+
+## Keyboard reference and candidate settings
+
+Run `setup keys` for the supplied desktop catalog. `setup keys Shift+7` finds matching chords, and `setup keys --platform macos` limits the results to one OS. `--json` returns schema version 1. No matches produce exit 1 and an empty list in JSON mode. `setup keys --html > keys.html` exports the whole catalog with offline filters. Use `--from ~/.config/setup/keys.json` for a rendered profile. Profiles describe intent and do not observe the running window manager.
+
+Use `setup agents diff --from DIR` to preview a candidate directory before adoption. The [settings guide](merge.md) explains the baseline, conflicts and recovery.

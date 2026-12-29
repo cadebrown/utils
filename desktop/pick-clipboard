@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Keep the selection on stdin. Never expose clipboard data as an argument.
+if ! selection=$(cliphist list | fuzzel --dmenu --prompt='clip '); then
+    exit 0
+fi
+[[ -n "$selection" ]] || exit 0
+
+# Only claim the clipboard after decoding succeeds. Base64 preserves binary
+# data and trailing newlines across command substitution without a temp file.
+encoded=$(printf '%s\n' "$selection" | cliphist decode | base64)
+[[ -n "$encoded" ]] || exit 1
+printf '%s' "$encoded" | base64 --decode | wl-copy

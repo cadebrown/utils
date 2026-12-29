@@ -30,6 +30,8 @@ The first preview lists the fields to set and baselines to record. The second re
 
 ## Read the preview
 
+`setup agents diff --from DIR` previews the rendered `codex.toml` and `claude.json` in `DIR` before activation. It compares them against the live settings and accepted baselines under the current `HOME`; it does not copy or change those files. One missing candidate skips that client, and both missing is an error. The directory input is available only to `diff`; `apply` always uses the configured desired inputs.
+
 `setup agents diff` only reads files. `setup agents apply` computes a fresh plan, checks inputs again and writes it explicitly. Neither command runs at login. Reports show actions and field names, never setting values. Complex key names such as project paths appear as `<key>`. Treat the output as private because simple key names may still identify local settings.
 
 Each client has its own last accepted **desired** file in `~/.local/state/setup/agents/`, using the same filename as its input. This baseline excludes unrelated live preferences. The merger compares TOML tables and JSON objects field by field. Arrays are indivisible, including lists of objects. JSON null is a value.

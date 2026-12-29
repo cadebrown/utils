@@ -1,0 +1,39 @@
+{
+  pkgs,
+  ghostty ? true,
+  linearMouse ? false,
+  finderFavorites ? [ "~/Downloads" "~/Documents" "/Applications" ],
+  screenshotDirectory ? null,
+}:
+let
+  # The Favorites checklist has one folder per line. Neither path is shell input.
+  folder = value:
+    builtins.isString value
+    && builtins.match "(~|~?/[^[:cntrl:]]*)" value != null
+    && builtins.all (part: part != "." && part != "..") (builtins.split "/" value);
+in
+assert builtins.isList finderFavorites && builtins.all folder finderFavorites
+  || throw "finderFavorites requires a list of absolute or ~/ folder names without control characters or dot segments";
+assert screenshotDirectory == null || folder screenshotDirectory
+  || throw "screenshotDirectory requires an absolute or ~/ folder name without control characters or dot segments";
+{
+  packages = if ghostty then [ pkgs.ghostty-bin pkgs.ubuntu-classic ] else [];
+  files =
+    (if ghostty then {
+      ".config/ghostty/config.ghostty" = builtins.readFile ./config.ghostty;
+    } else {})
+    // (if linearMouse then {
+      ".config/setup/templates/linearmouse.json" = builtins.readFile ./linearmouse.json;
+    } else {})
+    // (if finderFavorites != [] then {
+      ".config/setup/templates/finder-favorites.txt" = builtins.concatStringsSep "\n" finderFavorites + "\n";
+    } else {});
+
+  darwinDefaults =
+    (if linearMouse then {
+      NSGlobalDomain."com.apple.swipescrolldirection" = true;
+    } else {})
+    // (if screenshotDirectory != null then {
+      screencapture = { location = screenshotDirectory; target = "file"; };
+    } else {});
+}
