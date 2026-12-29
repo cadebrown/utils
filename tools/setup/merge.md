@@ -7,6 +7,7 @@ Use this when an application and your setup both edit the same settings file. Ke
 | Codex | `~/.config/setup/desired/codex.toml` | `~/.codex/config.toml` |
 | Codex Stop hook | `~/.config/setup/desired/codex-hooks.json` | `~/.codex/hooks.json` |
 | Devin update setting | `~/.config/setup/desired/devin-settings.json` | `~/.config/devin/config.json` |
+| Pi shell | `~/.config/setup/desired/pi.json` | `~/.pi/agent/settings.json` |
 | Claude Code | `~/.config/setup/desired/claude.json` | `~/.claude/settings.json` |
 
 These paths use `HOME`. Select the files to manage by supplying their desired inputs. A missing input skips that client, including any previous baseline. At least one input is required. The command allows managed symlinks for desired inputs. It rejects symlinks in writable paths below home, including the local baselines.
@@ -32,7 +33,7 @@ The first preview lists the fields to set and baselines to record. The second re
 
 ## Read the preview
 
-`setup agents diff --from DIR` previews the rendered `codex.toml` and `claude.json` in `DIR` before activation. It compares them against the live settings and accepted baselines under the current `HOME`; it does not copy or change those files. One missing candidate skips that client, and both missing is an error. The directory input is available only to `diff`; `apply` always uses the configured desired inputs.
+`setup agents diff --from DIR` previews the selected agent files in `DIR` before activation. It compares them against the live settings and accepted baselines under the current `HOME`; it does not copy or change those files. One missing candidate skips that client, and an empty selection is an error. The directory input is available only to `diff`; `apply` always uses the configured desired inputs.
 
 `setup agents diff` only reads files. `setup agents apply` computes a fresh plan, checks inputs again and writes it explicitly. Neither command runs at login. Reports show actions and field names, never setting values. Complex key names such as project paths appear as `<key>`. Treat the output as private because simple key names may still identify local settings.
 

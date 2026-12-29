@@ -8,6 +8,7 @@ use std::{
 };
 
 const DEFAULTS: &str = include_str!("../../../desktop/bindings.json");
+const REX: &str = include_str!("../../../desktop/rex-bindings.json");
 const GUIDE: &str = include_str!("../../../desktop/guide.html");
 
 #[derive(Args)]
@@ -23,6 +24,9 @@ pub struct Options {
     /// Export a standalone, searchable HTML document to stdout
     #[arg(long, conflicts_with_all=["json","query","platform"])]
     html: bool,
+    /// Use the Rex-first Mac shortcut preset with a separate Ghostty shortcut
+    #[arg(long, conflicts_with = "from")]
+    rex: bool,
     /// Read a profile's rendered keys.json in place of the built-in catalog
     #[arg(long)]
     from: Option<PathBuf>,
@@ -155,7 +159,18 @@ pub fn run(opts: Options) -> io::Result<bool> {
         }
         Guide::parse(&text, true)?
     } else {
-        Guide::parse(DEFAULTS, false)?
+        let mut guide = Guide::parse(DEFAULTS, false)?;
+        if opts.rex {
+            let index = guide
+                .bindings
+                .iter()
+                .position(|b| b.action == "Open terminal")
+                .ok_or_else(|| io::Error::other("Missing default terminal action"))?;
+            guide
+                .bindings
+                .splice(index..=index, Guide::parse(REX, false)?.bindings);
+        }
+        guide
     };
     let mut out = io::stdout().lock();
     if opts.html {

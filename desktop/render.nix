@@ -1,5 +1,6 @@
 # Native configs and the searchable reference use the same action list.
 { clipboardHistory ? false
+, rexFirst ? false
 , terminalBundle ? "com.mitchellh.ghostty"
 , browserBundle ? "com.apple.Safari"
 , bindings ? builtins.fromJSON (builtins.readFile ./bindings.json)
@@ -19,7 +20,11 @@ let
       omni = "openApp.${override}";
       note = "macOS application ID: ${override}";
     });
-  rows = map normalize bindings;
+  # Keep the Linux action and use a separate chord for the Mac fallback.
+  rexBindings = builtins.fromJSON (readFile ./rex-bindings.json);
+  selected = if !rexFirst then bindings else concatMap (row:
+    if row.action == "Open terminal" then rexBindings else [ row ]) bindings;
+  rows = map normalize selected;
   enabled = filter (r: !r.optional || clipboardHistory) rows;
   valid = row:
     builtins.isBool row.optional && row.action != "" && row.group != "" && (row.linux != [] || row.macos != [])
@@ -35,7 +40,10 @@ let
   luau = row: "    { id = ${toJSON row.omni}, binding = ${toJSON (head row.macos)} },";
   public = row: { inherit (row) group action macos linux note optional; };
 in
-assert builtins.isBool clipboardHistory;
+assert builtins.isBool clipboardHistory && builtins.isBool rexFirst;
+assert !rexFirst || (terminalBundle == "com.mitchellh.ghostty"
+  && length (filter (row: row.action == "Open terminal") bindings) == 1)
+  || throw "The Rex preset requires the standard terminal action and Ghostty fallback";
 assert validID terminalBundle && validID browserBundle;
 assert all valid rows;
 assert unique (map (r: r.omni) mac) || throw "Duplicate OmniWM action";

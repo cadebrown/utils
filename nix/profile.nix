@@ -34,6 +34,8 @@ let
   part = tools: name: import modules.${name} ({
     inherit pkgs acceleration trusted preferences servers;
     inherit tools;
+  } // lib.optionalAttrs (name == "shell") {
+    rexPackage = parts.remote.rexPackage or null;
   } // lib.optionalAttrs (hasAgents && builtins.elem name [ "media" "data" "integrations" ]) {
     skillRoots = options.agents.skillRoots or [ ".agents" ".claude" ];
   } // lib.optionalAttrs (name == "agents") {
@@ -96,6 +98,9 @@ assert lib.assertMsg (lib.all (k: builtins.hasAttr k modules) (builtins.attrName
 {
   inherit packages inventory files;
   skillSources = parts.agents.skillSources or {};
+  # Optional modules with imports must be selected outside the Home Manager
+  # config fixed point. A consumer imports this next to nix/home.nix.
+  remoteHome = parts.remote.homeManager or {};
   history = parts.integrations.history or { enabled = false; };
   darwinDefaults = parts.desktop.darwinDefaults or {};
 }

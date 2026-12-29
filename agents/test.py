@@ -54,6 +54,10 @@ def render(extra="", invalid=False):
 
 
 def check_render():
+    pi = render('preferences.pi.shellPath = "/example/bin/bash";')["files"]
+    assert json.loads(pi[DESIRED + "pi.json"]) == {"shellPath": "/example/bin/bash"}
+    render('preferences.pi.shellPath = "/example/bin/fish";', invalid=True)
+    render('preferences.pi.unknown = "unsupported";', invalid=True)
     profile = render()
     assert profile["packages"] == ["codex", "opencode", "pi"]
     files = profile["files"]

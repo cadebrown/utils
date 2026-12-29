@@ -18,7 +18,9 @@ The renderer rejects duplicate shortcuts and OmniWM actions. A Linux action can 
 
 ## macOS
 
-The profile selects OmniWM and Ghostty. The supplied right Option shortcuts open Ghostty, Safari and Finder through native [application actions](https://github.com/OmniNull/OmniWM/blob/v0.9.5/Sources/OmniWM/Core/Input/ActionCatalog%2BApp.swift). Left Option stays available for text entry and Ghostty Meta sequences. Previous versions supplied a Hammerspoon launch hook. If you use that hook already, retire the overlapping bindings before trying the new ones. Keep unrelated automation intact.
+The optional `rexFirst = true` preset uses [rex-bindings.json](rex-bindings.json) to open Rex on Right Option+Return and Ghostty on Right Option+Shift+Return. Choose `options.remote.rex.enable = true;` separately to install Rex. Run `just keys --rex terminal` to see the result. Set `interactiveShell = "zsh";` to launch a login Zsh from Ghostty or Foot. Neither option changes the account shell.
+
+The default profile selects OmniWM and Ghostty. The supplied right Option shortcuts open Ghostty, Safari and Finder through native [application actions](https://github.com/OmniNull/OmniWM/blob/v0.9.5/Sources/OmniWM/Core/Input/ActionCatalog%2BApp.swift). Left Option stays available for text entry and Ghostty Meta sequences. Previous versions supplied a Hammerspoon launch hook. If you use that hook already, retire the overlapping bindings before trying the new ones. Keep unrelated automation intact.
 
 OmniWM rewrites its settings. Save a copy of your current file and review `~/.config/setup/templates/omniwm-settings.luau` against `~/.config/omniwm/settings.luau`. Use a disposable account for the first trial. Keep the destination writable. Reconcile existing settings first, as [an explicit hotkey list replaces earlier bindings](https://github.com/OmniNull/OmniWM/blob/v0.9.5/website/src/content/docs/config/settings-reference.md#hotkeys). Layout undo and redo use right Option, so the manager need not take the general Option-Command combinations. Check the actual desktop after reloading. Restore the saved settings to undo.
 

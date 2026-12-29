@@ -17,6 +17,7 @@
           profile = self.lib.mkProfile { inherit pkgs; };
         in {
           inherit (self.packages.${system}) setup;
+          shells = import ./shell/check.nix { inherit pkgs; };
           inventory = pkgs.writeText "inventory.json" (builtins.deepSeq profile.files (builtins.toJSON profile.inventory));
         } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           niri = let
@@ -28,7 +29,7 @@
           '';
         });
       devShells = each (system: let pkgs = import nixpkgs { inherit system; }; in {
-        default = pkgs.mkShell { packages = with pkgs; [ rustc cargo clippy rustfmt just python3 mdbook git tmux openssh ]; };
+        default = pkgs.mkShell { packages = with pkgs; [ rustc cargo clippy rustfmt just python3 mdbook git tmux openssh zsh ]; };
       });
     };
 }

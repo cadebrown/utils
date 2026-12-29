@@ -11,6 +11,8 @@ Run `just keys 'workspace 7'` from the repository root to see the two relevant a
 | Cycle widths backward | Right Option + Shift + R | Super + Shift + R |
 | Center visible columns | Right Option + Shift + C | Super + Shift + C |
 
+For the [Rex preset](sessions.md), use `just keys --rex terminal`. Right Option+Return opens Rex and Right Option+Shift+Return opens Ghostty. Linux keeps the existing Foot and tmux shortcuts.
+
 ## Explore the full reference
 
 ```sh

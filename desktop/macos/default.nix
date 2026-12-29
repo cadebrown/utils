@@ -1,11 +1,13 @@
 {
   pkgs,
   ghostty ? true,
+  interactiveShell ? null,
   linearMouse ? false,
   finderFavorites ? [ "~/Downloads" "~/Documents" "/Applications" ],
   screenshotDirectory ? null,
 }:
 let
+  shell = import ../../shell/interpreter.nix { inherit pkgs; name = interactiveShell; };
   # The Favorites checklist has one folder per line. Neither path is shell input.
   folder = value:
     builtins.isString value
@@ -20,7 +22,11 @@ assert screenshotDirectory == null || folder screenshotDirectory
   packages = if ghostty then [ pkgs.ghostty-bin pkgs.ubuntu-classic ] else [];
   files =
     (if ghostty then {
-      ".config/ghostty/config.ghostty" = builtins.readFile ./config.ghostty;
+      ".config/ghostty/config.ghostty" = builtins.readFile ./config.ghostty +
+        (if interactiveShell != null then ''
+          command = ${shell.path} -l
+          shell-integration = ${shell.integration}
+        '' else "");
     } else {})
     // (if linearMouse then {
       ".config/setup/templates/linearmouse.json" = builtins.readFile ./linearmouse.json;

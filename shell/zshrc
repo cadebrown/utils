@@ -1,0 +1,40 @@
+[[ -o interactive && ${SETUP_SHELL_DISABLE:-} != 1 ]] || return
+HISTSIZE=1000000
+SAVEHIST=1000000
+HISTFILE=${ZDOTDIR:-$HOME}/.zsh_history
+setopt HIST_IGNORE_SPACE SHARE_HISTORY EXTENDED_HISTORY
+autoload -Uz compinit
+compinit -i -D
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
+zstyle ':completion:*' menu no
+bindkey '^[[A' history-beginning-search-backward
+bindkey '^[[B' history-beginning-search-forward
+bindkey '^[OA' history-beginning-search-backward
+bindkey '^[OB' history-beginning-search-forward
+alias g='git'
+alias gs='git status'
+alias gd='git diff'
+alias gds='git diff --stat'
+alias gdc='git diff --cached'
+alias gl='git log --oneline --decorate --graph'
+alias gco='git checkout'
+alias gp='git push'
+alias ll='eza -la --group-directories-first'
+alias la='eza -a'
+y() {
+  local tmp cwd result
+  tmp=$(mktemp -t yazi-cwd.XXXXXXXXXX) || return
+  command yazi "$@" --cwd-file="$tmp"; result=$?
+  if [[ -s $tmp ]]; then
+    cwd=$(<"$tmp")
+    [[ $cwd == $PWD ]] || cd -- "$cwd"
+  fi
+  rm -f -- "$tmp"
+  return $result
+}
+if [[ $TERM != dumb ]] && (( $+commands[starship] )); then eval "$(starship init zsh)"; fi
+if (( $+commands[zoxide] )); then eval "$(zoxide init zsh)"; fi
+if [[ -o zle && -t 0 && -t 1 ]] && (( $+commands[fzf] )); then eval "$(fzf --zsh)"; fi
+if (( $+commands[atuin] )); then eval "$(atuin init zsh --disable-up-arrow)"; fi
+if (( $+commands[direnv] )); then eval "$(direnv hook zsh)"; fi
+if (( $+commands[setup] )); then eval "$(setup completions zsh)"; fi

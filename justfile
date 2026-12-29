@@ -65,6 +65,11 @@ desktop-render:
 agents *args:
     @cargo run --quiet --locked -- agents "$@"
 
+# Check the selected SSH policy and Rex opt-in without needing an account
+sessions-check:
+    python3 remote/ssh/test.py
+    nix eval --offline --json --file ./remote/rex/test.nix
+
 # Render settings and validate client adapters without using a real account
 agents-check:
     python3 agents/test.py

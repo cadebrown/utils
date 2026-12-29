@@ -197,3 +197,35 @@ fn hook_conflict_blocks_all_clients_and_removal_preserves_unrelated_hooks() {
         serde_json::from_str(&fs::read_to_string(h.join(devin)).unwrap()).unwrap();
     assert_eq!(updated["auto_update"], false);
 }
+
+#[test]
+fn pi_shell_adoption_preserves_local_preferences_and_reports_conflicts() {
+    let home = tempfile::tempdir().unwrap();
+    let h = home.path();
+    let live = ".pi/agent/settings.json";
+    let desired = ".config/setup/desired/pi.json";
+    let candidate = r#"{"shellPath":"/example/bin/bash"}"#;
+    write(h, live, r#"{"theme":"local","packages":["example"]}"#);
+    write(h, desired, candidate);
+    let preview = run(h, &["agents", "diff"], 0);
+    assert!(preview.contains("pi.json: set shellPath"));
+    assert!(!preview.contains("/example"));
+    run(h, &["agents", "apply"], 0);
+    let after = fs::read_to_string(h.join(live)).unwrap();
+    let json: serde_json::Value = serde_json::from_str(&after).unwrap();
+    assert_eq!(json["theme"], "local");
+    assert_eq!(json["packages"][0], "example");
+    assert_eq!(json["shellPath"], "/example/bin/bash");
+    run(h, &["agents", "apply"], 0);
+    assert_eq!(fs::read_to_string(h.join(live)).unwrap(), after);
+    let changed = r#"{"shellPath":"/manual/bin/bash","theme":"local"}"#;
+    write(h, live, changed);
+    write(h, desired, r#"{"shellPath":"/updated/bin/bash"}"#);
+    let report = run(h, &["agents", "apply"], 1);
+    assert!(report.contains("conflict shellPath"));
+    assert!(!report.contains("/manual"));
+    assert_eq!(fs::read_to_string(h.join(live)).unwrap(), changed);
+    write(h, live, "{not-valid-json");
+    run(h, &["agents", "apply"], 3);
+    assert_eq!(fs::read_to_string(h.join(live)).unwrap(), "{not-valid-json");
+}
