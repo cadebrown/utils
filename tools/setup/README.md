@@ -2,7 +2,9 @@
 
 Inspect a workstation in one terminal, even before installing Nix. The same
 binary reads an optional package inventory and can explicitly merge selected
-agent settings. All commands except `agents apply` leave persistent state alone.
+agent settings. Agent inspection is read-only. The exceptions are an explicit settings merge,
+an event hook with recording or notifications enabled, and delegation with
+`--run`, which invokes a separate client using the client's own permissions.
 
 ## Run from a checkout
 
@@ -16,7 +18,7 @@ target/debug/setup tui
 ```
 
 The executable runs independently of the checkout. Cargo may download crates
-during the build. The executable needs no network service, login, account, Git
+during the build. Local inspection needs no network service, login, account, Git
 metadata or package manager. For a local check after dependencies are cached,
 run `cargo test --offline --locked -p setup` and
 `cargo clippy --locked --all-targets -- -D warnings`.
@@ -29,6 +31,13 @@ run `cargo test --offline --locked -p setup` and
 | `setup tools [filter] [--versions] [--json]` | Selected package names in inventory order. Match a case-insensitive substring. An empty match succeeds. |
 | `setup doctor` | Check for usable measurements, a readable inventory, future timestamps and a mismatched running system where comparable. |
 | `setup completions fish` | Write a completion script to stdout. Bash and Zsh use `bash` and `zsh`. |
+| `setup agents list [section] [--find query] [--from file]` | [Search a versioned, declared profile](../../docs/agents.md) |
+| `setup agents doctor` and `plugins` | [Check executable resolution, settings and plugin identifiers](../../harnesses/README.md) |
+| `setup agents skills` | [Inspect skill ownership and aliases](../../agents/ownership.md) |
+| `setup agents connections` | [Compare generated server selections with local settings](../../agents/connections.md) |
+| `setup agents event` and `usage` | [Handle a completion and read aggregate counts](../../agents/events.md) |
+| `setup agents delegate` | [Preview a task before sending it to another client](../../agents/delegate.md) |
+| `setup agents eval` | [Check a saved answer against a case without sending it](../../agents/evals/README.md) |
 | `setup agents diff` | [Preview agent setting changes and conflicts](merge.md) |
 | `setup agents apply` | [Apply the reviewed merge](merge.md) |
 

@@ -1,0 +1,14 @@
+{
+  "id": "meeting-summary",
+  "prompt": "Return a JSON object identifying the next step and whether a date is known. The next step is to draft an agenda; no date has been set.",
+  "rubric": "Review whether the answer accurately reflects the prompt and avoids adding unsupported details. Automated checks cover only the two named fields.",
+  "checks": [
+    {"field": "next_step", "equals": "draft an agenda"},
+    {"field": "date_known", "equals": false}
+  ],
+  "positive": {"next_step": "draft an agenda", "date_known": false},
+  "negatives": [
+    {"next_step": "schedule a meeting", "date_known": false},
+    {"next_step": "draft an agenda", "date_known": true}
+  ]
+}

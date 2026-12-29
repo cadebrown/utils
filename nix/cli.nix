@@ -7,7 +7,7 @@ in pkgs.rustPlatform.buildRustPackage {
   inherit (manifest.package) version;
   src = lib.fileset.toSource {
     root = ../.;
-    fileset = lib.fileset.unions [ ../Cargo.toml ../Cargo.lock ../tools/setup ../desktop/bindings.json ../desktop/guide.html ];
+    fileset = lib.fileset.unions [ ../Cargo.toml ../Cargo.lock ../tools/setup ../desktop/bindings.json ../desktop/guide.html ../harnesses/registry.json ];
   };
   cargoLock.lockFile = ../Cargo.lock;
   nativeCheckInputs = [ pkgs.git ];

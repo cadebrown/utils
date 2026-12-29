@@ -1,9 +1,15 @@
 {
   pkgs,
+  skillRoots ? [ ".agents" ],
   withSurrealDB ? false,
   ...
 }:
-{
+let
+  skills = import ../nix/skills.nix {
+    roots = skillRoots;
+    entries.query-local-data."SKILL.md" = builtins.readFile ./query-local-data/SKILL.md;
+  };
+in {
   packages = with pkgs; [
     sqlite
     sqlite-utils
@@ -19,5 +25,6 @@
     visidata
   ] ++ lib.optional withSurrealDB surrealdb;
 
-  files.".agents/skills/query-local-data/SKILL.md" = builtins.readFile ./query-local-data/SKILL.md;
+  inherit (skills) files;
+  skillDescriptions = skills.descriptions;
 }

@@ -85,6 +85,24 @@ fn compare(
         (base.unwrap_or(&empty), live, desired.unwrap_or(&empty))
         && (desired.is_some() || live != base)
     {
+        // Keep local headers, credentials and environment attached to the
+        // endpoint/executable they were configured for. A partially managed
+        // server also needs review before removing its transport.
+        if path.len() == 2
+            && path[0] == "mcp_servers"
+            && l != b
+            && (desired.is_none()
+                || (b != d
+                    && ["url", "command", "args", "cwd"]
+                        .iter()
+                        .any(|k| l.get(*k) != d.get(*k))))
+        {
+            changes.push(Change {
+                path: path.clone(),
+                action: Action::Conflict,
+            });
+            return;
+        }
         for key in b.keys().chain(d.keys()).collect::<BTreeSet<_>>() {
             path.push(key.clone());
             compare(path, b.get(key), l.get(key), d.get(key), changes);
@@ -110,12 +128,14 @@ fn compare(
 #[derive(Clone, Copy)]
 enum Agent {
     Codex,
+    CodexHooks,
     Claude,
+    Devin,
 }
 
 // serde_json accepts duplicate object keys and silently keeps the last.
 // In valid JSON each unquoted colon denotes exactly one object member.
-fn all_members_retained(text: &str, value: &Json) -> bool {
+pub(crate) fn all_members_retained(text: &str, value: &Json) -> bool {
     fn members(value: &Json) -> usize {
         match value {
             Json::Array(items) => items.iter().map(members).sum(),
@@ -143,14 +163,18 @@ impl Agent {
     fn file(self) -> &'static str {
         match self {
             Self::Codex => "codex.toml",
+            Self::CodexHooks => "codex-hooks.json",
             Self::Claude => "claude.json",
+            Self::Devin => "devin-settings.json",
         }
     }
 
     fn target(self) -> &'static str {
         match self {
             Self::Codex => ".codex/config.toml",
+            Self::CodexHooks => ".codex/hooks.json",
             Self::Claude => ".claude/settings.json",
+            Self::Devin => ".config/devin/config.json",
         }
     }
 
@@ -160,7 +184,7 @@ impl Agent {
                 .parse::<toml::Table>()
                 .map(|t| toml::Value::Table(t).into())
                 .map_err(|_| io::Error::other("invalid TOML")),
-            Self::Claude => serde_json::from_str::<Json>(text)
+            Self::Claude | Self::CodexHooks | Self::Devin => serde_json::from_str::<Json>(text)
                 .ok()
                 .filter(|v| v.is_object() && all_members_retained(text, v))
                 .map(Node::from)
@@ -174,7 +198,7 @@ impl Agent {
             .filter(|c| matches!(c.action, Action::Set | Action::Remove));
         let invalid = || io::Error::other("cannot safely represent settings change");
         match self {
-            Self::Claude => {
+            Self::Claude | Self::CodexHooks | Self::Devin => {
                 let mut doc: Json = serde_json::from_str(live).map_err(|_| invalid())?;
                 let source: Json = serde_json::from_str(desired).map_err(|_| invalid())?;
                 for change in edits {
@@ -336,7 +360,7 @@ impl Plan {
         let live = snapshot(home, agent.target())?;
         let empty = match agent {
             Agent::Codex => "",
-            Agent::Claude => "{}",
+            Agent::Claude | Agent::CodexHooks | Agent::Devin => "{}",
         };
         let old = base.as_deref().unwrap_or(empty);
         let current = live.as_deref().unwrap_or(empty);
@@ -422,7 +446,7 @@ fn execute(
     }
     let mut plans = Vec::new();
     let mut conflict = false;
-    for agent in [Agent::Codex, Agent::Claude] {
+    for agent in [Agent::Codex, Agent::CodexHooks, Agent::Claude, Agent::Devin] {
         let Some(wanted) = desired(input, agent)? else {
             continue;
         };

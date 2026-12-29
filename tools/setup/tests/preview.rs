@@ -86,3 +86,114 @@ fn candidate_invalid_inputs_are_rejected_without_disclosure_or_writes() {
         3,
     );
 }
+
+#[test]
+fn unmanaged_stdio_and_an_http_selection_are_a_conflict_not_a_mixed_server() {
+    let home = tempfile::tempdir().unwrap();
+    let h = home.path();
+    let original = "[mcp_servers.search]\ncommand = 'custom-local-command'\n";
+    write(h, ".codex/config.toml", original);
+    write(
+        h,
+        ".config/setup/desired/codex.toml",
+        "[mcp_servers.search]\nurl = 'https://example.org/mcp'\n",
+    );
+    for action in ["diff", "apply"] {
+        let report = run(h, &["agents", action], 1);
+        assert!(report.contains("conflict mcp_servers.search"));
+        assert!(!report.contains("custom-local") && !report.contains("example.org"));
+        assert_eq!(
+            fs::read_to_string(h.join(".codex/config.toml")).unwrap(),
+            original
+        );
+    }
+}
+
+#[test]
+fn changed_or_retired_endpoint_does_not_inherit_or_orphan_local_fields() {
+    for (transport, local, target) in [
+        (
+            "url = 'https://old.example.org'",
+            "bearer_token_env_var = 'EXAMPLE_TOKEN'",
+            "url = 'https://new.example.org'",
+        ),
+        (
+            "command = 'local'",
+            "env.MODE = 'custom'",
+            "command = 'different'",
+        ),
+        (
+            "command = 'runner'\nargs = ['one']",
+            "env.MODE = 'custom'",
+            "command = 'runner'\nargs = ['two']",
+        ),
+        (
+            "url = 'https://old.example.org'",
+            "http_headers.Test = 'local'",
+            "",
+        ),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let h = root.path();
+        let baseline = format!("[mcp_servers.docs]\n{transport}\n");
+        let original = format!("{baseline}{local}\n");
+        let desired = if target.is_empty() {
+            String::new()
+        } else {
+            format!("[mcp_servers.docs]\n{target}\n")
+        };
+        write(h, ".local/state/setup/agents/codex.toml", &baseline);
+        write(h, ".codex/config.toml", &original);
+        write(h, ".config/setup/desired/codex.toml", &desired);
+        for action in ["diff", "apply"] {
+            let report = run(h, &["agents", action], 1);
+            assert!(report.contains("conflict mcp_servers.docs"), "{report}");
+            assert_eq!(
+                fs::read_to_string(h.join(".codex/config.toml")).unwrap(),
+                original
+            );
+            assert_eq!(
+                fs::read_to_string(h.join(".local/state/setup/agents/codex.toml")).unwrap(),
+                baseline
+            );
+        }
+    }
+}
+
+#[test]
+fn hook_conflict_blocks_all_clients_and_removal_preserves_unrelated_hooks() {
+    let home = tempfile::tempdir().unwrap();
+    let h = home.path();
+    let hooks = ".codex/hooks.json";
+    let desired = ".config/setup/desired/codex-hooks.json";
+    let devin = ".config/devin/config.json";
+    let other = r#"{"hooks":{"SessionStart":[{"hooks":[]}]}}"#;
+    let local = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"example-local"}]}]}}"#;
+    let candidate = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"setup agents event codex --record"}]}]}}"#;
+    write(h, hooks, local);
+    write(h, desired, candidate);
+    write(
+        h,
+        ".config/setup/desired/devin-settings.json",
+        r#"{"auto_update":false}"#,
+    );
+    for action in ["diff", "apply"] {
+        let report = run(h, &["agents", action], 1);
+        assert!(report.contains("conflict hooks.Stop"));
+        assert!(!report.contains("example-local"));
+        assert!(!h.join(devin).exists());
+        assert_eq!(fs::read_to_string(h.join(hooks)).unwrap(), local);
+    }
+    write(h, hooks, other);
+    run(h, &["agents", "apply"], 0);
+    let after = fs::read_to_string(h.join(hooks)).unwrap();
+    assert!(after.contains("SessionStart") && after.contains("Stop"));
+    assert!(run(h, &["agents", "apply"], 0).contains("unchanged"));
+    write(h, desired, "{}");
+    run(h, &["agents", "apply"], 0);
+    let after = fs::read_to_string(h.join(hooks)).unwrap();
+    assert!(after.contains("SessionStart") && !after.contains("Stop"));
+    let updated: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(h.join(devin)).unwrap()).unwrap();
+    assert_eq!(updated["auto_update"], false);
+}

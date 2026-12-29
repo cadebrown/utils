@@ -28,7 +28,7 @@ Run `just keys "workspace 7"` to compare macOS and Linux. Export a searchable of
 
 | Area | What it provides |
 | --- | --- |
-| [Agents](agents/README.md) and [client inventory](harnesses/README.md) | Shared instructions, skills, roles, client files and MCP configuration |
+| [Agent review](docs/agents.md), [client configuration](agents/README.md) and [client inventory](harnesses/README.md) | Shared instructions, skills, roles, client files and MCP configuration |
 | [Development](development/README.md) | Toolchains, language servers, scientific Python, Lean, LLVM and accelerators |
 | [Desktop](desktop/README.md), [editors](editors/README.md) and [monitoring](monitoring/README.md) | Scrolling window layouts, application settings and btop |
 | [Shells](shell/README.md), [Git](git/README.md) and [remote sessions](remote/README.md) | Fish, Bash, Zsh, development commands and resumable sessions |

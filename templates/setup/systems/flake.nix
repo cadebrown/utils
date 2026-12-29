@@ -11,6 +11,11 @@
         enable = [ "shell" "git" "agents" "monitoring" "remote" ];
       };
     in {
+      agentPreviews = nixpkgs.lib.genAttrs [ "aarch64-darwin" "x86_64-linux" ]
+        (system: import ./utils/nix/agent-preview.nix {
+          inherit (nixpkgs) lib;
+          inherit (mk system) files;
+        });
       inventories = nixpkgs.lib.genAttrs [ "aarch64-darwin" "x86_64-linux" ]
         (system: (mk system).inventory);
     };

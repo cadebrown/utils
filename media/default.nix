@@ -1,11 +1,19 @@
 {
   pkgs,
+  skillRoots ? [ ".agents" ],
   withEditors ? true,
   withReaper ? false,
   withTeXLive ? false,
   ...
 }:
 let
+  skills = import ../nix/skills.nix {
+    roots = skillRoots;
+    entries.blender-batch = {
+      "SKILL.md" = builtins.readFile ./blender-batch/SKILL.md;
+      "scripts/inventory.py" = builtins.readFile ./blender-batch/scripts/inventory.py;
+    };
+  };
   inherit (pkgs) lib;
   platform = pkgs.stdenv.hostPlatform;
 in
@@ -38,8 +46,6 @@ in
     ++ lib.optionals platform.isLinux [ kdePackages.kdenlive gimp krita ])
   ++ lib.optional withReaper reaper;
 
-  files = {
-    ".agents/skills/blender-batch/SKILL.md" = builtins.readFile ./blender-batch/SKILL.md;
-    ".agents/skills/blender-batch/scripts/inventory.py" = builtins.readFile ./blender-batch/scripts/inventory.py;
-  };
+  inherit (skills) files;
+  skillDescriptions = skills.descriptions;
 }

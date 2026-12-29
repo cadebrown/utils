@@ -10,3 +10,28 @@ plan:
 
 status:
     cargo run --locked --manifest-path utils/Cargo.toml -- status
+
+# Inspect installed clients or query an evaluated catalog
+[positional-arguments]
+agents *args:
+    @cargo run --quiet --locked --manifest-path utils/Cargo.toml -- agents "$@"
+
+# Write a committed profile's catalog JSON to stdout
+[positional-arguments]
+agents-catalog host:
+    @bash utils/templates/setup/systems/agents-preview catalog "$1"
+
+# Compare committed settings with writable client preferences
+[positional-arguments]
+agents-diff host:
+    @bash utils/templates/setup/systems/agents-preview diff "$1"
+
+# Inspect MCP routing and omissions without connecting
+[positional-arguments]
+agents-connections host:
+    @bash utils/templates/setup/systems/agents-preview connections "$1"
+
+# Check for existing skill copies or aliased directories
+[positional-arguments]
+agents-skills host:
+    @bash utils/templates/setup/systems/agents-preview skills "$1"

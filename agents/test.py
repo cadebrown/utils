@@ -10,7 +10,11 @@ import tomllib
 
 
 ROOT = Path(__file__).resolve().parent
-SKILLS = {"deslop", "environment", "handoff", "tldr", "lean", "git-workflow", "native-debug", "mlir", "second-opinion", "source-review", "pull-request"}
+SKILLS = {
+    "agent-usage", "browser-workflow", "capture-eval", "delegate", "desktop-control",
+    "domain-modeling", "explain-results", "long-running-work", "research",
+    "runtime-tools", "scientific-review", "deslop", "environment", "handoff", "tldr", "lean", "git-workflow", "native-debug", "mlir", "second-opinion", "source-review", "pull-request",
+}
 ROLES = {
     "coder", "explorer", "extractor", "patcher", "researcher", "reviewer", "verifier",
     "worker", "design-critic", "ui-operator", "nix-doctor", "infra-scout",
@@ -57,10 +61,25 @@ def check_render():
     trusted = render('trusted = true; packageNames = []; tools = [ "uv" "fd" "fd" ];')
     assert trusted["packages"] == []
     inventory = ".config/agents/environment.md"
-    assert trusted["files"][inventory].splitlines()[-2:] == ["- `fd`", "- `uv`"]
-    assert {k for k in files if files[k] != trusted["files"][k]} == INSTRUCTIONS | {inventory}
-    expected = INSTRUCTIONS | {inventory} | {
-        DESIRED + name for name in ("codex.toml", "claude.json", "claude-mcp.json")
+    registry_path = ".config/agents/clients.json"
+    catalog_path = ".config/agents/catalog.json"
+    clients = json.loads(files[registry_path])
+    assert set(clients) == set(json.loads((ROOT.parent / "harnesses/registry.json").read_text()))
+    instructions = INSTRUCTIONS | {row["guidance"] for row in clients.values()}
+    previews = {row["mcp"] for row in clients.values()}
+    catalog = json.loads(trusted["files"][catalog_path])
+    assert catalog["schemaVersion"] == 1
+    sections = catalog["sections"]
+    assert set(sections["skills"]) == SKILLS
+    assert set(sections["roles"]) == ROLES
+    assert set(sections["clients"]) == set(clients)
+    assert sections["tools"] == {"uv": "profile selection", "fd": "profile selection"}
+    assert trusted["files"][inventory].splitlines()[-2:] == [
+        "- `fd` — profile selection", "- `uv` — profile selection",
+    ]
+    assert {k for k in files if files[k] != trusted["files"][k]} == instructions | {inventory, catalog_path}
+    expected = instructions | previews | {inventory, registry_path, catalog_path} | {
+        DESIRED + name for name in ("codex.toml", "codex-hooks.json", "claude.json", "claude-mcp.json")
     }
     default = tomllib.loads(files[DESIRED + "codex.toml"])
     assert default == {"agents": {"max_depth": 2}}
@@ -91,7 +110,29 @@ def check_render():
         'preferences.claude.mcpServers = {};',
     ]:
         render(bad, invalid=True)
-    for path in INSTRUCTIONS:
+    scoped = render(SAMPLE + """
+      roleSettings.coder = { model = "demo-model"; effort = "medium"; servers = [ "sample" ]; };
+      excludedSkills = [ "lean" ];
+      skillRoots = [ ".gemini" ];
+      extraContext = "Preview signed-in integrations.";
+    """)["files"]
+    assert ".gemini/skills/deslop/SKILL.md" in scoped
+    assert not any("/skills/lean/" in name or name.startswith(".agents/skills/") for name in scoped)
+    role = tomllib.loads(scoped[".codex/agents/coder.toml"])
+    assert role["model"] == "demo-model" and role["model_reasoning_effort"] == "medium"
+    assert role["mcp_servers"] == {"docs": {"enabled": False}}
+    events = render(SAMPLE + 'events = { record = true; notify = true; };')["files"]
+    for client in ("codex", "claude"):
+        hook = json.loads(events[DESIRED + client + "-hooks.json"])["hooks"]
+        assert hook["Stop"][0]["hooks"][0]["command"] == f"setup agents event {client} --record --notify"
+        if client == "claude":
+            assert json.loads(events[DESIRED + "claude.json"])["hooks"] == hook
+    disabled = render('events = { notify = false; record = false; };')["files"]
+    assert disabled == files
+    assert json.loads(disabled[DESIRED + "codex-hooks.json"]) == {}
+    render('preferences.claude.hooks.Stop = []; events.notify = true;', invalid=True)
+    for path in instructions:
+        assert "Preview signed-in integrations." in scoped[path]
         assert "Leave changes uncommitted" in files[path]
         assert "focused local commit" in trusted["files"][path]
         for content in (files[path], trusted["files"][path]):
@@ -107,6 +148,7 @@ def check_render():
         expected.add(path)
         role = tomllib.loads(files[path])
         assert role["name"] == name
+        assert role.get("agents") == (None if name == "worker" else {"enabled": False})
         assert ("Do not delegate." in role["developer_instructions"]) == (name != "worker")
         assert ("disallowedTools: Agent" in files[f".claude/agents/{name}.md"]) == (name != "worker")
         assert (role.get("sandbox_mode") == "read-only") == (name in INSPECT)
@@ -120,7 +162,16 @@ def check_render():
             assert (restriction in header) == (name in INSPECT)
             assert role["description"] in header and prompt.strip() == role["developer_instructions"]
     assert set(files) == expected
-    for bad in ['trusted = "yes";', 'tools = [ "git\nnew instruction" ];', "opencodeMajor = 3;"]:
+    for bad in [
+        'roleSettings.typo = {};',
+        'roleSettings.coder.effort = "faster";',
+        'roleSettings.coder.servers = [ "missing" ];',
+        'roleSettings.worker.write = true;',
+        'extraSkills.deslop = "collision";',
+        'excludedSkills = [ "typo" ];',
+        'skillRoots = [ ".claude" ".claude" ];',
+        'skillRoots = [ "../outside" ];',
+        'trusted = "yes";', 'tools = [ "git\nnew instruction" ];', "opencodeMajor = 3;"]:
         render(bad, invalid=True)
     print(f"Checked {len(files)} paths, trust selection, role restrictions, inventory and invalid inputs.")
 

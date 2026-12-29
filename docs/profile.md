@@ -29,7 +29,7 @@ Add one capability at a time when migrating an existing home. Home Manager does 
 
 The selected package names, versions, source revision, optional timestamp and host flow into `~/.config/setup/inventory.json`. A package can supply many commands or none. Software with no independent version is tied to the profile revision. `setup tools --versions` reports the selection. An instrumented application or direct command check supplies runtime evidence.
 
-The generated environment and references guides live under `~/.config/agents/`. Their scope is the packages selected by this profile. Plugins, vendor installations, toolchain downloads and authentication remain separate. Skill discovery and permission support vary between clients.
+The [agent review workflow](agents.md) separates selected tools, discovered paths and active clients. The generated environment and references guides live under `~/.config/agents/`. Their scope is the packages selected by this profile. Plugins, vendor installations, toolchain downloads and authentication remain separate. Skill discovery and permission support vary between clients.
 
 ## How the private consumer works
 

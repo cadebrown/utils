@@ -34,7 +34,21 @@ let
   part = tools: name: import modules.${name} ({
     inherit pkgs acceleration trusted preferences servers;
     inherit tools;
+  } // lib.optionalAttrs (hasAgents && builtins.elem name [ "media" "data" "integrations" ]) {
+    skillRoots = options.agents.skillRoots or [ ".agents" ".claude" ];
+  } // lib.optionalAttrs (name == "agents") {
+    system = pkgs.stdenv.hostPlatform.system;
+    inherit (inventory) versions capabilities;
+    prerequisites = inventory.external;
+    languages = lsp.languages;
+    python = parts.development.pythonLibraries or [];
+    extraSkills = lib.foldl' add {} (map (n: parts.${n}.skillDescriptions or {})
+      (builtins.filter (n: n != "agents") enable));
   } // options.${name} or {});
+  hasAgents = builtins.elem "agents" enable;
+  lsp = if hasAgents && builtins.elem "development" enable then
+    import ../development/agents.nix { inherit pkgs; inherit (parts.development) enable; }
+  else { files = {}; languages = {}; };
   parts = lib.genAttrs enable (part inventory.tools);
   chosen = builtins.attrValues parts;
   packages = lib.unique (
@@ -75,11 +89,13 @@ let
       ${lib.concatMapStringsSep "\n" reference packages}
     '';
     ".config/setup/inventory.json" = builtins.toJSON inventory;
-  } (map (p: p.files) chosen);
+  } ([ lsp.files ] ++ map (p: p.files) chosen);
 in
 assert lib.assertMsg (lib.all (k: builtins.hasAttr k modules) (builtins.attrNames options ++ enable))
   "Unknown capability in profile";
 {
   inherit packages inventory files;
+  skillSources = parts.agents.skillSources or {};
+  history = parts.integrations.history or { enabled = false; };
   darwinDefaults = parts.desktop.darwinDefaults or {};
 }
