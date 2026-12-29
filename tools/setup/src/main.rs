@@ -1,6 +1,13 @@
+mod catalog;
+mod connections;
+mod delegate;
 mod display;
+mod eval;
+mod events;
+mod harness;
 mod keys;
 mod merge;
+mod ownership;
 mod review;
 mod state;
 mod tui;
@@ -49,7 +56,7 @@ enum Command {
     Keys(keys::Options),
     /// Check local inventory, system measurements and generation consistency
     Doctor,
-    /// Review or apply managed agent settings
+    /// Inspect clients, discover capabilities, check evaluations or review preferences
     #[command(subcommand)]
     Agents(AgentCommand),
     /// Summarize committed changes, draft a PR or check a description
@@ -58,8 +65,39 @@ enum Command {
     Completions { shell: Shell },
 }
 
+#[derive(clap::Args)]
+struct Inspector {
+    /// Produce a versioned report
+    #[arg(long)]
+    json: bool,
+    /// Inspect a different home directory
+    #[arg(long)]
+    home: Option<std::path::PathBuf>,
+    /// Use a specific client registry
+    #[arg(long)]
+    registry: Option<std::path::PathBuf>,
+}
+
 #[derive(Subcommand)]
 enum AgentCommand {
+    /// Compare proposed MCP connections with user settings without starting a client
+    Connections(connections::Options),
+    /// Accept a local completion hook on stdin
+    Event(events::Options),
+    /// Show locally recorded completion counts
+    Usage(events::UsageOptions),
+    /// Compare selected skills with local paths and identify shared directories.
+    Skills(ownership::Options),
+    /// Preview a bounded task or submit it over stdin to a selected client.
+    Delegate(delegate::Options),
+    /// Inspect available clients and configuration without launching them
+    Doctor(Inspector),
+    /// Show configured plugin identifiers and discovery gaps
+    Plugins(Inspector),
+    /// List declared roles, tools and integrations for a rendered profile
+    List(catalog::Options),
+    /// Read a blind prompt, review its rubric or check a saved answer offline
+    Eval(eval::Options),
     /// Preview changes and conflicts without writing files
     Diff {
         /// Compare a candidate directory against user settings without installing it
@@ -182,10 +220,24 @@ fn run(command: Command) -> io::Result<bool> {
         Command::Tui => tui::run()?,
         Command::Review(args) => return review::run(args),
         Command::Keys(args) => return keys::run(args),
+        Command::Agents(AgentCommand::Doctor(o)) => {
+            return harness::run(false, o.json, o.home, o.registry);
+        }
+        Command::Agents(AgentCommand::Plugins(o)) => {
+            return harness::run(true, o.json, o.home, o.registry);
+        }
+        Command::Agents(AgentCommand::Connections(o)) => return connections::run(o),
+        Command::Agents(AgentCommand::Event(o)) => return events::run(o),
+        Command::Agents(AgentCommand::Usage(o)) => return events::usage(o),
+        Command::Agents(AgentCommand::Skills(o)) => return ownership::run(o),
+        Command::Agents(AgentCommand::Delegate(o)) => return delegate::run(o),
+        Command::Agents(AgentCommand::List(o)) => return catalog::run(o),
+        Command::Agents(AgentCommand::Eval(options)) => return eval::run(options),
         Command::Agents(AgentCommand::Diff {
             from: Some(directory),
         }) => return merge::preview_from(&directory),
-        Command::Agents(action) => return merge::run(matches!(action, AgentCommand::Apply)),
+        Command::Agents(AgentCommand::Diff { from: None }) => return merge::run(false),
+        Command::Agents(AgentCommand::Apply) => return merge::run(true),
         Command::Completions { shell } => {
             let generator = match shell {
                 Shell::Fish => clap_complete::Shell::Fish,

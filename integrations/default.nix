@@ -1,30 +1,34 @@
 {
   pkgs,
+  skillRoots ? [ ".agents" ".claude" ],
   withGoogle ? false,
+  history ? {},
   ...
 }:
 let
+  skills = import ../nix/skills.nix {
+    roots = skillRoots;
+    entries = lib.genAttrs [ "workspace-access" "cloudflare-dev" "conversation-search" ] (name: {
+      "SKILL.md" = builtins.readFile (./skills + "/${name}/SKILL.md");
+    });
+  };
   inherit (pkgs) lib;
-  skill = name: map (base: {
-    name = "${base}/skills/${name}/SKILL.md";
-    value = builtins.readFile (./skills + "/${name}/SKILL.md");
-  }) [ ".agents" ".claude" ];
+  selection = import ./history.nix history;
+  memex = pkgs.callPackage ./memex.nix {};
 in
 {
   packages = [
     pkgs.cf
     pkgs.cloudflared
-    (pkgs.callPackage ./memex.nix { })
+    memex
   ] ++ lib.optional withGoogle (pkgs.callPackage ./gwscli.nix { });
 
+  history = selection // { package = memex; };
   files = {
-    ".memex/config.toml" = builtins.readFile ./memex.toml;
+    ".memex/config.toml" = selection.config;
     ".config/agents/integrations.md" = builtins.readFile ./README.md;
     ".config/agents/mcp-endpoints.json" = builtins.readFile ./mcp-endpoints.json;
     ".config/agents/discover-workspace.sh" = builtins.readFile ./discover-workspace.sh;
-  } // builtins.listToAttrs (builtins.concatMap skill [
-    "workspace-access"
-    "cloudflare-dev"
-    "conversation-search"
-  ]);
+  } // skills.files;
+  skillDescriptions = skills.descriptions;
 }

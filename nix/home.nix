@@ -16,10 +16,19 @@ in {
       description = "Home-relative paths owned elsewhere during migration.";
     };
   };
-  config = lib.mkIf cfg.enable {
-    home.packages = profile.packages;
-    home.file = lib.mapAttrs (_: text: { inherit text; force = false; })
-      (builtins.removeAttrs profile.files cfg.excludedFiles);
-    fonts.fontconfig.enable = true;
-  };
+  config = lib.mkIf cfg.enable (lib.mkMerge [
+    (import ../integrations/history-service.nix { inherit pkgs lib; inherit (profile) history; })
+    {
+      assertions = [{
+        assertion = !(profile.history.enabled && builtins.elem ".memex/config.toml" cfg.excludedFiles);
+        message = "Automatic history indexing requires the managed local Memex configuration.";
+      }];
+      home.packages = profile.packages;
+      home.file = (lib.mapAttrs (_: text: { inherit text; force = false; })
+        (builtins.removeAttrs profile.files cfg.excludedFiles))
+        // (lib.mapAttrs (_: source: { inherit source; force = false; })
+          (builtins.removeAttrs profile.skillSources cfg.excludedFiles));
+      fonts.fontconfig.enable = true;
+    }
+  ]);
 }

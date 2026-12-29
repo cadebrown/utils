@@ -11,6 +11,7 @@
 - [Compose a workstation](profile.md)
 - [Keybindings](keys.md)
 - [Settings, versions and status](state.md)
+- [Review an agent profile](agents.md)
 - [Agent skills](skills.md)
 
 # Documentation

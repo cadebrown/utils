@@ -59,3 +59,17 @@ desktop-render:
     nix eval --impure --raw --expr '(import ./desktop/render.nix {}).omniwm' > "$temp/settings.luau"
     cp "$temp/niri.kdl" desktop/niri.kdl
     cp "$temp/settings.luau" desktop/settings.luau
+
+# Inspect installed clients or query a rendered agent catalog
+[positional-arguments]
+agents *args:
+    @cargo run --quiet --locked -- agents "$@"
+
+# Render settings and validate client adapters without using a real account
+agents-check:
+    python3 agents/test.py
+    python3 agents/test_adapters.py
+    python3 integrations/test_history.py
+    python3 development/test-agents.py
+    nix eval --offline --json --file ./agents/upstream/test.nix
+    nix eval --impure --json --expr 'let pkgs = (builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages; in builtins.map (system: import ./nix/test-agents.nix { pkgs = pkgs.${system}; }) ["aarch64-darwin" "x86_64-linux"]'

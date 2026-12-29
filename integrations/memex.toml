@@ -1,8 +1,10 @@
-# Refresh only when asked. Keep searches local and lexical.
+# Searches never start a separate indexer or an update check.
 update_check = false
 auto_index_on_search = false
 embeddings = false
+token_usage = false
 include_reasoning = false
 
 [redaction]
 enabled = true
+egress = true

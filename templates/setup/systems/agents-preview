@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Run from a setup root. Only the system export enters Nix.
+set -euo pipefail
+umask 077
+if [[ $# != 2 || ! $2 =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]]; then
+    echo "Expected a preview mode and one host name" >&2
+    exit 2
+fi
+case "$1" in
+    catalog|connections|skills|diff) ;;
+    *) echo "Unknown review mode" >&2; exit 2 ;;
+esac
+folder=$(python3 systems/export.py)
+trap 'rm -rf -- "$folder"' EXIT
+nix eval --no-update-lock-file "path:$folder#agentPreviews.$2" --write-to "$folder/preview"
+root="$folder/preview"
+catalog="$root/.config/agents/catalog.json"
+if [[ $1 == catalog ]]; then
+    cat "$catalog"
+    exit
+fi
+case "$1" in
+    connections) input="$root" ;;
+    skills) input="$catalog" ;;
+    diff) input="$root/.config/setup/desired" ;;
+esac
+cargo run --quiet --locked --manifest-path utils/Cargo.toml -- agents "$1" --from "$input"

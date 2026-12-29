@@ -2,7 +2,7 @@
 
 Import `./integrations` with `{ inherit pkgs; }` to get packages and home-relative file contents. The profile includes the Cloudflare CLI, cloudflared and Memex. The development profile supplies Wrangler. Add `withGoogle = true;` and allow the unfree package named `gwscli` in the consumer's Nixpkgs policy for the Google binary. Hosted Google access works independently. No sign-in, server registration, indexing job or deployment runs during setup.
 
-The profile owns `~/.memex/config.toml`, the guide and discovery files under `~/.config/agents/`, and three skills under both `~/.agents/skills/` and `~/.claude/skills/`. Review existing files for conflicts before adopting. For a standalone installation use the upstream installers linked below, copy the desired skill directories into your client's skill root and review `memex.toml` before choosing it as your Memex config.
+The profile owns `~/.memex/config.toml`, the guide and discovery files under `~/.config/agents/`, and three skills by default under both `~/.agents/skills/` and `~/.claude/skills/`. Review existing files for conflicts before adopting. For a standalone installation use the upstream installers linked below, copy the desired skill directories into your client's skill root and review `memex.toml` before choosing it as your Memex config.
 
 ## Google Workspace
 
@@ -33,7 +33,7 @@ Only for account work, choose the intended profile and use `cf auth login` or th
 
 ## Search previous conversations
 
-[Memex](https://github.com/nicosuave/memex) stores a derived index under `~/.memex`. Treat it as private even with [redaction](https://github.com/nicosuave/memex/blob/v0.43.5/docs/configuration.md) enabled. The supplied config turns off automatic refresh, update checks, embeddings and plaintext reasoning. Review source locations and exclusions before indexing. Use a private directory and refresh only selected sources on demand.
+[Memex](https://github.com/nicosuave/memex) stores a derived index under `~/.memex`. Treat it as private even with [redaction](https://github.com/nicosuave/memex/blob/v0.43.5/docs/configuration.md) enabled. The default configuration turns off automatic refresh, update checks, embeddings and plaintext reasoning. Selecting history sources adds a separate watcher. Review source locations and exclusions before indexing. Use a private directory and refresh only selected sources on demand.
 
 ```sh
 memex index --only-source codex --only-source claude --no-embeddings --non-interactive
@@ -42,6 +42,34 @@ memex search 'sample palette' --machine local --unique-session --limit 5 --non-i
 ```
 
 Repeat `--only-source` for other approved providers such as `pi`, `cursor` or `opencode`. A search can miss recent work until the next refresh. Removing the profile leaves the index and original conversations in place.
+
+## Keep a local index fresh
+
+For a standalone profile without a service, leave `history.sources` empty. For a Home Manager workstation, select the sources whose local records you intend to index. The following example assumes the `integrations` capability is enabled.
+
+```nix
+{
+  options.integrations.history = {
+    sources = [ "codex" "claude" "cursor" "opencode" "pi" "copilot" "grok" "antigravity" "kimi" ];
+    excludePaths = [ "**/skip-this/**" ];
+    redact = true;
+  };
+}
+```
+
+The [watcher](history-service.nix) runs in the foreground under the user's launchd or systemd manager. Use a single service per data root. Check for an existing installation first. Run `memex index stats --non-interactive` after activation. Inspect the ingestion status, errors and recency. Check a distinctive phrase from a disposable conversation. File events trigger updates, with a 15-minute rescan for missed events. A source name limits ingestion. Removing it does **not** erase old entries. Disabling the service also preserves existing data.
+
+The service starts with a minimal environment, uses the default user directories and disables network listeners, sync credentials, model downloads and release checks. For a nonstandard client home, set an explicit absolute location such as `sourceHomes.CODEX_HOME = "/example/other-home";`. See [permitted variables](history.nix). Shell variables from the launching terminal are deliberately absent. Confirm the source locations before adoption. Use separate machines or user accounts for unrelated trust contexts.
+
+The [0.43.5 format table](https://github.com/nicosuave/memex/blob/v0.43.5/README.md) describes available transcripts. A provider can have several formats. Shared editor and CLI names alone do not establish coverage. Antigravity supports available projections. Search saved Claude project memory and supported Codex notes separately with `--content memories` or add `--content all`. Arbitrary notes are outside this discovery mechanism. No browser import is selected.
+
+**Privacy and retention.** Leave credential filtering on unless exact searchable text is worth the extra exposure. In synthetic tests it suppressed a sensitive file result, including ordinary diagnostic text, while a memory document remained searchable. Setting `redact = false;` disables filtering on ingestion. The default egress filter is independent. Terminal clients can still read matching text directly. Keep the entire data root private. The index follows confirmed source deletions. Changing filters may require refreshing the index. Neither credential filtering nor the index replaces a backup or access controls.
+
+For a disposable test use `python3 integrations/test_history.py --memex "$(command -v memex)"`. This runs the generated command in temporary homes with both filter settings. It checks one format per selected provider, saved memories, an excluded path and a transcript edit. No real history or service registration is used.
+
+## Optional agent services
+
+The [service directory](agent-services.nix) selects remote URLs and local commands. Pass `services.servers` as the profile's `servers` and add `services.packages` to `extraPackages`. The selection starts empty. Confirm account access separately. The local [Nix](https://github.com/utensils/mcp-nixos), [Lean](https://github.com/oOo0oOo/lean-lsp-mcp) and [Playwright](https://github.com/microsoft/playwright-mcp) commands need their own tools and project prerequisites. The browser launch uses an isolated session. Remote choices include [OpenAI documentation](https://developers.openai.com/learn/docs-mcp), [public code search](https://mcp.grep.app), [DeepWiki](https://docs.devin.ai/work-with-devin/deepwiki-mcp), [Asta](https://allenai.org/asta/resources/mcp), [Hugging Face](https://huggingface.co/mcp) and the providers listed above. Review the [connection report](../agents/connections.md) before authorizing clients. A server declaration grants no permission to send a message or change a resource.
 
 ## Verify and maintain
 

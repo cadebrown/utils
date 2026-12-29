@@ -5,9 +5,11 @@ Use this when an application and your setup both edit the same settings file. Ke
 | Client | Desired input | Writable file |
 | --- | --- | --- |
 | Codex | `~/.config/setup/desired/codex.toml` | `~/.codex/config.toml` |
+| Codex Stop hook | `~/.config/setup/desired/codex-hooks.json` | `~/.codex/hooks.json` |
+| Devin update setting | `~/.config/setup/desired/devin-settings.json` | `~/.config/devin/config.json` |
 | Claude Code | `~/.config/setup/desired/claude.json` | `~/.claude/settings.json` |
 
-These paths use `HOME`. Select one or both clients by supplying their desired files. A missing input skips that client, including any previous baseline. Missing both is an error. The command allows managed symlinks for desired inputs. It rejects symlinks in writable paths below home, including the local baselines.
+These paths use `HOME`. Select the files to manage by supplying their desired inputs. A missing input skips that client, including any previous baseline. At least one input is required. The command allows managed symlinks for desired inputs. It rejects symlinks in writable paths below home, including the local baselines.
 
 ## Try it in a disposable home
 
@@ -54,3 +56,10 @@ Close clients that may be saving preferences. To keep a local edit, put that val
 Changed files use same-directory atomic replacement with mode `0600`. New directories use `0700`. Reapplying an unchanged plan leaves file contents and timestamps alone. JSON is pretty-printed on change. TOML edits preserve surrounding syntax where possible. Comments attached to removed fields may disappear.
 
 The command plans both clients before writing. It rechecks snapshots and verifies each target before recording its baseline. There is no multi-file transaction or lock on external editors. A concurrent save can still race a rename. After an interruption or I/O error, inspect both clients and run the preview again. A completed target write that already matches the desired values can be adopted on retry.
+
+
+MCP credential and environment fields can depend on the exact endpoint or program. If a local
+server definition has diverged, a changed transport, URL, command, argument list or working
+directory requires review as a unit. A deleted server with local fields also blocks the merge.
+The merge does not follow custom client home overrides. Verify the selected user locations before
+applying. See [completion hooks](../../agents/events.md) for the separate Codex trust step.

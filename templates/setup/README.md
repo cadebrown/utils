@@ -7,3 +7,14 @@ Use `just plan` with Git, Python 3, just and a flake-enabled Nix. It exports the
 Keep operating-system inputs under `systems/`, service definitions under `infra/`, Markdown under `wiki/`, the private site under `web/` and portable implementations under `utils/`. Create the optional directories as needed. Add new Nix files to the manifest explicitly. Treat all approved inputs as readable by other users of the machine. Keep credentials elsewhere.
 
 For a new revision, review the public change and tests and update the submodule pointer deliberately. The export uses committed files even when your working files differ. Run the isolated regression test from the public checkout with `python3 templates/setup/test_export.py`.
+
+## Agent previews
+
+After committing the example and its pinned submodule, use
+`just agents-catalog aarch64-darwin > catalog.json` in a private directory,
+or choose `x86_64-linux`. Inspect the file with
+`just agents list roles --from catalog.json`. The same selection is available
+through `just agents-diff`, `just agents-skills` and `just agents-connections` with
+the platform as their argument. These compare with the local user, even if
+the target platform differs. A review finding gives exit status 1. No agent
+is started. Do not commit the generated catalog.

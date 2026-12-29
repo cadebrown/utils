@@ -6,24 +6,60 @@
   servers ? { },
   packageNames ? [ "codex" "opencode" "pi-coding-agent" ],
   opencodeMajor ? 2,
+  roleSettings ? {},
+  excludedSkills ? [],
+  skillRoots ? [ ".agents" ".claude" ],
+  upstreamSkills ? [],
+  extraSkills ? {},
+  extraContext ? "",
+  system ? "unspecified",
+  acceleration ? "cpu",
+  capabilities ? [],
+  prerequisites ? [],
+  versions ? {},
+  python ? [],
+  languages ? {},
+  plugins ? {},
+  events ? {},
   ...
 }:
 let
   inherit (builtins) attrNames concatMap concatStringsSep listToAttrs map readFile toJSON;
   roles = import ./roles.nix;
-  desired = import ./settings.nix { inherit preferences servers; };
+  hooks = import ./events.nix events;
+  hookPath = ".config/setup/desired/claude-hooks.json";
+  active = hooks ? ${hookPath};
+  # Claude stores hooks inside settings. Reject two owners for Stop so a
+  # separately supplied hook cannot be overwritten by a generated one.
+  configured = if !active then preferences else
+    assert !(preferences ? claude.hooks.Stop);
+    preferences // {
+      claude = (preferences.claude or {}) // {
+        hooks = (preferences.claude.hooks or {}) // (builtins.fromJSON hooks.${hookPath}).hooks;
+      };
+    };
+  desired = import ./settings.nix { inherit servers; preferences = configured; };
+  stopFiles = if active then hooks else {
+    ".config/setup/desired/codex-hooks.json" = "{}\n";
+  };
   names = attrNames roles;
-  skillNames = [ "deslop" "tldr" "handoff" "environment" "lean" "git-workflow" "native-debug" "mlir" "second-opinion" "source-review" "pull-request" ];
+  library = import ./library.nix {
+    roots = skillRoots;
+    excluded = excludedSkills;
+    extras = extraSkills;
+    upstream = if upstreamSkills == [] then { catalog = {}; sources = {}; }
+      else import ./upstream { inherit pkgs; enable = upstreamSkills; };
+  };
+  adapters = import ./adapters.nix { inherit shared delegation servers opencodeMajor; };
+  catalog = import ./catalog.nix {
+    inherit roles servers languages plugins versions system acceleration capabilities prerequisites python extraContext;
+    tools = inventory;
+    skills = library.entries;
+    inherit (adapters) clients;
+  };
   file = name: value: { inherit name value; };
   packages = map (name: pkgs.${name}) packageNames;
   inventory = attrNames (listToAttrs (map (name: file name true) tools));
-  environment = ''
-    # Declared tools
-
-    This list comes from the selected package profile. Verify the executable, version and path in the current session before relying on a tool. A package can expose several commands or none.
-
-    ${if inventory == [ ] then "No package inventory supplied." else concatStringsSep "\n" (map (name: "- `${name}`") inventory)}
-  '';
   commits = if trusted then ''
     For authorized implementation work, finish routine local steps without waiting for approval. You may make a focused local commit when the task is complete, checks pass, the staged diff contains only your work and the repository allows it. Leave ambiguous changes uncommitted. Report any commit and its checks.
   '' else ''
@@ -34,13 +70,14 @@ let
     ## Local scope
 
     ${commits}
+    ${catalog.summary}
     The selected package list is in `~/.config/agents/environment.md`. Check it when choosing tools or diagnosing a missing command.
   '';
   delegation = ''
 
     ## Delegation
 
-    When allowed, use an independent role for work that benefits from parallel investigation or a second check. Handle a small direct operation yourself. Give each worker a question, inputs, ownership boundary and acceptance check. Avoid overlapping edits. Review the results and resolve contradictions before reporting them. Only worker may delegate further, to at most two leaf roles in one additional layer. Respect any tighter client limit.
+    When allowed, use an independent role for work that benefits from parallel investigation or a second check. Handle a small direct operation yourself. Give each worker a question, inputs, ownership boundary and acceptance check. Avoid overlapping edits. Review the results and resolve contradictions before reporting them. Only worker may delegate further, to named leaves in one additional layer. Scale concurrency to the independent work, available resources and client limits.
     ${concatStringsSep "\n" (map (name: "- ${name} — ${roles.${name}.description}") names)}
   '';
   client = title: guidance: shared + delegation + ''
@@ -58,13 +95,12 @@ let
       ---
     '' + client "Cursor" "Check the active workspace and the available agents. If a role is unavailable here, handle the task directly. Verify the target worktree before editing.";
     ".config/opencode/AGENTS.md" = client "OpenCode" "Respect the selected primary agent. Stay within planning scope in Plan mode. Inspect resolved permissions if a subagent cannot perform an expected operation.";
-    ".pi/agent/AGENTS.md" = shared + ''
+    ".pi/agent/AGENTS.md" = shared + delegation + ''
 
       ## Pi
 
       Check the active provider and loaded extensions before assuming a tool exists. Work directly unless a delegation extension is present and delegation is authorized. Keep the current session's model and authentication choices.
     '';
-    ".config/agents/environment.md" = environment;
   };
   # OpenCode changed both the permission schema and the shell action in v2.
   openCodeRestrictions = if opencodeMajor == 1 then ''
@@ -101,7 +137,7 @@ let
         name = ${toJSON name}
         description = ${toJSON role.description}
         developer_instructions = ${toJSON prompt}
-      '' + limit "sandbox_mode = \"read-only\"\n"))
+      '' + limit "sandbox_mode = \"read-only\"\n" + roleOptions name))
       (file ".claude/agents/${name}.md" (header + claudeLimits + limit "tools: ${claudeTools}\n" + "---\n\n${prompt}\n"))
       (file ".cursor/agents/${name}.md" (header + limit "readonly: true\n" + "---\n\n${prompt}\n"))
       (file ".config/opencode/agents/${name}.md" (''
@@ -110,14 +146,29 @@ let
         mode: subagent
       '' + limit openCodeRestrictions + "---\n\n${prompt}\n"))
     ];
-  skillFiles = name: map (base:
-    file "${base}/skills/${name}/SKILL.md" (readFile (./skills + "/${name}/SKILL.md"))
-  ) [ ".agents" ".claude" ];
+  roleOptions = name:
+    let
+      opts = roleSettings.${name} or {};
+      model = if opts ? model then "model = ${toJSON opts.model}\n" else "";
+      effort = if opts ? effort then "model_reasoning_effort = ${toJSON opts.effort}\n" else "";
+      disabled = if opts ? servers then builtins.filter (s: !(builtins.elem s opts.servers)) (attrNames servers) else [];
+    in assert builtins.all (key: builtins.elem key [ "model" "effort" "servers" ]) (attrNames opts);
+       assert !(opts ? model) || builtins.match "[A-Za-z0-9_./-]+" opts.model != null;
+       assert !(opts ? effort) || builtins.elem opts.effort [ "low" "medium" "high" "xhigh" "max" ];
+       assert !(opts ? servers) || builtins.all (s: builtins.hasAttr s servers) opts.servers;
+       model + effort + (if name == "worker" then "" else "[agents]\nenabled = false\n")
+       + concatStringsSep "" (map (s: "[mcp_servers.${toJSON s}]\nenabled = false\n") disabled);
 in
 assert builtins.isBool trusted;
+assert builtins.all (name: builtins.hasAttr name roles) (attrNames roleSettings);
+assert builtins.isString extraContext;
+assert builtins.all (s: builtins.match "[a-zA-Z0-9_.+-]+" s != null) (capabilities ++ [ system acceleration ]);
 assert builtins.elem opencodeMajor [ 1 2 ];
 assert builtins.all (name: builtins.isString name && builtins.match "[a-zA-Z0-9_+.-]+" name != null) tools;
 {
   inherit packages;
-  files = instructions // desired // listToAttrs (concatMap roleFiles names ++ concatMap skillFiles skillNames);
+  skillSources = library.sources;
+  files = instructions // desired // adapters.files // catalog.files // library.files
+    // stopFiles
+    // listToAttrs (concatMap roleFiles names);
 }

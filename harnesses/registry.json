@@ -3,7 +3,9 @@
     "command": "codex",
     "config": ".codex/config.toml",
     "plugins": "native plugin marketplace",
-    "install": "Nix package: codex"
+    "install": "Nix package: codex",
+    "pluginFile": ".codex/config.toml",
+    "pluginFormat": "codex-settings"
   },
   "claude-code": {
     "command": "claude",
@@ -15,25 +17,43 @@
   },
   "cursor-cli": {
     "command": "cursor-agent",
+    "aliases": ["agent"],
     "config": ".cursor/cli-config.json",
-    "plugins": "client-specific",
-    "install": "Nix package: cursor-cli"
+    "mcpConfig": ".cursor/mcp.json",
+    "plugins": "local agent plugins",
+    "install": "Nix package: cursor-cli",
+    "pluginFile": ".cursor/plugins/local",
+    "pluginFormat": "local-manifests"
   },
   "opencode": {
     "command": "opencode",
     "config": ".config/opencode/opencode.json",
-    "plugins": "plugin configuration",
-    "install": "Nix package: opencode"
+    "alternateConfigs": [".config/opencode/opencode.jsonc"],
+    "plugins": "plugin configuration and local extensions",
+    "install": "Nix package: opencode",
+    "pluginFile": ".config/opencode/opencode.json",
+    "pluginFormat": "opencode-settings",
+    "pluginSources": [
+      { "path": ".config/opencode/opencode.jsonc", "format": "opencode-settings" },
+      { "path": ".config/opencode/plugins", "format": "local-extensions" }
+    ]
   },
   "pi-coding-agent": {
     "command": "pi",
     "config": ".pi/agent/settings.json",
-    "plugins": "packages and extensions",
-    "install": "Nix package: pi-coding-agent"
+    "mcpConfig": ".pi/agent/mcp.json",
+    "plugins": "packages and local extensions",
+    "install": "Nix package: pi-coding-agent",
+    "pluginFile": ".pi/agent/settings.json",
+    "pluginFormat": "pi-packages",
+    "pluginSources": [
+      { "path": ".pi/agent/extensions", "format": "local-extensions" }
+    ]
   },
   "vscode": {
     "command": "code",
-    "config": ".vscode/extensions/extensions.json",
+    "config": ".config/Code/User/settings.json",
+    "alternateConfigs": ["Library/Application Support/Code/User/settings.json"],
     "plugins": "editor extensions",
     "install": "Nix package: vscode or vendor distribution",
     "pluginFile": ".vscode/extensions/extensions.json",
@@ -43,56 +63,95 @@
     "command": "gemini",
     "config": ".gemini/settings.json",
     "plugins": "extensions",
-    "install": "Legacy option where the account still supports it. Prefer antigravity-cli."
+    "install": "Legacy option where the account still supports it. Prefer antigravity-cli.",
+    "pluginFile": ".gemini/extensions",
+    "pluginFormat": "gemini-extensions"
   },
   "antigravity": {
-    "command": "antigravity",
-    "config": ".antigravity/extensions/extensions.json",
-    "plugins": "editor extensions",
-    "install": "Nix package: antigravity-ide; vendor distribution on other platforms"
+    "command": "antigravity-ide",
+    "alternatives": ["antigravity"],
+    "config": ".config/Antigravity/User/settings.json",
+    "alternateConfigs": ["Library/Application Support/Antigravity/User/settings.json"],
+    "mcpConfig": ".gemini/config/mcp_config.json",
+    "plugins": "editor extensions and local agent plugins",
+    "install": "Nix package: antigravity-ide; vendor distribution on other platforms",
+    "pluginFile": ".antigravity/extensions/extensions.json",
+    "pluginFormat": "editor-extensions",
+    "pluginSources": [
+      { "path": ".gemini/config/plugins", "format": "local-manifests" }
+    ]
   },
   "zed": {
-    "command": "zed",
+    "command": "zeditor",
+    "alternatives": ["zed"],
     "config": ".config/zed/settings.json",
     "plugins": "editor extensions",
-    "install": "Nix package: zed-editor where supported; vendor distribution on macOS"
+    "install": "Nix package: zed-editor where supported; vendor distribution on macOS",
+    "pluginFile": ".local/share/zed/extensions/installed",
+    "pluginFormat": "zed-extensions",
+    "pluginSources": [
+      { "path": "Library/Application Support/Zed/extensions/installed", "format": "zed-extensions" }
+    ]
   },
   "cursor": {
     "command": "cursor",
-    "config": ".cursor/extensions/extensions.json",
-    "plugins": "editor extensions",
+    "config": ".config/Cursor/User/settings.json",
+    "alternateConfigs": ["Library/Application Support/Cursor/User/settings.json"],
+    "mcpConfig": ".cursor/mcp.json",
+    "plugins": "editor extensions and local agent plugins",
     "install": "Nix package: code-cursor; vendor distribution on other platforms",
     "pluginFile": ".cursor/extensions/extensions.json",
-    "pluginFormat": "editor-extensions"
+    "pluginFormat": "editor-extensions",
+    "pluginSources": [
+      { "path": ".cursor/plugins/local", "format": "local-manifests" }
+    ]
   },
   "kimi": {
     "command": "kimi",
-    "config": ".kimi/config.toml",
-    "plugins": "client-specific",
-    "install": "Vendor installation; no kimi-cli attribute in the pinned Nix package set"
+    "config": ".kimi-code/config.toml",
+    "alternateConfigs": [".kimi/config.toml"],
+    "mcpConfig": ".kimi-code/mcp.json",
+    "plugins": "installed plugin registry and legacy manifests",
+    "install": "Optional Nix package: kimi-code",
+    "pluginFile": ".kimi-code/plugins/installed.json",
+    "pluginFormat": "kimi-installed",
+    "pluginSources": [
+      { "path": ".kimi/plugins", "format": "local-manifests" }
+    ]
   },
   "devin": {
     "command": "devin",
-    "config": null,
-    "plugins": "service and client specific",
-    "install": "Vendor service or client; account required"
+    "config": ".config/devin/config.json",
+    "mcpConfig": ".config/devin/mcp_config.json",
+    "plugins": "account and local manifests require client discovery",
+    "install": "Optional Nix package: devin-cli (unfree), account required"
   },
   "grok-build": {
     "command": "grok",
-    "config": null,
-    "plugins": "client-specific",
-    "install": "Nix package: grok-build"
+    "aliases": ["agent"],
+    "config": ".grok/config.toml",
+    "plugins": "local plugin manifests",
+    "install": "Nix package: grok-build",
+    "pluginFile": ".grok/plugins",
+    "pluginFormat": "local-manifests"
   },
   "copilot": {
     "command": "copilot",
-    "config": ".copilot/config.json",
-    "plugins": "client-specific",
-    "install": "Nix package: github-copilot-cli"
+    "config": ".copilot/settings.json",
+    "alternateConfigs": [".copilot/config.json"],
+    "mcpConfig": ".copilot/mcp-config.json",
+    "plugins": "installed marketplace plugins",
+    "install": "Nix package: github-copilot-cli",
+    "pluginFile": ".copilot/installed-plugins",
+    "pluginFormat": "copilot-marketplaces"
   },
   "antigravity-cli": {
     "command": "agy",
-    "config": null,
-    "plugins": "vendor extensions",
-    "install": "Nix package: antigravity-cli"
+    "config": ".gemini/antigravity-cli/settings.json",
+    "mcpConfig": ".gemini/config/mcp_config.json",
+    "plugins": "local agent plugins",
+    "install": "Nix package: antigravity-cli",
+    "pluginFile": ".gemini/config/plugins",
+    "pluginFormat": "local-manifests"
   }
 }

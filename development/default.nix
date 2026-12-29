@@ -23,7 +23,8 @@ let
   llvm = pkgs.llvmPackages;
   selected = name: builtins.elem name enable;
   cuda = acceleration == "cuda";
-  python = import ./python.nix { inherit pkgs acceleration; };
+  pythonEnv = import ./python.nix { inherit pkgs acceleration; };
+  python = pythonEnv.package;
   device = if acceleration == "metal" then "mps" else acceleration;
   probe = pkgs.writeText "check-torch-device.py" ''
     import torch
@@ -70,7 +71,7 @@ let
       vitejs wrangler biome
     ];
     native = with pkgs; [
-      cmake ninja meson pkg-config ccache neocmakelsp cppcheck
+      cmake ninja meson pkg-config ccache neocmakelsp cppcheck asm-lsp
       # llvm-config is split out of the main LLVM tools output.
       llvm.clang llvm.clang-tools llvm.llvm llvm.llvm.dev llvm.lld llvm.lldb llvm.mlir
       samply
@@ -82,7 +83,18 @@ let
     go = with pkgs; [ go gopls delve gofumpt golangci-lint ];
     zig = [ pkgs.zig pkgs.zls ];
     swift = lib.optional (!host.isDarwin) swiftTools;
-    java = with pkgs; [ jdk25 jdt-language-server maven gradle_9 ];
+    java = with pkgs; [
+      jdk25 jdt-language-server maven gradle_9
+      # Upstream hashes only the final directory name. Give distinct projects
+      # named, for example, "src" independent Eclipse workspaces.
+      (writeShellScriptBin "jdtls-project" ''
+        set -euo pipefail
+        key=$(pwd -P | ${coreutils}/bin/sha256sum)
+        cache="''${XDG_CACHE_HOME:-$HOME/.cache}/jdtls/''${key%% *}"
+        ${coreutils}/bin/mkdir -p "$cache"
+        exec ${jdt-language-server}/bin/jdtls -data "$cache" "$@"
+      '')
+    ];
     julia = [
       pkgs.julia-bin
       (pkgs.writeShellScriptBin "julia-language-server" ''
@@ -96,7 +108,12 @@ let
       })
     ];
     lua = with pkgs; [ lua lua-language-server stylua ];
-    # Explicit opt-ins for less common runtimes and Rust release engineering.
+    # Optional configuration languages, runtimes and Rust release tooling.
+    languageTools = with pkgs; [
+      nixd bash-language-server yaml-language-server taplo starpls protols terraform-ls
+    ];
+    ruby = [ pkgs.ruby pkgs.ruby-lsp ];
+    systemverilog = [ pkgs.svls ];
     webExtras = with pkgs; [ deno bun ];
     rustExtras = with pkgs; [ cargo-semver-checks cargo-public-api cargo-mutants cargo-zigbuild ];
   };
@@ -120,12 +137,14 @@ assert lib.assertMsg (!cuda || builtins.elem host.system [ "x86_64-linux" "aarch
 assert lib.assertMsg (lib.all (name: builtins.hasAttr name groups) enable)
   "Unknown development group. Choose from ${lib.concatStringsSep ", " (builtins.attrNames groups)}";
 {
-  inherit groups files;
+  inherit groups files enable;
+  pythonLibraries = if selected "python" then pythonEnv.names else [];
   packages = lib.concatMap (name: groups.${name}) (lib.unique enable);
   external = lib.optional (selected "swift" && host.isDarwin) "Apple developer tools (Swift, SourceKit-LSP)"
     ++ lib.optional (selected "rust") "rustup toolchain and rust-analyzer component"
     ++ lib.optional (selected "lean") "Elan toolchain and project-local Mathlib cache"
     ++ lib.optional (selected "julia") "LanguageServer.jl in a dedicated Julia environment"
+    ++ lib.optional (selected "languageTools") "Bazel and Terraform for project-specific language features"
     ++ lib.optional cuda "NVIDIA driver compatible with the selected CUDA runtime";
 } // lib.optionalAttrs (cuda && selected "native") {
   cudaShell = (pkgs.mkShell.override { stdenv = pkgs.cudaPackages.backendStdenv; }) {
