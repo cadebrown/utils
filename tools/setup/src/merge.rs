@@ -131,6 +131,7 @@ enum Agent {
     CodexHooks,
     Claude,
     Devin,
+    Pi,
 }
 
 // serde_json accepts duplicate object keys and silently keeps the last.
@@ -166,6 +167,7 @@ impl Agent {
             Self::CodexHooks => "codex-hooks.json",
             Self::Claude => "claude.json",
             Self::Devin => "devin-settings.json",
+            Self::Pi => "pi.json",
         }
     }
 
@@ -175,6 +177,7 @@ impl Agent {
             Self::CodexHooks => ".codex/hooks.json",
             Self::Claude => ".claude/settings.json",
             Self::Devin => ".config/devin/config.json",
+            Self::Pi => ".pi/agent/settings.json",
         }
     }
 
@@ -184,11 +187,13 @@ impl Agent {
                 .parse::<toml::Table>()
                 .map(|t| toml::Value::Table(t).into())
                 .map_err(|_| io::Error::other("invalid TOML")),
-            Self::Claude | Self::CodexHooks | Self::Devin => serde_json::from_str::<Json>(text)
-                .ok()
-                .filter(|v| v.is_object() && all_members_retained(text, v))
-                .map(Node::from)
-                .ok_or_else(|| io::Error::other("expected a JSON object with unique keys")),
+            Self::Claude | Self::CodexHooks | Self::Devin | Self::Pi => {
+                serde_json::from_str::<Json>(text)
+                    .ok()
+                    .filter(|v| v.is_object() && all_members_retained(text, v))
+                    .map(Node::from)
+                    .ok_or_else(|| io::Error::other("expected a JSON object with unique keys"))
+            }
         }
     }
 
@@ -198,7 +203,7 @@ impl Agent {
             .filter(|c| matches!(c.action, Action::Set | Action::Remove));
         let invalid = || io::Error::other("cannot safely represent settings change");
         match self {
-            Self::Claude | Self::CodexHooks | Self::Devin => {
+            Self::Claude | Self::CodexHooks | Self::Devin | Self::Pi => {
                 let mut doc: Json = serde_json::from_str(live).map_err(|_| invalid())?;
                 let source: Json = serde_json::from_str(desired).map_err(|_| invalid())?;
                 for change in edits {
@@ -360,7 +365,7 @@ impl Plan {
         let live = snapshot(home, agent.target())?;
         let empty = match agent {
             Agent::Codex => "",
-            Agent::Claude | Agent::CodexHooks | Agent::Devin => "{}",
+            Agent::Claude | Agent::CodexHooks | Agent::Devin | Agent::Pi => "{}",
         };
         let old = base.as_deref().unwrap_or(empty);
         let current = live.as_deref().unwrap_or(empty);
@@ -446,7 +451,13 @@ fn execute(
     }
     let mut plans = Vec::new();
     let mut conflict = false;
-    for agent in [Agent::Codex, Agent::CodexHooks, Agent::Claude, Agent::Devin] {
+    for agent in [
+        Agent::Codex,
+        Agent::CodexHooks,
+        Agent::Claude,
+        Agent::Devin,
+        Agent::Pi,
+    ] {
         let Some(wanted) = desired(input, agent)? else {
             continue;
         };

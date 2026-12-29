@@ -1,86 +1,82 @@
-{ pkgs, ... }:
-{
+{ pkgs, rexPackage ? null, ... }:
+let
+  setup = import ../nix/cli.nix { inherit pkgs; };
+  withRex = pkgs.lib.optionalString (rexPackage != null);
+  # Generate on the target so startup needs neither a server nor network access.
+  rexInit = pkgs.runCommandLocal "workstation-rex-completions" {} ''
+    export HOME="$TMPDIR"
+    export REX_AUTOSTART=0
+    mkdir -p "$out"
+    for shell in bash zsh fish nu; do
+      ${rexPackage}/bin/rex completion "$shell" > "$out/rex.$shell"
+      test -s "$out/rex.$shell"
+    done
+  '';
+  # Nushell resolves `source` while parsing, so generate these at build time.
+  nuInit = pkgs.runCommandLocal "workstation-nushell-init" {
+    nativeBuildInputs = with pkgs; [ starship atuin zoxide fzf setup ];
+  } ''
+    export HOME="$TMPDIR"
+    export XDG_CONFIG_HOME="$TMPDIR/config"
+    export XDG_DATA_HOME="$TMPDIR/data"
+    mkdir -p "$out"
+    starship init nu > "$out/starship.nu"
+    atuin init nu --disable-up-arrow > "$out/atuin.nu"
+    zoxide init nushell > "$out/zoxide.nu"
+    fzf --nushell > "$out/fzf.nu"
+    setup completions nushell > "$out/setup.nu"
+  '';
+  nuConfig = if pkgs.stdenv.hostPlatform.isDarwin
+    then "Library/Application Support/nushell/config.nu"
+    else ".config/nushell/config.nu";
+in {
+  inherit nuInit;
   packages = with pkgs; [
-    fish bashInteractive bash-completion zsh starship fzf zoxide eza bat ripgrep fd jq yq-go
-    tree direnv yazi file less unzip zip ubuntu-classic
+    fish bashInteractive bash-completion zsh nushell starship atuin fzf zoxide eza bat ripgrep fd jq yq-go
+    zsh-autosuggestions zsh-fzf-tab zsh-syntax-highlighting
+    tree direnv nix-direnv yazi file less unzip zip ubuntu-classic
   ];
   files = {
-    ".config/starship.toml" = ''
-      add_newline = true
-      scan_timeout = 1000
-      command_timeout = 3000
-      follow_symlinks = false
-
-      [directory]
-      truncation_length = 4
-      truncate_to_repo = true
-
-      [cmd_duration]
-      min_time = 2000
-
-      [hostname]
-      ssh_only = true
+    ".config/starship.toml" = builtins.readFile ./starship.toml;
+    ".config/atuin/config.toml" = builtins.readFile ./atuin.toml;
+    ".config/direnv/direnvrc" = ''
+      source ${pkgs.nix-direnv}/share/nix-direnv/direnvrc
     '';
-    ".config/fish/config.fish" = ''
-      if status is-interactive
-          set -g fish_greeting
-          abbr -a g git
-          abbr -a gs 'git status'
-          abbr -a gd 'git diff'
-          abbr -a gl 'git lg'
-          abbr -a gco 'git checkout'
-          abbr -a gp 'git push'
-          alias ll 'eza -la --group-directories-first'
-          if command -q starship
-              starship init fish | source
-          end
-          if command -q zoxide
-              zoxide init fish | source
-          end
-          if command -q fzf
-              fzf --fish | source
-          end
-          if command -q setup
-              setup completions fish | source
-          end
+    ".config/fish/config.fish" = builtins.readFile ./config.fish + withRex ''
+      if status is-interactive; and test "$SETUP_SHELL_DISABLE" != 1
+          source ${rexInit}/rex.fish
       end
     '';
-    ".bashrc" = ''
-      case $- in *i*) ;; *) return ;; esac
-      HISTSIZE=100000
-      HISTFILESIZE=100000
-      HISTCONTROL=ignoredups:erasedups
-      shopt -s histappend
-      alias g='git'
-      alias gs='git status'
-      alias gd='git diff'
-      alias gl='git lg'
-      alias ll='eza -la --group-directories-first'
-      source ${pkgs.bash-completion}/share/bash-completion/bash_completion
-      if command -v starship >/dev/null 2>&1; then eval "$(starship init bash)"; fi
-      if command -v zoxide >/dev/null 2>&1; then eval "$(zoxide init bash)"; fi
-      if command -v fzf >/dev/null 2>&1; then eval "$(fzf --bash)"; fi
-      if command -v setup >/dev/null 2>&1; then eval "$(setup completions bash)"; fi
-    '';
-    ".zshrc" = ''
-      [[ -o interactive ]] || return
-      HISTSIZE=100000
-      SAVEHIST=100000
-      HISTFILE="''${ZDOTDIR:-$HOME}/.zsh_history"
-      setopt HIST_IGNORE_ALL_DUPS SHARE_HISTORY NO_NOMATCH
-      autoload -Uz compinit
-      compinit -D
-      alias g='git'
-      alias gs='git status'
-      alias gd='git diff'
-      alias gl='git lg'
-      alias ll='eza -la --group-directories-first'
-      if (( $+commands[starship] )); then eval "$(starship init zsh)"; fi
-      if (( $+commands[zoxide] )); then eval "$(zoxide init zsh)"; fi
-      if [[ -o zle && -t 0 && -t 1 ]] && (( $+commands[fzf] )); then
-        eval "$(fzf --zsh)"
+    ".bashrc" = builtins.readFile ./bashrc + ''
+      if (( BASH_VERSINFO[0] >= 4 )); then
+        . ${pkgs.bash-completion}/share/bash-completion/bash_completion
       fi
-      if (( $+commands[setup] )); then eval "$(setup completions zsh)"; fi
+    '' + withRex ''
+      source ${rexInit}/rex.bash
     '';
+    ".bash_profile" = ''
+      # Bash reads this instead of .bashrc for login shells.
+      case $- in *i*) [ ! -r "$HOME/.bashrc" ] || . "$HOME/.bashrc" ;; esac
+    '';
+    ".zshrc" = builtins.readFile ./zshrc + withRex ''
+      source ${rexInit}/rex.zsh
+    '' + ''
+      source ${pkgs.zsh-fzf-tab}/share/fzf-tab/fzf-tab.plugin.zsh
+      source ${pkgs.zsh-autosuggestions}/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+      source ${pkgs.zsh-syntax-highlighting}/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+    '';
+    "${nuConfig}" = ''
+      if not $nu.is-interactive or (($env.SETUP_SHELL_DISABLE? | default "") == "1") { return }
+      let fzf_history_command = $env.FZF_CTRL_R_COMMAND?
+      $env.FZF_CTRL_R_COMMAND = ""
+      source ${nuInit}/fzf.nu
+      if $fzf_history_command == null { hide-env FZF_CTRL_R_COMMAND } else { $env.FZF_CTRL_R_COMMAND = $fzf_history_command }
+      source ${nuInit}/zoxide.nu
+      source ${nuInit}/starship.nu
+      source ${nuInit}/atuin.nu
+      source ${nuInit}/setup.nu
+    '' + withRex ''
+      source ${rexInit}/rex.nu
+    '' + builtins.readFile ./config.nu;
   };
 }

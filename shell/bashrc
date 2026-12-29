@@ -1,0 +1,37 @@
+case $- in *i*) ;; *) return ;; esac
+[ "${SETUP_SHELL_DISABLE:-}" != 1 ] || return
+HISTSIZE=1000000
+HISTFILESIZE=1000000
+HISTCONTROL=ignorespace
+shopt -s histappend
+bind '"\e[A": history-search-backward'
+bind '"\e[B": history-search-forward'
+bind '"\eOA": history-search-backward'
+bind '"\eOB": history-search-forward'
+alias g='git'
+alias gs='git status'
+alias gd='git diff'
+alias gds='git diff --stat'
+alias gdc='git diff --cached'
+alias gl='git log --oneline --decorate --graph'
+alias gco='git checkout'
+alias gp='git push'
+alias ll='eza -la --group-directories-first'
+alias la='eza -a'
+y() {
+  local tmp cwd result
+  tmp=$(mktemp -t yazi-cwd.XXXXXXXXXX) || return
+  command yazi "$@" --cwd-file="$tmp"; result=$?
+  if [ -s "$tmp" ]; then
+    IFS= read -r cwd < "$tmp" || [ -n "$cwd" ]
+    [ "$cwd" = "$PWD" ] || cd -- "$cwd"
+  fi
+  rm -f -- "$tmp"
+  return "$result"
+}
+if [ "${TERM:-dumb}" != dumb ] && command -v starship >/dev/null 2>&1; then eval "$(starship init bash)"; fi
+if command -v zoxide >/dev/null 2>&1; then eval "$(zoxide init bash)"; fi
+if command -v fzf >/dev/null 2>&1; then eval "$(fzf --bash)"; fi
+if command -v atuin >/dev/null 2>&1; then eval "$(atuin init bash --disable-up-arrow)"; fi
+if command -v direnv >/dev/null 2>&1; then eval "$(direnv hook bash)"; fi
+if command -v setup >/dev/null 2>&1; then eval "$(setup completions bash)"; fi

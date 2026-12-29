@@ -1,0 +1,4 @@
+[
+  {"group": "Launch", "action": "Open terminal", "omni": "openApp.com.superlogical.rex", "macos": ["Right Option+Return"], "niri": "spawn \"foot\"", "linux": ["Super+Return"], "note": "Rex on macOS, Foot on Linux."},
+  {"group": "Launch", "action": "Open fallback terminal", "omni": "openApp.com.mitchellh.ghostty", "macos": ["Right Option+Shift+Return"], "note": "Ghostty opens independently of Rex."}
+]

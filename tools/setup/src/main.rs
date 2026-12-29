@@ -113,6 +113,8 @@ enum Shell {
     Fish,
     Bash,
     Zsh,
+    #[value(alias = "nu")]
+    Nushell,
 }
 
 fn output_json(value: &impl Serialize) -> io::Result<()> {
@@ -239,13 +241,34 @@ fn run(command: Command) -> io::Result<bool> {
         Command::Agents(AgentCommand::Diff { from: None }) => return merge::run(false),
         Command::Agents(AgentCommand::Apply) => return merge::run(true),
         Command::Completions { shell } => {
-            let generator = match shell {
-                Shell::Fish => clap_complete::Shell::Fish,
-                Shell::Bash => clap_complete::Shell::Bash,
-                Shell::Zsh => clap_complete::Shell::Zsh,
-            };
             let mut bytes = Vec::new();
-            clap_complete::generate(generator, &mut Cli::command(), "setup", &mut bytes);
+            let mut app = Cli::command();
+            match shell {
+                Shell::Fish => clap_complete::generate(
+                    clap_complete::Shell::Fish,
+                    &mut app,
+                    "setup",
+                    &mut bytes,
+                ),
+                Shell::Bash => clap_complete::generate(
+                    clap_complete::Shell::Bash,
+                    &mut app,
+                    "setup",
+                    &mut bytes,
+                ),
+                Shell::Zsh => clap_complete::generate(
+                    clap_complete::Shell::Zsh,
+                    &mut app,
+                    "setup",
+                    &mut bytes,
+                ),
+                Shell::Nushell => clap_complete::generate(
+                    clap_complete_nushell::Nushell,
+                    &mut app,
+                    "setup",
+                    &mut bytes,
+                ),
+            }
             io::stdout().write_all(&bytes)?;
         }
     }

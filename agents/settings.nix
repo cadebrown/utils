@@ -57,11 +57,16 @@ let
     env = { CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH = "2"; } // (claude.env or { });
   };
 in
-assert only [ "codex" "claude" ] preferences;
+assert only [ "codex" "claude" "pi" ] preferences;
+assert !(preferences ? pi) || (only [ "shellPath" ] preferences.pi
+  && isString (preferences.pi.shellPath or null)
+  && match "/[^[:cntrl:]]+/bash" preferences.pi.shellPath != null);
 assert !(codex ? mcp_servers) && !(claude ? mcpServers);
 assert all (name: validServer name servers.${name}) (attrNames servers);
 {
   ".config/setup/desired/codex.toml" = table [ ] codexSettings + "\n";
   ".config/setup/desired/claude.json" = toJSON claudeSettings + "\n";
   ".config/setup/desired/claude-mcp.json" = toJSON { mcpServers = mapAttrs claudeServer servers; } + "\n";
-}
+} // (if preferences ? pi then {
+  ".config/setup/desired/pi.json" = toJSON preferences.pi + "\n";
+} else {})

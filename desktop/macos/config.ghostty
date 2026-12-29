@@ -1,3 +1,5 @@
+# Clear any earlier fonts and forced shell integrations during adoption.
+font-family =
 font-family = Ubuntu Mono
 font-size = 14
 
@@ -6,6 +8,9 @@ macos-option-as-alt = left
 macos-non-native-fullscreen = true
 mouse-shift-capture = never
 copy-on-select = none
+clipboard-read = ask
+scrollback-limit-bytes = 50000000
+scrollback-limit-lines = 50000
 
 # Update the packaged application with its Nix profile.
 auto-update = off

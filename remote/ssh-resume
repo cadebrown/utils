@@ -2,16 +2,25 @@
 set -eu
 
 usage() {
-    echo 'Usage: ssh-resume [--mosh] [USER@]HOST [SESSION]'
-    echo 'Create or reattach a remote tmux session (default: main). Detach with Ctrl-b d.'
+    echo 'Usage: ssh-resume [--mosh] [--zellij | --attach] [USER@]HOST [SESSION]'
+    echo 'Create or reattach a remote tmux session (default: main).'
+    echo '--attach requires an explicit tmux session and never creates one.'
+    echo '--zellij uses native create-or-attach and may restore an exited session.'
 }
 
 transport=ssh
-case ${1-} in
-    -h|--help) usage; exit 0 ;;
-    --mosh) transport=mosh; shift ;;
-esac
-if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+attach=no
+multiplexer=tmux
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        -h|--help) usage; exit 0 ;;
+        --mosh) transport=mosh; shift ;;
+        --attach) attach=yes; shift ;;
+        --zellij) multiplexer=zellij; shift ;;
+        *) break ;;
+    esac
+done
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || { [ "$attach" = yes ] && { [ "$#" -ne 2 ] || [ "$multiplexer" = zellij ]; }; }; then
     usage >&2
     exit 2
 fi
@@ -20,7 +29,7 @@ destination=$1
 session=${2-main}
 case "$destination" in
     ''|-*|@*|*@|*@-*|*@*@*|*[!a-zA-Z0-9@._-]*)
-        echo 'ssh-resume: use an SSH alias, hostname or user@host' >&2
+        echo 'ssh-resume: use a hostname or user@host' >&2
         exit 2 ;;
 esac
 # SSH joins remote arguments into a shell command. Accept only a simple name.
@@ -36,7 +45,21 @@ fi
 
 # Use a fresh connection without disturbing other clients of a shared master.
 set -- -a -x -S none -o ClearAllForwardings=yes -o StrictHostKeyChecking=yes \
-    -o ConnectTimeout=12 -o ServerAliveInterval=20 -o ServerAliveCountMax=3
+    -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=4
+if [ "$multiplexer" = zellij ]; then
+    if [ "$transport" = mosh ]; then
+        exec mosh --ssh="ssh $*" -- "$destination" zellij attach --create "$session"
+    fi
+    exec ssh "$@" -t -- "$destination" zellij attach --create "$session"
+fi
+if [ "$attach" = yes ]; then
+    if [ "$transport" = mosh ]; then
+        exec mosh --ssh="ssh $*" -- "$destination" tmux attach-session -t "=$session"
+    fi
+    # OpenSSH joins these words. Zsh expands an unquoted =name as an
+    # executable path. Mosh quotes each remote argument itself.
+    exec ssh "$@" -t -- "$destination" tmux attach-session -t "'=$session'"
+fi
 if [ "$transport" = mosh ]; then
     # Mosh parses --ssh as words. Only the fixed options above go in this string.
     exec mosh --ssh="ssh $*" -- "$destination" tmux new-session -A -s "$session"

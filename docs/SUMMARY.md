@@ -10,6 +10,7 @@
 # Shared behavior
 - [Compose a workstation](profile.md)
 - [Keybindings](keys.md)
+- [Shells and remote sessions](sessions.md)
 - [Settings, versions and status](state.md)
 - [Review an agent profile](agents.md)
 - [Agent skills](skills.md)

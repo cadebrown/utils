@@ -1,0 +1,38 @@
+# Host entries only tune the client. The network resolves the original name.
+{ pkgs, hosts ? [], mode ? "preview", onePasswordHosts ? [], share ? true }:
+let
+  inherit (builtins) all concatStringsSep elem isBool isList isString match;
+  inherit (pkgs) lib;
+  valid = name: isString name && match "[a-z0-9][a-z0-9._-]{0,62}" name != null;
+  socket = if pkgs.stdenv.hostPlatform.isDarwin
+    then "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+    else "~/.1password/agent.sock";
+  defaults = lib.filter (s: s != "" && !lib.hasPrefix "#" s)
+    (lib.splitString "\n" (builtins.readFile ../ssh.conf));
+  block = names: lines: "Host ${concatStringsSep " " names}\n" + lib.concatMapStrings (s: "    ${s}\n") lines;
+  policy = lib.optionalString (onePasswordHosts != []) (block onePasswordHosts [
+    "IdentityAgent \"${socket}\""
+  ]) + block hosts ([
+    "StrictHostKeyChecking yes"
+    "HashKnownHosts yes"
+  ] ++ defaults ++ (if share then [
+    "ControlMaster auto" "ControlPersist 600" "ControlPath ~/.ssh/cm-%C"
+  ] else [
+    "ControlMaster no" "ControlPath none"
+  ])) + "Host *\n";
+in
+assert isList hosts && all valid hosts && lib.unique hosts == hosts;
+assert isList onePasswordHosts && all (n: elem n hosts) onePasswordHosts
+  && lib.unique onePasswordHosts == onePasswordHosts;
+assert isBool share && elem mode [ "preview" "fragment" "managed" ];
+assert mode != "preview" -> hosts != [];
+{
+  files = lib.optionalAttrs (hosts != []) ({
+    ".config/setup/templates/ssh_config" = policy;
+  } // lib.optionalAttrs (mode != "preview") {
+    ".ssh/config.d/50-workstation.conf" = policy;
+  } // lib.optionalAttrs (mode == "managed") {
+    # Existing user configs must be reconciled before Home Manager can adopt them.
+    ".ssh/config" = "Include ~/.ssh/config.d/*\n";
+  });
+}

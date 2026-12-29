@@ -50,3 +50,17 @@ fn exported_html_matches_json_and_rejects_invalid_files() {
     std::fs::write(&file, "{}").unwrap();
     assert!(run(&["--from", path], 3).is_empty());
 }
+
+#[test]
+fn rex_and_ghostty_have_independent_mac_shortcuts() {
+    let primary = run(&["--rex", "Right Option+Return"], 0);
+    assert!(primary.contains("Rex on macOS"));
+    let fallback = run(&["--rex", "Right Option+Shift+Return"], 0);
+    assert!(fallback.contains("Ghostty opens independently"));
+    assert_eq!(
+        run(&["--rex", "--platform", "linux", "Super+Shift+Return"], 0),
+        run(&["--platform", "linux", "Super+Shift+Return"], 0)
+    );
+    assert!(run(&["--rex", "--html"], 0).contains("Open fallback terminal"));
+    run(&["--rex", "--from", "unused"], 2);
+}

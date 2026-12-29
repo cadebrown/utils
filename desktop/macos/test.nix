@@ -1,7 +1,7 @@
 # A pure evaluation. No application, machine preference, or external input is needed.
 let
   profile = options: import ./default.nix ({
-    pkgs = { ghostty-bin = "ghostty"; ubuntu-classic = "fonts"; };
+    pkgs = { fish = "/example/fish"; ghostty-bin = "ghostty"; ubuntu-classic = "fonts"; };
   } // options);
   defaults = profile {};
   disabled = profile { ghostty = false; finderFavorites = []; };
@@ -15,6 +15,8 @@ let
   mouse = builtins.fromJSON custom.files."${template}/linearmouse.json";
   invalid = options: !(builtins.tryEval (profile options)).success;
 in
+assert builtins.elem "command = /example/fish/bin/fish -l"
+  (builtins.split "\n" (profile { interactiveShell = "fish"; }).files.".config/ghostty/config.ghostty");
 assert defaults.packages == [ "ghostty" "fonts" ];
 assert defaults.darwinDefaults == {};
 assert builtins.attrNames defaults.files == [
