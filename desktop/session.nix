@@ -1,0 +1,80 @@
+# Complete, opt-in workstation session. All user-writable preferences remain
+# previews until the owner explicitly adopts them with setup settings.
+{ pkgs, theme, shell, macos, linuxOptions, clipboard, keymap, historyEnabled }:
+let
+  inherit (pkgs) lib;
+  linux = pkgs.stdenv.hostPlatform.isLinux;
+  terminals = import ./terminals.nix { inherit pkgs theme shell; };
+  session = import ./linux ({ inherit pkgs theme; } // linuxOptions);
+  displays = import ./displays {
+    inherit pkgs;
+    outputs = map (o: o.name) (linuxOptions.outputs or []);
+  };
+  history = if !historyEnabled then { packages = []; homeManager = {}; command = null; }
+    else import (if linux then ./clipboard/linux else ./clipboard/mac) ({ inherit pkgs; } // clipboard);
+  directory = macos.screenshotDirectory or "~/Pictures/Screenshots";
+  capture = import ./macos/capture { inherit pkgs directory; };
+  adapter = import ./macos/automation {
+    inherit pkgs;
+    captureCommand = "${builtins.head capture.packages}/bin/workstation-capture";
+    clipboardCommand = history.command;
+    omniwmctl = "${pkgs.omniwm}/bin/omniwmctl";
+  };
+  linuxCapture = pkgs.writeShellApplication {
+    name = "workstation-capture";
+    runtimeInputs = [ pkgs.niri pkgs.coreutils ];
+    text = builtins.readFile ./linux/capture;
+  };
+  macPackages = with pkgs; [
+    raycast alt-tab-macos linearmouse stats qlmarkdown syntax-highlight firefox-bin
+  ] ++ lib.optional (macos.thaw or false) pkgs.thaw ++ adapter.packages ++ capture.packages;
+  linuxPackages = with pkgs; [
+    foot fuzzel yazi tmux mako swaylock wireplumber playerctl wl-clipboard ghostty
+    niri linuxCapture xdg-utils shared-mime-info
+  ] ++ session.packages ++ displays.packages;
+in {
+  packages = [ pkgs.google-chrome pkgs.ubuntu-classic pkgs.nerd-fonts.symbols-only ]
+    ++ history.packages ++ (if linux then linuxPackages else macPackages);
+  files = if linux then {
+    ".config/foot/foot.ini" = terminals.foot;
+    ".config/ghostty/config.ghostty" = terminals.ghostty;
+  } else adapter.files // {
+    ".config/setup/templates/omniwm-shell.luau" = keymap.shell;
+    ".config/setup/templates/omniwm-init.luau" = builtins.replaceStrings
+      [ "local capacity = 3" ] [ "local capacity = ${toString (macos.screenCount or 3)}" ]
+      (builtins.readFile ./macos/fold.luau);
+    ".config/setup/templates/rex-interface.txt" = terminals.rex;
+    ".config/setup/templates/desktop-adoption.txt" = ''
+      Check old hotkey owners, then review the writable app templates.
+      Use Command+Space for Raycast and Left Option+Tab for AltTab. Keep Command+Tab native.
+      Release F12, Command+Shift+3/4/5 and conflicting tiling shortcuts before assigning them.
+      Select Chrome as the default web browser. Keep Firefox as the alternative.
+      Enable exactly one login item per approved helper in the application's own settings.
+      Check Accessibility, Automation, Screen Recording, Quick Look extensions and login items separately.
+      Keep other clipboard managers disabled to avoid a second history.
+    '';
+  };
+  systemModule = if linux then session.systemModule else { };
+  homeManager = if linux then {
+    imports = [ session.homeManager displays.homeManager history.homeManager ];
+    home.sessionVariables.BROWSER = "google-chrome-stable";
+    systemd.user.services.workstation-quick-terminal = {
+      Unit = {
+        Description = "Ghostty quick terminal";
+        PartOf = [ "graphical-session.target" ];
+      };
+      Service = {
+        ExecStart = "${lib.getExe pkgs.ghostty} --gtk-single-instance=true --initial-window=false";
+        Restart = "on-failure";
+        RestartSec = 3;
+      };
+      Install.WantedBy = [ "graphical-session.target" ];
+    };
+  } else { config, lib, ... }: {
+    imports = [ history.homeManager capture.homeManager ];
+    home.activation.captureDirectory = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      run mkdir -p -- ${lib.escapeShellArg
+        (if lib.hasPrefix "~/" directory then config.home.homeDirectory + lib.removePrefix "~" directory else directory)}
+    '';
+  };
+}

@@ -101,6 +101,8 @@ assert lib.assertMsg (lib.all (k: builtins.hasAttr k modules) (builtins.attrName
   # Optional modules with imports must be selected outside the Home Manager
   # config fixed point. A consumer imports this next to nix/home.nix.
   remoteHome = parts.remote.homeManager or {};
+  desktopHome = parts.desktop.homeManager or {};
+  desktopSystem = parts.desktop.systemModule or {};
   history = parts.integrations.history or { enabled = false; };
   darwinDefaults = parts.desktop.darwinDefaults or {};
 }

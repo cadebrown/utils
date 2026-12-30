@@ -35,6 +35,16 @@ class DarwinDefaults(unittest.TestCase):
         self.assertFalse(merged["NSGlobalDomain"]["NSAutomaticInlinePredictionEnabled"])
         self.assertNotIn("CustomUserPreferences", merged)
 
+    def test_additive_workstation_preferences(self):
+        settings = json.loads(evaluate(["baseline", "navigation", "editor-tools", "menu-tools"]).stdout)
+        apps = settings["CustomUserPreferences"]
+        self.assertEqual(apps["com.apple.dt.Xcode"]["DVTTextPageGuideLocation"], 100)
+        self.assertEqual(apps["com.apple.TextEdit"]["PlainTextEncoding"], 4)
+        self.assertTrue(apps["eu.exelban.Stats"]["CombinedModules"])
+        self.assertNotIn("WarnOnEmptyTrash", apps["com.apple.finder"])
+        self.assertNotIn("com.apple.TimeMachine", apps)
+        self.assertNotIn("com.apple.CrashReporter", apps)
+
     def test_unknown_selection_fails(self):
         result = evaluate(["unknown"], check=False)
         self.assertNotEqual(result.returncode, 0)

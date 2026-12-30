@@ -1,0 +1,22 @@
+[
+  {"group":"Launch","action":"Open terminal","macos":["Right Option+Return"],"owner":"automation","linux":["Super+Return"],"niri":"spawn \"foot\"","flags":"repeat=false","note":"Open a fresh Rex window on macOS or a standalone Foot window on Linux."},
+  {"group":"Launch","action":"Open browser","macos":["Right Option+B"],"owner":"automation","linux":["Super+B"],"niri":"spawn \"google-chrome-stable\" \"--new-window\" \"chrome://newtab/\"","flags":"repeat=false","note":"Request a new Chrome window here. Switch apps to revisit an existing window."},
+  {"group":"Launch","action":"Toggle quick terminal","macos":["F12"],"owner":"automation","linux":["F12"],"flags":"repeat=false","niri":"spawn \"ghostty\" \"+toggle-quick-terminal\"","note":"Rex on macOS, Ghostty on Wayland. Press again to hide the same session. Release old F12 bindings first."},
+  {"group":"Launch","action":"Search applications","macos":["Command+Space"],"owner":"Raycast","note":"Raycast. Release the Spotlight shortcut before assigning it."},
+  {"group":"Launch","action":"Switch windows","macos":["Option+Tab"],"owner":"AltTab","note":"Use Left Option for AltTab. Command+Tab remains the native app switcher."},
+  {"group":"Launch","action":"Search clipboard history","macos":["Right Option+P"],"owner":"automation","linux":["Super+P"],"niri":"spawn \"workstation-clipboard\" \"toggle\"","flags":"repeat=false","note":"Local history. Select an entry to copy it, then paste normally."},
+  {"group":"Focus","action":"Focus previous display","macos":["Right Option+Page Up"],"owner":"automation","linux":["Super+Page_Up"],"niri":"focus-monitor-previous","note":"Move focus and place the pointer proportionally on macOS."},
+  {"group":"Focus","action":"Focus next display","macos":["Right Option+Page Down"],"owner":"automation","linux":["Super+Page_Down"],"niri":"focus-monitor-next","note":"Move focus and place the pointer proportionally on macOS."},
+  {"group":"Displays","action":"Move column to previous display","macos":["Right Option+Shift+Page Up"],"owner":"automation","linux":["Super+Shift+Page_Up"],"niri":"move-column-to-monitor-previous","note":"Send the intact column to the other display's active workspace."},
+  {"group":"Displays","action":"Move column to next display","macos":["Right Option+Shift+Page Down"],"owner":"automation","linux":["Super+Shift+Page_Down"],"niri":"move-column-to-monitor-next","note":"Send the intact column to the other display's active workspace."},
+  {"group":"Capture","action":"Select screenshot area","macos":["Command+Shift+4"],"owner":"automation","linux":["Super+Shift+S"],"flags":"repeat=false","niri":"spawn \"workstation-capture\" \"selection\"","note":"Save and copy the selection. Press Space on macOS to select a window."},
+  {"group":"Capture","action":"Capture entire screen","macos":["Command+Shift+3"],"owner":"automation","linux":["Ctrl+Print"],"flags":"repeat=false","niri":"spawn \"workstation-capture\" \"display\"","note":"Save and copy the main display on macOS or the focused display on Linux."},
+  {"group":"Capture","action":"Capture window","linux":["Alt+Print"],"flags":"repeat=false","niri":"spawn \"workstation-capture\" \"window\"","note":"Save and copy the focused window."},
+  {"group":"Capture","action":"Record screen","macos":["Command+Shift+5"],"owner":"automation","note":"Start an interactive recording. Stop from the menu bar. The result stays on disk."},
+  {"group":"Focus","action":"Scroll to previous workspace","linux":["Super+WheelScrollUp"],"flags":"cooldown-ms=150","niri":"focus-workspace-up","note":"Limit workspace changes to one per 150 ms."},
+  {"group":"Focus","action":"Scroll to next workspace","linux":["Super+WheelScrollDown"],"flags":"cooldown-ms=150","niri":"focus-workspace-down","note":"Limit workspace changes to one per 150 ms."},
+  {"group":"Focus","action":"Scroll to previous column","linux":["Super+Shift+WheelScrollUp"],"niri":"focus-column-left"},
+  {"group":"Focus","action":"Scroll to next column","linux":["Super+Shift+WheelScrollDown"],"niri":"focus-column-right"},
+  {"group":"Layout","action":"Next height","linux":["Super+Ctrl+Shift+R"],"niri":"switch-preset-window-height"},
+  {"group":"Layout","action":"Reset height","linux":["Super+Ctrl+R"],"niri":"reset-window-height"}
+]

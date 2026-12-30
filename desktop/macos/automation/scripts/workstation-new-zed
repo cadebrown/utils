@@ -1,0 +1,6 @@
+#!/bin/sh
+# @raycast.schemaVersion 1
+# @raycast.title New Zed Window
+# @raycast.mode silent
+set -eu
+exec /usr/bin/open -a 'Zed' --args --new-window

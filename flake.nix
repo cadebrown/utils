@@ -20,16 +20,25 @@
           shells = import ./shell/check.nix { inherit pkgs; };
           inventory = pkgs.writeText "inventory.json" (builtins.deepSeq profile.files (builtins.toJSON profile.inventory));
         } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          clipboard = import ./desktop/clipboard/linux/check.nix { inherit pkgs; };
+          document-types = (import ./editors/openers { inherit pkgs; }).package;
           niri = let
             file = options: pkgs.writeText "keyboard.kdl" (import ./desktop/render.nix options).niri;
           in pkgs.runCommand "niri-config-check" { nativeBuildInputs = [ pkgs.niri ]; } ''
             niri validate -c ${file {}}
             niri validate -c ${file { clipboardHistory = true; }}
+            niri validate -c ${file { workstation = true; clipboardHistory = true; }}
             touch "$out"
           '';
         });
       devShells = each (system: let pkgs = import nixpkgs { inherit system; }; in {
-        default = pkgs.mkShell { packages = with pkgs; [ rustc cargo clippy rustfmt just python3 mdbook git tmux openssh zsh ]; };
+        default = pkgs.mkShell { packages = with pkgs; [ rustc cargo clippy rustfmt just python3 mdbook git tmux openssh zsh lua5_4 nodejs ]
+          ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+            pkgs.xdg-utils pkgs.shared-mime-info pkgs.file pkgs.perlPackages.FileMimeInfo
+          ];
+          shellHook = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+            export SETUP_TEST_XDG_DATA="${pkgs.shared-mime-info}/share"
+          ''; };
       });
     };
 }

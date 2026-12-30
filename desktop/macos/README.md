@@ -23,11 +23,13 @@ The managed file is `~/.config/ghostty/config.ghostty`. Check [Ghostty’s load 
 
 ## Mouse and trackpad
 
-`linearMouse = true` adds `~/.config/setup/templates/linearmouse.json` and proposes natural scrolling for macOS. The system setting affects **both devices** until [LinearMouse](https://linearmouse.app/) is running with the [mouse-only template](linearmouse.json). Its vertical wheel direction then reverses, each notch scrolls 30 pixels, and mouse pointer acceleration is off. The template leaves trackpad gestures and horizontal scrolling alone.
+`linearMouse = true` adds `~/.config/setup/templates/linearmouse.json` and proposes natural scrolling for macOS. The system setting affects **both devices** until [LinearMouse](https://linearmouse.app/) is running with the [mouse-only template](linearmouse.json). It reverses vertical wheel direction and keeps the trackpad on natural scrolling.
 
-Install the app separately. Back up the [writable configuration](https://github.com/linearmouse/linearmouse/blob/v0.13.0/Documentation/Configuration.md), normally `~/Library/Application Support/linearmouse/linearmouse.json`. Quit the app and merge the example scheme into that file, preserving other device rules. Keep the file writable. Test the wheel and trackpad separately. To revert, restore the backup and the previous Natural scrolling setting in System Settings.
+The workstation preset includes LinearMouse. Its [configuration reader](https://github.com/linearmouse/linearmouse/blob/v0.13.0/LinearMouse/State/ConfigurationState.swift) prefers a file already present at `~/Library/Application Support/linearmouse/linearmouse.json` and otherwise uses `~/.config/linearmouse/linearmouse.json`. With the app closed, review `setup settings diff --app linearmouse`. The general mouse scheme sits before device-specific overrides, preserves trackpad schemes, disables acceleration and sets both steps to 24 px. Test direction and speed with each device.
 
 ## Finder and screenshots
+
+The [workstation preset](../../docs/desktop.md) adds [explicit capture commands](capture/README.md) for the native macOS interface. Its Home Manager module creates the destination at activation. The standalone template below only declares preferences.
 
 `~/.config/setup/templates/finder-favorites.txt` lists Downloads, Documents and Applications by default. Set `finderFavorites = []` to omit it. Drag missing folders into [Finder’s Favorites section](https://support.apple.com/guide/mac-help/mchl83c9e8b8/mac) in the listed order. The plan never edits the sidebar, removes existing entries or creates folders. Undo additions by removing just those aliases from the sidebar.
 

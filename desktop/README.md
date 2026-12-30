@@ -2,6 +2,8 @@
 
 Try `just keys 'workspace 7'` from the repository root. The CLI reads the bundled shortcuts without connecting to a display. For a searchable comparison, run `just keys --html > keys.html` and open the file locally. It runs offline.
 
+The [complete preset](../docs/desktop.md) layers `workstation-bindings.json` over the portable and Rex examples. Use `just keys --workstation` for that catalog. It includes explicitly selected history and a single shortcut owner for each action.
+
 ## Change a shortcut once
 
 [bindings.json](bindings.json) pairs native actions by intent. The Nix renderer generates [niri](niri.kdl), [OmniWM](settings.luau) and a profile-specific guide. These standalone files also work without a Nix installation. The keyboard guide includes the full catalog by default. Use `setup keys --from ~/.config/setup/keys.json` to inspect the selection emitted by Home Manager. This describes the requested configuration. A desktop application may have other active choices.
@@ -47,6 +49,6 @@ The default profile starts mako. Clipboard history is opt-in with `options.deskt
 ## First-use checks
 
 - Focus adjacent columns, stack two windows, switch tabs and move a column to workspace 7. Horizontal focus within a stack can differ between the two desktops.
-- Check previous and next display on a second monitor. Moving a whole column to a different display is presently Linux-only.
+- Check previous and next display on a second monitor. The complete Mac preset uses the automation adapter for whole columns. The basic preset has native focus only.
 - Verify left Option typing, selection in a terminal, a remote shell and screen locking. Check that undo in a text editor still reaches the editor.
 - Check the old preferences, current configuration ownership and backup path before activation. A successful parser check does not establish a working graphical session.

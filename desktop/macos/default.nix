@@ -1,6 +1,7 @@
 {
   pkgs,
   ghostty ? true,
+  theme ? import ../theme.nix {},
   interactiveShell ? null,
   linearMouse ? false,
   finderFavorites ? [ "~/Downloads" "~/Documents" "/Applications" ],
@@ -22,7 +23,11 @@ assert screenshotDirectory == null || folder screenshotDirectory
   packages = if ghostty then [ pkgs.ghostty-bin pkgs.ubuntu-classic ] else [];
   files =
     (if ghostty then {
-      ".config/ghostty/config.ghostty" = builtins.readFile ./config.ghostty +
+      ".config/ghostty/config.ghostty" = builtins.replaceStrings [ "Ubuntu Mono" ] [ theme.mono ] (builtins.readFile ./config.ghostty) + ''
+        background = ${theme.background}
+        foreground = ${theme.foreground}
+        cursor-color = ${theme.accent}
+      '' +
         (if interactiveShell != null then ''
           command = ${shell.path} -l
           shell-integration = ${shell.integration}

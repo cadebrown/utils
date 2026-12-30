@@ -31,6 +31,6 @@ For a rendered selection, run `setup keys --from ~/.config/setup/keys.json --htm
 
 ## Design rules
 
-Use one primary modifier for the desktop and leave ordinary application shortcuts alone. Reserve left Option on macOS for text and terminal Meta. Arrows focus, Shift moves a column and Control with vertical arrows reorders a window in its stack. Window traversal on macOS may visit another window within the same column. On Linux the horizontal arrows select adjacent columns.
+Use one primary modifier for the desktop and leave ordinary application shortcuts alone. Reserve left Option on macOS for text and terminal Meta. Arrows focus, Shift moves a column and Control with vertical arrows reorders a window in its stack. Both systems walk through stacked windows before crossing into the next column. See the [workstation preset](desktop.md) for new windows, displays and the F12 terminal.
 
 The repository's `desktop/bindings.json` drives both native files and the searchable catalog. Regenerate the examples with the commands in `desktop/README.md`. Test a keyboard-only session, an ordinary application, hot-plugging a display and a remote shell before adopting changes. Keep local overrides and hardware identities in the consumer.

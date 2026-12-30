@@ -1,0 +1,6 @@
+#!/bin/sh
+# @raycast.schemaVersion 1
+# @raycast.title New VS Code Window
+# @raycast.mode silent
+set -eu
+exec /usr/bin/open -a 'Visual Studio Code' --args --new-window

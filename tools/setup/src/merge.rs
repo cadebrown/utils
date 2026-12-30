@@ -27,7 +27,7 @@ pub fn preview_from(directory: &Path) -> io::Result<bool> {
 }
 
 #[derive(PartialEq)]
-enum Node {
+pub(crate) enum Node {
     Fields(BTreeMap<String, Node>),
     Json(Json),
     Toml(toml::Value),
@@ -56,21 +56,21 @@ impl From<toml::Value> for Node {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Action {
+pub(crate) enum Action {
     Set,
     Remove,
     Local,
     Conflict,
 }
 
-struct Change {
-    path: Vec<String>,
-    action: Action,
+pub(crate) struct Change {
+    pub(crate) path: Vec<String>,
+    pub(crate) action: Action,
 }
 
 // Only the union of baseline and desired keys is managed. Omitting a section
 // can remove its managed children without erasing new application-owned keys.
-fn compare(
+pub(crate) fn compare(
     path: &mut Vec<String>,
     base: Option<&Node>,
     live: Option<&Node>,
@@ -126,7 +126,7 @@ fn compare(
 }
 
 #[derive(Clone, Copy)]
-enum Agent {
+pub(crate) enum Agent {
     Codex,
     CodexHooks,
     Claude,
@@ -197,7 +197,12 @@ impl Agent {
         }
     }
 
-    fn render(self, live: &str, desired: &str, changes: &[Change]) -> io::Result<String> {
+    pub(crate) fn render(
+        self,
+        live: &str,
+        desired: &str,
+        changes: &[Change],
+    ) -> io::Result<String> {
         let edits = changes
             .iter()
             .filter(|c| matches!(c.action, Action::Set | Action::Remove));
@@ -314,7 +319,7 @@ fn contents(dir: &File, name: &str) -> io::Result<Option<String>> {
     }
 }
 
-fn snapshot(home: &Path, relative: &str) -> io::Result<Option<String>> {
+pub(crate) fn snapshot(home: &Path, relative: &str) -> io::Result<Option<String>> {
     let (parent, name) = relative.rsplit_once('/').unwrap();
     match directory(home, parent, false) {
         Ok(dir) => contents(&dir, name),
@@ -324,10 +329,15 @@ fn snapshot(home: &Path, relative: &str) -> io::Result<Option<String>> {
 }
 
 fn changed() -> io::Error {
-    io::Error::other("settings changed during planning, run setup agents diff again")
+    io::Error::other("settings changed during planning, review the diff again")
 }
 
-fn replace(home: &Path, relative: &str, before: Option<&str>, after: &str) -> io::Result<()> {
+pub(crate) fn replace(
+    home: &Path,
+    relative: &str,
+    before: Option<&str>,
+    after: &str,
+) -> io::Result<()> {
     let (parent, name) = relative.rsplit_once('/').unwrap();
     let dir = directory(home, parent, true)?;
     let tmp = format!(".setup-{name}-{}.tmp", std::process::id());
@@ -519,6 +529,18 @@ fn execute(
         writeln!(out, "Settings verified.")?;
     }
     Ok(true)
+}
+
+pub(crate) fn remove(home: &Path, relative: &str, before: &str) -> io::Result<()> {
+    let (parent, name) = relative
+        .rsplit_once('/')
+        .ok_or_else(|| io::Error::other("invalid path"))?;
+    let dir = directory(home, parent, false)?;
+    if contents(&dir, name)?.as_deref() != Some(before) {
+        return Err(changed());
+    }
+    unlinkat(&dir, name, AtFlags::empty())?;
+    Ok(())
 }
 
 #[cfg(test)]

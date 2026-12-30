@@ -1,0 +1,6 @@
+#!/bin/sh
+# @raycast.schemaVersion 1
+# @raycast.title New Finder Window
+# @raycast.mode silent
+set -eu
+exec /usr/bin/osascript -e 'tell application "Finder" to make new Finder window'

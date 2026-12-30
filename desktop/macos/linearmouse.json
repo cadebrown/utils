@@ -5,7 +5,7 @@
       "if": { "device": { "category": "mouse" } },
       "pointer": { "disableAcceleration": true },
       "scrolling": {
-        "distance": { "vertical": "30px" },
+        "distance": { "vertical": "24px", "horizontal": "24px" },
         "reverse": { "vertical": true }
       }
     }

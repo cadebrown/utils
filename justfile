@@ -48,6 +48,10 @@ keys *args:
 desktop-check:
     nix eval --json --file ./desktop/check.nix
     python3 desktop/test_darwin.py
+    python3 desktop/test_workstation.py
+    python3 -m unittest discover -s desktop/displays
+    node desktop/clipboard/linux/test.cjs
+    if command -v lua >/dev/null; then lua desktop/macos/test-fold.lua && lua desktop/macos/automation/test.lua; else luajit desktop/macos/test-fold.lua && luajit desktop/macos/automation/test.lua; fi
 
 # Recreate the checked-in native examples from the shortcut catalog
 desktop-render:
