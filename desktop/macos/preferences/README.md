@@ -15,6 +15,11 @@ accepted only at these paths:
 - `com.apple.symbolichotkeys / AppleSymbolicHotKeys / <numeric ID> / value / parameters`:
   exactly three integers.
 
+For Finder list icon sizes, text sizes and column widths, an exact integral
+number of points compares equally in integer and floating-point storage.
+Fractional widths, boolean flags and all other preference types remain distinct.
+Receipts retain the observed types for rollback.
+
 An array is one managed leaf, so ordering matters. The Finder array is replaced
 only if every existing column identifier is selected and no existing column
 contains an extra field; otherwise apply stops before any preference write.
