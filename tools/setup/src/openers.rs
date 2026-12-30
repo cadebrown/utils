@@ -467,12 +467,13 @@ fn current_macos(entry: &Entry, editor: &str) -> io::Result<String> {
 }
 
 fn set_macos(handler: &str, kind: &str) -> io::Result<()> {
-    let out = Command::new("duti")
-        .args(["-s", handler, kind, "all"])
+    let script = include_str!("../../../editors/openers/SetHandler.swift");
+    let out = Command::new("swift")
+        .args(["-e", script, "set-handler", handler, kind])
         .output()?;
     if !out.status.success() {
         return Err(io::Error::other(format!(
-            "duti failed for {kind}: {}",
+            "macOS did not finish changing {kind}; receipt retained: {}",
             String::from_utf8_lossy(&out.stderr)
         )));
     }
@@ -547,6 +548,11 @@ fn inspect_macos(editor: &str) -> io::Result<Report> {
     let suffixes: Vec<_> = SUFFIXES.iter().map(|(ext, _)| *ext).collect();
     let mut items = mac_samples(editor, &suffixes)?;
     for i in 0..items.len() {
+        // macOS can treat a public.html change as a default browser change.
+        if items[i].detected == "public.html" {
+            items[i].status = "skip: web browser registration".into();
+            continue;
+        }
         // One registration cannot restore two sample handlers.
         if items[i].status == "ready"
             && items.iter().any(|row| {
@@ -823,10 +829,6 @@ fn rollback_linux(opts: &Rollback) -> io::Result<bool> {
 fn apply(opts: &Common) -> io::Result<bool> {
     if matches!(opts.common.platform, Platform::Linux) {
         return apply_linux(opts);
-    }
-    let status = Command::new("duti").arg("-V").output()?.status;
-    if !status.success() {
-        return Err(io::Error::other("duti is unavailable"));
     }
     let editor = editor(opts);
     let report_data = inspect(opts.common.platform, editor)?;

@@ -10,7 +10,7 @@ Run diff first. Each result names a suffix, detected type, previous app, propose
 
 ## macOS
 
-The probe uses Swift and AppKit to inspect invented files, including the exact application Launch Services returns for a URL. It never opens the sample. It skips types with no recoverable previous handler, shared types whose samples disagree and broad or unsafe classes. `duti` changes an eligible registration across roles. Rollback restores the previous effective application, leaving later manual changes intact. Separate historical roles and inherited defaults cannot be reconstructed exactly. Save any role-specific overrides separately.
+The probe uses Swift and AppKit to inspect invented files, including the exact application Launch Services returns for a URL. It never opens the sample. It skips types with no recoverable previous handler, shared types whose samples disagree and broad or unsafe classes. HTML stays with the browser because macOS can ask to change the default web browser for that type. For other eligible types the command waits for AppKit to finish any confirmation dialog, then checks the result against the sample files. A declined change stops the batch and retains the receipt. Rollback restores the previous effective application, leaving later manual changes intact. Separate historical roles and inherited defaults cannot be reconstructed exactly. Save any role-specific overrides separately.
 
 TypeScript has priority for `.ts` when the transport type lists just that suffix. An actual transport stream with that name needs Open With. A broader registration stays with its existing handler. The helper checks the type's published tags without opening user content.
 
