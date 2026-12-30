@@ -173,6 +173,39 @@ let
       "eu.exelban.Stats".LaunchAtLoginNext = false;
       "org.hammerspoon.Hammerspoon".MJConfigFile = "~/.config/hammerspoon/init.lua";
     };
+    # AltTab 11.10.2 stores its toggle values and zero-based choices as strings.
+    # Shortcut archives, permission prompts, licensing and exceptions stay local.
+    alt-tab-windows.CustomUserPreferences."com.lwouis.alt-tab-macos" = {
+      appearanceStyle = "0";  # thumbnails
+      appearanceSize = "1";   # medium remains available without Pro
+      appearanceTheme = "1";  # dark
+      showTitles = "2";       # application and window title
+      titleTruncation = "1";  # keep both ends of long paths
+      showOnScreen = "0";     # active display
+      windowDisplayDelay = "0";
+      fadeOutAnimation = "false";
+      previewFadeInAnimation = "false";
+      previewFocusedWindow = "false";
+      hideThumbnails = "false";
+      hideStatusIcons = "false";
+      captureWindowsInBackground = "true";
+      # Only the primary shortcut. Other shortcut profiles are user-owned.
+      appsToShow = "0";
+      screensToShow = "0";
+      spacesToShow = "0";
+      showMinimizedWindows = "2";
+      showHiddenWindows = "2";
+      showFullscreenWindows = "0";
+      showWindowlessApps = "1";
+      windowOrder = "0";       # recently focused
+      showAppsOrWindows = "1"; # individual windows
+      showTabsAsWindows = "0";
+      shortcutStyle = "0";     # focus on release
+      arrowKeysEnabled = "true";
+      mouseHoverEnabled = "false";
+      cursorFollowFocus = "0";
+      updatePolicy = "0";      # manual
+    };
     stats-refresh.CustomUserPreferences."eu.exelban.Stats"."update-interval" = 1;
     quiet-backup-prompts.CustomUserPreferences."com.apple.TimeMachine".DoNotOfferNewDisksForBackup = true;
     finder-no-icloud-warning.CustomUserPreferences."com.apple.finder".FXEnableRemoveFromICloudDriveWarning = false;

@@ -70,6 +70,16 @@ Override swatches in `theme` with `#rrggbb` strings. The editor keys `vscode`, `
 | Switch windows | AltTab on left Option + Tab, native Command + Tab for apps | niri focus and overview |
 | Screenshot | Command + Shift + 3 for the main screen, 4 for a selection or window | Super + Shift + S for a selection, Control + Print for a screen, Alt + Print for a window |
 
+### Switching windows on macOS
+
+Select `alt-tab-windows` in `desktop.sections` to tune the primary AltTab shortcut. Hold Option and press Tab to cycle across apps, displays and Spaces. Use Shift to reverse and Escape to cancel. Release Option to focus a window. Hidden and minimized windows come last. Command + Tab remains the system app switcher.
+
+The preset uses [AltTab 11.10.2 preference values](https://github.com/lwouis/alt-tab-macos/blob/v11.10.2/src/preferences/MacroPreferences.swift). Medium thumbnails, dark styling and release-to-focus work without the trial. Background capture can show the recording indicator and reveal private windows. Prefer a single login launcher. Use `managed-login` when Home Manager starts the app. Keep shortcut archives and app exceptions local.
+
+Grant Device Control and Screen Recording to the exact installed bundle. Check the app after relaunch. If a prior copy has the same bundle ID and the app still asks, re-register only that app in the affected permission panel. To roll back, restore the previous settings receipt before removing the section. Review permissions separately.
+
+### Launcher and input
+
 In Raycast, keep the standard application folders and include `~/Applications/Home Manager Apps` if Home Manager copies apps there. Add the directory from `~/.config/setup/templates/raycast-commands.txt` to Script Commands. Search for **New Rex Window** and check the other five entries. The path can change when the scripts change. Review macOS consent for each target as needed.
 
 The Apple shortcuts require releasing the corresponding system shortcuts before enabling the adapter. Command + Shift + 5 starts an interactive recording. Captures go under Pictures/Screenshots. A still is copied and saved in its requested format. A recording stays on disk. The commands never watch a folder. Closing the capture panel does not remove a screenshot already saved.
