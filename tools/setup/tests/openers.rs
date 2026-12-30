@@ -17,10 +17,17 @@ fn fixture() -> TempDir {
     )
     .unwrap();
     let swift = r##"#!/bin/sh
+if [ "$3" = "set-handler" ]; then
+   if [ "$5" = "$FAIL_TYPE" ]; then exit 1; fi
+   key=$(printf %s "$5" | tr / _)
+   printf '%s\n' "$4" > "$HANDLERS/$key"
+   exit 0
+fi
 shift 3
 for ext in "$@"; do
    case "$ext" in
       txt) id=public.plain-text ;;
+      htm|html) id=public.html ;;
       rs) id=public.rust-source ;;
       ts) printf '%s\t%s\t%s\t\n' "$ext" public.mpeg-2-transport-stream no; continue ;;
       *) printf '%s\t%s\t%s\t\n' "$ext" unknown no; continue ;;
@@ -29,16 +36,9 @@ for ext in "$@"; do
    printf '%s\t%s\t%s\t%s\n' "$ext" "$id" yes "$handler"
 done
 "##;
-    let duti = r##"#!/bin/sh
-if [ "$1" = "-V" ]; then exit 0; fi
-if [ "$3" = "$FAIL_TYPE" ]; then exit 1; fi
-key=$(printf %s "$3" | tr / _); printf '%s\n' "$2" > "$HANDLERS/$key"
-"##;
-    for (name, script) in [("swift", swift), ("duti", duti)] {
-        let p = t.path().join("bin").join(name);
-        fs::write(&p, script).unwrap();
-        fs::set_permissions(p, fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    let p = t.path().join("bin/swift");
+    fs::write(&p, swift).unwrap();
+    fs::set_permissions(p, fs::Permissions::from_mode(0o755)).unwrap();
     t
 }
 fn run(t: &Path, action: &str, fail: &str) -> Output {
@@ -84,7 +84,13 @@ fn preview_apply_manual_change_and_guarded_rollback() {
         .unwrap();
     assert_eq!(ts["detected"], "public.mpeg-2-transport-stream");
     assert!(ts["current"].is_null());
+    for suffix in ["htm", "html"] {
+        assert!(report["items"].as_array().unwrap().iter().any(|item| {
+            item["suffix"] == suffix && item["status"] == "skip: web browser registration"
+        }));
+    }
     assert!(run(p, "apply", "").status.success());
+    assert!(!p.join("handlers/public.html").exists());
     let receipt = p.join("state/receipt.json");
     assert_eq!(
         fs::metadata(&receipt).unwrap().permissions().mode() & 0o777,

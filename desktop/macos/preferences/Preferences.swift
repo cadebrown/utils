@@ -72,6 +72,31 @@ struct Change: Codable {
   var after: Slot
   var absentParents: [[String]]
 }
+// Finder can store a point size as a floating-point number even when its
+// configured value is an integer. Never round, or change the receipt's types.
+func matches(_ actual: Slot, _ expected: Slot, at leaf: Leaf) -> Bool {
+  if actual == expected { return true }
+  guard leaf.domain == "com.apple.finder", leaf.key == "StandardViewSettings",
+    leaf.path.count == 2, leaf.path[0] == "ExtendedListViewSettingsV2",
+    actual.present, expected.present, let a = actual.value, let b = expected.value
+  else { return false }
+  func exactPoints(_ value: Value) -> Value {
+    if case .real(let n) = value, let i = Int64(exactly: n) { return .integer(i) }
+    return value
+  }
+  func column(_ value: Value) -> Value {
+    guard case .object(var fields) = value, let width = fields["width"] else { return value }
+    fields["width"] = exactPoints(width)
+    return .object(fields)
+  }
+  switch leaf.path[1] {
+  case "iconSize", "textSize": return exactPoints(a) == exactPoints(b)
+  case "columns":
+    guard case .array(let x) = a, case .array(let y) = b else { return false }
+    return x.map(column) == y.map(column)
+  default: return false
+  }
+}
 struct Receipt: Codable {
   var changes: [Change]
   var baselineBefore: [Leaf]?
@@ -377,10 +402,10 @@ func plan(_ desired: [Leaf], _ baseline: [Leaf]?, _ observed: [Slot]) -> Plan {
   for leaf in baseline ?? [] { old[identity(leaf)] = leaf.desired }
   let actions = zip(desired, observed).map { leaf, live -> String in
     let want = Slot(present: true, value: leaf.desired)
-    if live == want { return "unchanged" }
+    if matches(live, want, at: leaf) { return "unchanged" }
     guard let prior = old[identity(leaf)] else { return live.present ? "conflict" : "create" }
     if prior == leaf.desired { return "preserve-drift" }
-    if live == Slot(present: true, value: prior) { return "update" }
+    if matches(live, Slot(present: true, value: prior), at: leaf) { return "update" }
     return "conflict"
   }
   return Plan(desired: desired, baseline: baseline, observed: observed, actions: actions)
@@ -443,14 +468,15 @@ func execute(_ changes: [Change], rollback: Bool, backend: PreferenceBackend) th
     let root = try backend.read(c.leaf)
     let now = try at(root, c.leaf.path)
     // For recovery, a leaf still at its before value was never written.
-    if rollback && now == to { continue }
-    guard now == from else {
+    if rollback && matches(now, to, at: c.leaf) { continue }
+    guard matches(now, from, at: c.leaf) else {
       throw Failure("managed value changed; replan or resolve before recovery")
     }
     try backend.write(
       c.leaf, set(root, c.leaf.path[...], to, prune: rollback ? c.absentParents : []))
-    guard try at(backend.read(c.leaf), c.leaf.path) == to else {
-      throw Failure("preference verification failed; use rollback")
+    guard try matches(at(backend.read(c.leaf), c.leaf.path), to, at: c.leaf) else {
+      let key = ([c.leaf.domain, c.leaf.key] + c.leaf.path).joined(separator: "/")
+      throw Failure("preference verification failed at \(key.debugDescription). Use rollback")
     }
   }
 }
@@ -513,7 +539,8 @@ func reconcile(_ args: [String], home: String, backend: PreferenceBackend) throw
     // Check every leaf before touching any; after an interruption either endpoint is acceptable.
     for c in receipt.changes {
       let now = try at(backend.read(c.leaf), c.leaf.path)
-      guard now == c.after || (pending != nil && now == c.before) else {
+      guard matches(now, c.after, at: c.leaf)
+        || (pending != nil && matches(now, c.before, at: c.leaf)) else {
         throw Failure("managed value changed since receipt; rollback stopped")
       }
     }
@@ -585,6 +612,22 @@ func reconcile(_ args: [String], home: String, backend: PreferenceBackend) throw
   print("apply complete")
 }
 func selfTest() throws {
+  func finder(_ name: String, _ value: Value) -> Leaf {
+    Leaf(domain: "com.apple.finder", key: "StandardViewSettings",
+         path: ["ExtendedListViewSettingsV2", name], desired: value)
+  }
+  func stored(_ v: Value) -> Slot { Slot(present: true, value: v) }
+  let size = finder("iconSize", .integer(16))
+  let width = finder("columns", .array([.object(["width": .integer(120)])]))
+  guard plan([size], nil, [stored(.real(16))]).actions == ["unchanged"],
+    plan([size], nil, [stored(.real(16.25))]).actions == ["conflict"],
+    plan([size], nil, [stored(.bool(true))]).actions == ["conflict"],
+    plan([size], [finder("iconSize", .integer(12))], [stored(.real(12))]).actions == ["update"],
+    plan([width], nil, [stored(.array([.object(["width": .real(120)])]))]).actions == ["unchanged"],
+    plan([width], nil, [stored(.array([.object(["width": .real(120), "other": .bool(true)])]))]).actions == ["conflict"],
+    !matches(stored(.real(1)), stored(.integer(1)), at: finder("viewOptionsVersion", .integer(1))),
+    !matches(stored(.real(9007199254740992)), stored(.integer(9007199254740993)), at: size)
+  else { throw Failure("Finder numeric comparison failed") }
   let a = Leaf(domain: "example.app", key: "bindings", path: ["a"], desired: .string("new"))
   let b = Leaf(domain: "example.app", key: "bindings", path: ["a"], desired: .string("old"))
   let old = Slot(present: true, value: .string("old"))
