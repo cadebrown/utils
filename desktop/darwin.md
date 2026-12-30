@@ -26,6 +26,7 @@ rules still apply around the resulting value.
 | `animation` | Disable smooth scrolling and animated focus rings where honored. |
 | `finder-hide-desktop` | Hide desktop icons without deleting files. This can make files less visible. |
 | `finder-no-trash-warning` | Disable the confirmation before emptying Trash. This removes a safeguard and is separately opt-in. |
+| `alt-tab-windows` | Instant, medium dark thumbnails of recently focused windows on the active display. Background capture keeps thumbnails fresh and can show the macOS recording indicator. |
 | `screenshot-name` | Set the screenshot filename prefix to `Screenshot`. It does not choose a destination or create directories. |
 
 The baseline already sets PNG screenshots, disables shadows and floating

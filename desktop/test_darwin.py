@@ -57,6 +57,25 @@ class DarwinDefaults(unittest.TestCase):
         self.assertNotIn("com.apple.TimeMachine", apps)
         self.assertNotIn("com.apple.CrashReporter", apps)
 
+    def test_window_switcher_is_opt_in_and_preserves_login_ownership(self):
+        domain = "com.lwouis.alt-tab-macos"
+        def select(*groups):
+            return json.loads(evaluate(groups).stdout)["CustomUserPreferences"][domain]
+        login = select("managed-login")
+        self.assertEqual(login, {"startAtLogin": "false"})
+        windows = select("alt-tab-windows")
+        self.assertEqual(select("alt-tab-windows", "managed-login"), windows | login)
+        self.assertEqual(select("managed-login", "alt-tab-windows"), windows | login)
+        self.assertTrue(all(isinstance(v, str) for v in windows.values()))
+        self.assertEqual([windows[k] for k in ("appearanceStyle", "appearanceSize",
+                                              "appearanceTheme", "windowDisplayDelay")], ["0", "1", "1", "0"])
+        self.assertEqual([windows[k] for k in ("appsToShow", "screensToShow", "spacesToShow",
+                                              "windowOrder", "updatePolicy")], ["0"] * 5)
+        self.assertEqual([windows[k] for k in ("showMinimizedWindows", "showHiddenWindows",
+                                              "showFullscreenWindows", "showWindowlessApps")], ["2", "2", "0", "1"])
+        self.assertTrue(windows.keys().isdisjoint({"exceptions", "startAtLogin", "holdShortcut",
+                                                  "nextWindowShortcut", "screenRecordingPermissionSkipped"}))
+
     def test_unknown_selection_fails(self):
         result = evaluate(["unknown"], check=False)
         self.assertNotEqual(result.returncode, 0)
