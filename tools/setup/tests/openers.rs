@@ -207,8 +207,20 @@ fn real_linux_xdg_roundtrip_in_disposable_home() {
     let root = t.path();
     fs::create_dir_all(root.join("config")).unwrap();
     fs::create_dir_all(root.join("data/applications")).unwrap();
+    // xdg-mime ignores a desktop file if its Exec target is unavailable.
+    // A sandboxed Nix build does not populate /bin/true.
+    let editor = root.join("sample-editor");
+    fs::write(&editor, "#!/bin/sh\nexit 1\n").unwrap();
+    fs::set_permissions(&editor, fs::Permissions::from_mode(0o755)).unwrap();
     for app in ["old.desktop", "fallback.desktop", "code.desktop"] {
-        fs::write(root.join("data/applications").join(app), format!("[Desktop Entry]\nType=Application\nName={app}\nExec=/bin/true %f\nMimeType=text/plain;\n")).unwrap();
+        fs::write(
+            root.join("data/applications").join(app),
+            format!(
+                "[Desktop Entry]\nType=Application\nName={app}\nExec={} %f\nMimeType=text/plain;\n",
+                editor.display()
+            ),
+        )
+        .unwrap();
     }
     let config = root.join("config/mimeapps.list");
     let original = "[Default Applications]\ntext/plain=old.desktop;fallback.desktop;\n";
@@ -230,6 +242,18 @@ fn real_linux_xdg_roundtrip_in_disposable_home() {
             .output()
             .unwrap()
     };
+    let preview = run("diff");
+    let rows = String::from_utf8_lossy(&preview.stdout);
+    assert!(
+        preview.status.success(),
+        "{}",
+        String::from_utf8_lossy(&preview.stderr)
+    );
+    let sample = rows.lines().find(|line| line.starts_with(".txt ")).unwrap();
+    assert!(
+        sample.contains("text/plain") && sample.contains("old.desktop -> code.desktop [ready]"),
+        "unexpected initial XDG association: {sample}"
+    );
     let result = run("apply");
     assert!(
         result.status.success(),
