@@ -1,8 +1,26 @@
 # Rex native preferences
 
-`rex-preferences.nix` returns an opt-in set of native user defaults for Rex for macOS 1.0.2. Import it with `{ inherit pkgs theme; }` and merge its `domains` into a reviewed per-user preferences plan. Its `files` is empty. The caller can remove or override individual keys before adoption; it must preserve unrelated keys. This does not apply preferences, install Rex, configure hosts, or import sessions. Remote control permits Rex clients to send actions to the app: enable this profile only when that access is intended. Notification and Dock badge preferences still depend on macOS permissions.
+The Mac `rexFirst` preset selects the layout by default. The separate `nativeRex` option adds terminal appearance, quick-terminal preferences, activity notifications, developer mode and remote control. Only select it when the client should accept remote-control actions. The updater is managed separately by `updates.nix`.
 
-The bundle exposes the listed keys and the scalar values are previously declared in another setup, except the font is supplied by the shared theme. This is not a vendor-documented serialization API; verify against a disposable user account on version upgrades. The profile sets dark appearance, font and size, left Option as Alt, copy on selection, vertical tabs, compact left sidebar, active-pane border, and silent program activity notifications and badges. It also enables developer mode, the new quick switcher, advanced appearance and agent session naming. The updater is managed separately by `updates.nix`.
+## Verify the running client
+
+The native keys were checked against Rex 1.0.2. Verify them again after upgrades. A macOS preferences comparison checks stored values. Rex can keep its own running state until the app reloads or the user changes the setting in [Settings → Interface](https://www.superlogical.com/rex/docs/reference/mac-settings).
+
+Check **Left** for the toolbar, **Always show** for the toolbar and pane headers, **Compact** for panes and **Preserve width** for sidebar resizing. Inactive text should stay at 100%. Highlight active pane edges without a transition. Keep host IDs, saved layouts, open tabs and session data local.
+
+For an already connected Mac app with remote control enabled, select its exact client ID from `rex client list --json`. Check the available action names with `rex -C "$client" actions`. With `client` set to that local app, these explicit values refresh the visible layout without toggling it on each run.
+
+```sh
+rex --autostart=false -C "$client" do client.setting.interface.toolbar.layout value=left
+rex --autostart=false -C "$client" do client.setting.interface.toolbar.auto_hide_toolbar value=always_show
+rex --autostart=false -C "$client" do client.setting.interface.window.window_width value=true
+rex --autostart=false -C "$client" do client.setting.interface.panes.density value=compact
+rex --autostart=false -C "$client" do client.setting.interface.panes.headers value=always_show
+rex --autostart=false -C "$client" do client.setting.interface.active_panes.active_border value=true
+rex --autostart=false -C "$client" do client.setting.interface.active_panes.active_border_animation value=off
+```
+
+With the full native preset, check dark appearance, the selected monospace font at 14 points, copy on selection and left Option sending Alt. Verify the active pane and a second window. Use the Interface settings directly when client control is unavailable.
 
 ## Remaining manual settings
 
