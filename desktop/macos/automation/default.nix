@@ -23,7 +23,10 @@ in {
       })
     '';
     "${root}/raycast-commands.txt" = ''
+      In Applications → Search Scopes, include ~/Applications/Home Manager Apps.
+      Keep the standard application folders. Search for an app from each location.
       Add ${commands}/bin as a Raycast Script Commands directory.
+      After an upgrade, replace the previous path if it changed. Expect six commands.
       ${builtins.concatStringsSep "\n" (map (name: "workstation-new-${name}") names)}
     '';
   };

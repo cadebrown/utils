@@ -5,6 +5,7 @@
   theme ? import ../theme.nix {},
   interactiveShell ? null,
   linearMouse ? false,
+  mouseWheelPixels ? 24,
   finderFavorites ? [ "~/Downloads" "~/Documents" "/Applications" ],
   screenshotDirectory ? null,
 }:
@@ -16,6 +17,8 @@ let
     && builtins.match "(~|~?/[^[:cntrl:]]*)" value != null
     && builtins.all (part: part != "." && part != "..") (builtins.split "/" value);
 in
+assert builtins.isInt mouseWheelPixels && mouseWheelPixels > 0
+  || throw "mouseWheelPixels must be a positive integer";
 assert builtins.isList finderFavorites && builtins.all folder finderFavorites
   || throw "finderFavorites requires a list of absolute or ~/ folder names without control characters or dot segments";
 assert screenshotDirectory == null || folder screenshotDirectory
@@ -44,7 +47,13 @@ assert screenshotDirectory == null || folder screenshotDirectory
         '' else "");
     } else {})
     // (if linearMouse then {
-      ".config/setup/templates/linearmouse.json" = builtins.readFile ./linearmouse.json;
+      ".config/setup/templates/linearmouse.json" = let
+        base = builtins.fromJSON (builtins.readFile ./linearmouse.json);
+        adjust = rule: if (rule."if".device.category or null) != "mouse" then rule else
+          rule // { scrolling = rule.scrolling // {
+            distance = rule.scrolling.distance // { vertical = "${toString mouseWheelPixels}px"; };
+          }; };
+      in builtins.toJSON (base // { schemes = map adjust base.schemes; }) + "\n";
     } else {})
     // (if finderFavorites != [] then {
       ".config/setup/templates/finder-favorites.txt" = builtins.concatStringsSep "\n" finderFavorites + "\n";

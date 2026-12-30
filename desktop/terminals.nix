@@ -52,7 +52,7 @@ in
   # global shortcuts have a separate native UI. Keep this as a review sheet.
   rex = ''
     Settings → Interface → Quick Terminal
-    Shortcut    Leave blank. Hammerspoon sends F12 to client.quick_terminal.toggle.
+    Shortcut    F12 in Rex. Release any other F12 bindings first.
     Host        This Mac
     Close when focus is lost    Off
 

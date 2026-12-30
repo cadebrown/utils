@@ -6,6 +6,13 @@
     "rex.developer-mode-enabled" = true;
     "rex.agents.names-sessions" = true;
     "Workspace.appearance" = "dark";
+    "Workspace.quickTerminalDisplay" = "withActiveWindow";
+    "Workspace.quickTerminalHidesOnFocusLoss" = false;
+    "Workspace.quickTerminalPaneDensity" = "compact";
+    "Workspace.quickTerminalPin" = "top";
+    "Workspace.quickTerminalPinHeightPercent" = 100;
+    "Workspace.quickTerminalStyle" = "custom";
+    "Workspace.quickTerminalTransparencyPercent" = builtins.floor (100.5 - 100 * (theme.opacity or 0.9));
     "Workspace.terminalFontName" = theme.mono;
     "Workspace.terminalFontPointSize" = 14.0;
     "Workspace.terminalOptionKeyBehavior" = "leftActsAsAlt";

@@ -13,6 +13,8 @@ let
   template = ".config/setup/templates";
   terminal = builtins.split "\n" defaults.files.".config/ghostty/config.ghostty";
   mouse = builtins.fromJSON custom.files."${template}/linearmouse.json";
+  faster = profile { linearMouse = true; mouseWheelPixels = 48; };
+  fastMouse = builtins.fromJSON faster.files."${template}/linearmouse.json";
   invalid = options: !(builtins.tryEval (profile options)).success;
 in
 assert builtins.elem "command = /example/fish/bin/fish -l"
@@ -37,6 +39,9 @@ assert mouse.schemes == [{
   pointer.disableAcceleration = true;
   scrolling = { distance = { vertical = "24px"; horizontal = "24px"; }; reverse.vertical = true; };
 }];
+assert (builtins.head fastMouse.schemes).scrolling.distance == { vertical = "48px"; horizontal = "24px"; };
+assert invalid { mouseWheelPixels = 0; };
+assert invalid { mouseWheelPixels = "48"; };
 assert (profile { linearMouse = true; }).darwinDefaults == {
   NSGlobalDomain."com.apple.swipescrolldirection" = true;
 };

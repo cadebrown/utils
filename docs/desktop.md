@@ -65,14 +65,18 @@ Override swatches in `theme` with `#rrggbb` strings. The editor keys `vscode`, `
 | Action | macOS | Linux |
 | --- | --- | --- |
 | Fresh terminal and browser | Hammerspoon asks Rex and Chrome for a new window | niri starts standalone Foot or Chrome with a new window |
-| Quick terminal | Hammerspoon calls [Rex's toggle action](https://www.superlogical.com/rex/docs/reference/mac-actions) | niri calls [Ghostty's Wayland toggle](https://ghostty.org/docs/install/release-notes/1-4-0) |
+| Quick terminal | Rex owns F12 through its [Quick Terminal settings](https://www.superlogical.com/rex/docs/reference/mac-settings) | niri calls [Ghostty's Wayland toggle](https://ghostty.org/docs/install/release-notes/1-4-0) |
 | Application search | Raycast on Command + Space, OmniWM palette on right Option + Space | Fuzzel on Super + Space |
 | Switch windows | AltTab on left Option + Tab, native Command + Tab for apps | niri focus and overview |
 | Screenshot | Command + Shift + 3 for the main screen, 4 for a selection or window | Super + Shift + S for a selection, Control + Print for a screen, Alt + Print for a window |
 
+In Raycast, keep the standard application folders and include `~/Applications/Home Manager Apps` if Home Manager copies apps there. Add the directory from `~/.config/setup/templates/raycast-commands.txt` to Script Commands. Search for **New Rex Window** and check the other five entries. The path can change when the scripts change. Review macOS consent for each target as needed.
+
 The Apple shortcuts require releasing the corresponding system shortcuts before enabling the adapter. Command + Shift + 5 starts an interactive recording. Captures go under Pictures/Screenshots. A still is copied and saved in its requested format. A recording stays on disk. The commands never watch a folder. Closing the capture panel does not remove a screenshot already saved.
 
-On the Mac, set the [Rex Quick Terminal Window](https://www.superlogical.com/rex/docs/reference/mac-settings) to the active window's display, 100% width and height and 10% transparency. Keep its built-in shortcut clear and auto-hide off. Read `rex-interface.txt` in the template directory for the selected values. Linux places Ghostty on the pointer display and moves the pointer with focus. Test a second press, held keys, pointer position and shell continuity. F12 takes precedence over editor and browser actions. Use the editor's Go to Definition command or Command/Control-click.
+With `macos.linearMouse = true`, set `macos.mouseWheelPixels = 48` for twice the default vertical mouse distance. Horizontal scrolling stays at 24 pixels. Retain any additional device rules when reviewing the writable file.
+
+On the Mac, set the [Rex Quick Terminal Window](https://www.superlogical.com/rex/docs/reference/mac-settings) to the active window's display, 100% width and height and 10% transparency. Reload Hammerspoon to release the old shortcut, assign F12 in Rex and keep auto-hide off. Confirm you can type immediately without clicking the panel. Read `rex-interface.txt` in the template directory for the selected values. Linux places Ghostty on the pointer display and moves the pointer with focus. Test a second press, held keys, pointer position and shell continuity. F12 takes precedence over editor and browser actions. Use the editor's Go to Definition command or Command/Control-click.
 
 ## Clipboard choices
 
