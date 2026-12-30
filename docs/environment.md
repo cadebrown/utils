@@ -1,0 +1,68 @@
+# Find tools and local documentation
+
+Start with what you need to do. A package name, an executable name and a skill name can differ. A tool can also be present on a profile without an account, an active server or a project toolchain.
+
+```sh
+setup tools --groups
+setup tools --groups waveform
+setup tools --group hdl --commands
+setup tools --commands rg
+setup tools --docs jq
+setup agents list skills --find profile-hdl
+```
+
+For example, `rg` is an executable supplied by `ripgrep`. The command lookup reports the owning package. The documentation lookup shows a generated guide, installed documentation directories, the pinned recipe when known and the upstream link. Check `command -v rg` before relying on a particular build in an active project. A global path, a development shell and a temporary virtual environment can select different executables.
+
+Exact package and command matches sort first. Other matches remain visible. Package JSON also identifies commands and their groups. Two versions or builds with the same package name get distinct identifiers. Separate outputs such as `llvm.dev` retain their own owners. A package can be shared across several groups without duplicating its guide.
+
+Use a local text search to look inside the listed documents. For example, in a trusted installed profile, this finds the first few matching lines in ripgrep's manuals without fetching anything.
+
+```sh
+setup tools --docs ripgrep --json |
+  jq -rj '.docs[] | select(.name == "ripgrep") | .docs[] | ., "\u0000"' |
+  xargs -0 -r rg -z -n -m 3 -- 'line number'
+```
+
+Review the paths of an unfamiliar catalog first. The built-in search uses package metadata. Compressed documents may need an additional decompressor, and binary formats may require a viewer.
+
+## Select a reusable group
+
+The existing development option takes a list. For a compact environment with hardware tools, use the following selection inside the workstation profile.
+
+```nix
+{
+  enable = [ "shell" "development" "agents" ];
+  options.development.enable = [
+    "native" "systemverilog" "hdl" "buildTools" "quality"
+  ];
+  options.agents.skillRoots = [ ".agents" ];
+  fullDocs = true;
+}
+```
+
+Each group contains its own packages, short description, practical guidance and prerequisites. Other capabilities such as Git, media and remote sessions contribute the same information. For an alternate compiler, use its versioned entry point and configure a fresh project build directory. Starting a model, signing in to a service and authorizing a device remain explicit actions.
+
+## How a selection becomes documentation
+
+1. Nix evaluates the selected groups. The inventory includes names and versions. The agent catalog includes a short description for each selected group. The login path never discovers commands by running them.
+2. A build reads the selected outputs, executable files under `bin` and available manual, info, example and documentation directories. It packages references to nixpkgs recipes where available. It runs no target commands to discover their names.
+3. Home Manager links `~/.config/setup/environment` to the resulting library. Each selected agent root receives one `profile-…` skill per group. Its `commands.md` links to the tool guides. Those guides stay in the library for on-demand lookup so hundreds of package entries do not compete for automatic skill selection.
+4. The Rust CLI reads the generated JSON offline. Pass `--json` for scripting or `--from FILE` to inspect the same format from another build. The separate `setup agents list` command describes planned clients, skills, integrations and language routes.
+
+Full documentation is on by default. It includes split documentation outputs when the package provides them. This can add downloads and build dependencies. Set `fullDocs = false;` to keep guides and references without requesting extra documentation outputs. A program with no packaged manuals still has a guide. Upstream websites remain online resources. A Nix recipe identifies how a package was produced and may point to its source archive.
+
+## Find a pinned source or release
+
+The profile exposes `packageInputs` for packages with a fixed-output source. The [setup template](../templates/setup/README.md) and its catalog use the same package identifiers. A `hasInput` value of `true` in `setup tools --docs --json` means that the matching flake export can retrieve the pinned input. This avoids downloading every source tree when building the catalog. The input can be a binary release. It is the original input, before any distribution-specific patches.
+
+The Go analysis group exposes `go-play` and `go-bundle` so that Ruby’s `bundle` and the SoX player keep their names. `go-play` starts a local service, including when passed `-h`. Do not use it for discovery.
+
+## Verify independently
+
+```sh
+system=$(nix eval --impure --raw --expr builtins.currentSystem)
+nix build --no-link --no-update-lock-file ".#checks.$system.environment"
+python3 nix/test_environment.py
+```
+
+The Nix check exercises command discovery and documentation against real packages in a disposable home. The fixture tests cover symlinks, hidden wrappers, non-executable files, unsafe names, version conflicts and packages with no commands. For a full selection, expose the evaluated profile’s `library` as a flake output and build that output on its target platform. Keep untrusted files out of the inputs. A generated guide reports what the build supplied, never that a particular account can use a remote backend.

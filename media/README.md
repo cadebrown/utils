@@ -2,6 +2,8 @@
 
 Use `import ./media { inherit pkgs; }` for the package list and managed skill files. Set `withEditors = false;` for a command-line workstation. The Blender skill also works with a separately installed Blender. Select one owner for each application to avoid opening a different version from Finder or the terminal.
 
+On Apple silicon, Nix installs the official Blender app and runs `bin/blender` through a wrapper that starts the same bundle. Its own Python modules, signed libraries and Metal resources travel together. Linux keeps the Blender package from nixpkgs. To update the Mac pin, verify the arm64 disk image against the [release checksums](https://mirrors.dotsrc.org/blender/release/Blender5.3/blender-5.3.1.sha256), update the version and hash together, then verify the installed bundle with `codesign --verify --deep --strict` and run the media test below.
+
 ## Pick the working format
 
 | Job | Starting point | What to keep |

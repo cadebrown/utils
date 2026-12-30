@@ -9,6 +9,17 @@ Use this when an application and your setup both edit the same settings file. Ke
 | Devin update setting | `~/.config/setup/desired/devin-settings.json` | `~/.config/devin/config.json` |
 | Pi shell | `~/.config/setup/desired/pi.json` | `~/.pi/agent/settings.json` |
 | Claude Code | `~/.config/setup/desired/claude.json` | `~/.claude/settings.json` |
+| Gemini CLI | `~/.config/setup/desired/gemini-settings.json` | `~/.gemini/settings.json` |
+| Kimi Code | `~/.config/setup/desired/kimi-settings.toml` | `~/.kimi-code/config.toml` |
+| Kimi TUI | `~/.config/setup/desired/kimi-tui-settings.toml` | `~/.kimi-code/tui.toml` |
+| GitHub Copilot CLI | `~/.config/setup/desired/copilot-settings.json` | `~/.copilot/settings.json` |
+| Cursor CLI | `~/.config/setup/desired/cursor-cli-settings.json` | `~/.cursor/cli-config.json` |
+| Antigravity CLI | `~/.config/setup/desired/antigravity-cli-settings.json` | `~/.gemini/antigravity-cli/settings.json` |
+| Grok Build | `~/.config/setup/desired/grok-settings.toml` | `~/.grok/config.toml` |
+
+OpenCode v2's `opencode-settings.json` is preview-only: the command reports its selection but does not compare, write, or record a baseline for it. V1 and v2 can use the same global path and OpenCode also supports `opencode.jsonc`, so the input alone cannot establish a safe target. If it is the only input, apply returns an error. Other selected clients can still be applied; inspect the report for the skipped fragment.
+
+Copilot 1.0.129 stores user settings in `settings.json`; `config.json` is application state and is not a merge target. Copilot also supports JSONC: this merger rejects comments and trailing commas rather than stripping them. See [Copilot's configuration reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference), [Kimi's data locations](https://www.kimi.com/code/docs/en/kimi-code-cli/configuration/data-locations.html), [Gemini settings](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/settings.md), [Antigravity's reference](https://antigravity.google/docs/cli/reference/?app=antigravity), [Grok settings](https://docs.grok.com/build/settings/reference), and [OpenCode configuration](https://opencode.ai/docs/config/).
 
 These paths use `HOME`. Select the files to manage by supplying their desired inputs. A missing input skips that client, including any previous baseline. At least one input is required. The command allows managed symlinks for desired inputs. It rejects symlinks in writable paths below home, including the local baselines.
 
@@ -56,7 +67,7 @@ Close clients that may be saving preferences. To keep a local edit, put that val
 
 Changed files use same-directory atomic replacement with mode `0600`. New directories use `0700`. Reapplying an unchanged plan leaves file contents and timestamps alone. JSON is pretty-printed on change. TOML edits preserve surrounding syntax where possible. Comments attached to removed fields may disappear.
 
-The command plans both clients before writing. It rechecks snapshots and verifies each target before recording its baseline. There is no multi-file transaction or lock on external editors. A concurrent save can still race a rename. After an interruption or I/O error, inspect both clients and run the preview again. A completed target write that already matches the desired values can be adopted on retry.
+The command plans all selected applicable clients before writing. It rechecks snapshots and verifies each target before recording its baseline. There is no multi-file transaction or lock on external editors. A concurrent save can still race a rename. After an interruption or I/O error, inspect the clients and run the preview again. A completed target write that already matches the desired values can be adopted on retry.
 
 
 MCP credential and environment fields can depend on the exact endpoint or program. If a local

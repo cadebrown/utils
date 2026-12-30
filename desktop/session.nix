@@ -26,7 +26,10 @@ let
     text = builtins.readFile ./linux/capture;
   };
   macPackages = with pkgs; [
-    raycast alt-tab-macos linearmouse stats qlmarkdown syntax-highlight firefox-bin
+    raycast alt-tab-macos linearmouse stats qlmarkdown syntax-highlight
+    (if pkgs.stdenv.hostPlatform.system == "aarch64-darwin"
+      then import ./macos/managed-apps/firefox.nix { inherit pkgs; }
+      else firefox-bin)
   ] ++ lib.optional (macos.thaw or false) pkgs.thaw ++ adapter.packages ++ capture.packages;
   linuxPackages = with pkgs; [
     foot fuzzel yazi tmux mako swaylock wireplumber playerctl wl-clipboard ghostty
@@ -49,7 +52,7 @@ in {
       Use Command+Space for Raycast and Left Option+Tab for AltTab. Keep Command+Tab native.
       Release F12, Command+Shift+3/4/5 and conflicting tiling shortcuts before assigning them.
       Select Chrome as the default web browser. Keep Firefox as the alternative.
-      Enable exactly one login item per approved helper in the application's own settings.
+      Check the launch agents first. Leave in-app login off for helpers already started by Home Manager.
       Check Accessibility, Automation, Screen Recording, Quick Look extensions and login items separately.
       Keep other clipboard managers disabled to avoid a second history.
     '';

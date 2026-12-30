@@ -262,3 +262,69 @@ fn follow_only_the_known_dotfiles_destination_and_keep_the_link() {
     run(h, &["settings", "apply"], 3);
     assert_eq!(read(h, LINKED), "{}");
 }
+
+#[test]
+fn antigravity_is_opt_in_and_uses_ide_settings_without_touching_legacy() {
+    let home = tempfile::tempdir().unwrap();
+    let h = home.path();
+    let template = ".config/setup/templates/antigravity-settings.json";
+    let target = if cfg!(target_os = "macos") {
+        "Library/Application Support/Antigravity IDE/User/settings.json"
+    } else {
+        ".config/Antigravity IDE/User/settings.json"
+    };
+    let legacy = if cfg!(target_os = "macos") {
+        "Library/Application Support/Antigravity/User/settings.json"
+    } else {
+        ".config/Antigravity/User/settings.json"
+    };
+    write(h, template, r#"{"editor.fontSize":14}"#);
+    write(h, legacy, r#"{"legacy":true}"#);
+    assert!(run(h, &["settings", "apply"], 3).contains("no selected templates"));
+    assert!(!h.join(target).exists());
+    run(h, &["settings", "apply", "--app", "antigravity"], 0);
+    assert!(read(h, target).contains("editor.fontSize"));
+    assert_eq!(read(h, legacy), r#"{"legacy":true}"#);
+    run(h, &["settings", "rollback"], 0);
+    assert!(!h.join(target).exists());
+    assert_eq!(read(h, legacy), r#"{"legacy":true}"#);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn claude_desktop_is_opt_in_preserves_unmanaged_fields_and_refuses_conflicts() {
+    let home = tempfile::tempdir().unwrap();
+    let h = home.path();
+    let template = ".config/setup/templates/claude-desktop-settings.json";
+    let target = "Library/Application Support/Claude/claude_desktop_config.json";
+    let original = r#"{"preferences":{"unmanaged":true},"mcpServers":{"example":{"command":"demo"}},"identity":"sample"}"#;
+    write(h, target, original);
+    write(
+        h,
+        template,
+        r#"{"preferences":{"quickEntryDictationShortcut":"capslock"}}"#,
+    );
+    assert!(run(h, &["settings", "apply"], 3).contains("no selected templates"));
+    assert_eq!(read(h, target), original);
+    run(h, &["settings", "diff", "--app", "claude-desktop"], 0);
+    assert_eq!(read(h, target), original);
+    run(h, &["settings", "apply", "--app", "claude-desktop"], 0);
+    let applied: serde_json::Value = serde_json::from_str(&read(h, target)).unwrap();
+    assert_eq!(
+        applied["preferences"]["quickEntryDictationShortcut"],
+        "capslock"
+    );
+    assert_eq!(applied["preferences"]["unmanaged"], true);
+    assert_eq!(applied["mcpServers"]["example"]["command"], "demo");
+    assert_eq!(applied["identity"], "sample");
+    run(h, &["settings", "apply", "--app", "claude-desktop"], 0);
+    run(h, &["settings", "rollback"], 0);
+    assert_eq!(read(h, target), original);
+    write(
+        h,
+        target,
+        r#"{"preferences":{"quickEntryDictationShortcut":"other"}}"#,
+    );
+    assert!(run(h, &["settings", "apply", "--app", "claude-desktop"], 1).contains("conflict"));
+    assert!(read(h, target).contains("other"));
+}

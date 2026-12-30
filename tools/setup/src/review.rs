@@ -39,10 +39,36 @@ fn revision(name: &str) -> io::Result<String> {
 }
 
 fn area(file: &str) -> (&'static str, &'static str) {
+    if file.starts_with("systems/hosts/") {
+        return (
+            "Host settings",
+            "Check boot, storage, network access and recovery before any switch.",
+        );
+    }
     match file.split('/').next().unwrap_or_default() {
-        "web" | "desktop" | "editors" | "shell" | "monitoring" => (
+        "web" | "desktop" | "editors" | "shell" => (
             "Interface",
             "Check the actual workflow at two sizes and inspect a failure state.",
+        ),
+        "monitoring" => (
+            "Monitoring",
+            "Check missing and stale readings, units and device permissions.",
+        ),
+        "development" => (
+            "Toolchains",
+            "Check package provenance, executable collisions and examples on both platforms.",
+        ),
+        "git" => (
+            "Git",
+            "Check identity, ignore rules, conflict recovery and project hook ownership.",
+        ),
+        "media" => (
+            "Media",
+            "Verify application and CLI ownership, then render and inspect a sample.",
+        ),
+        "templates" => (
+            "Templates",
+            "Try a fresh consumer without local files from the author's environment.",
         ),
         "tools" | "crates" | "Cargo.toml" | "Cargo.lock" => (
             "CLI",

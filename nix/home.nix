@@ -2,6 +2,14 @@
 let
   cfg = config.workstation;
   profile = import ./profile.nix (cfg.profile // { inherit pkgs; });
+  login = ''
+    . "${config.home.sessionVariablesPackage}/etc/profile.d/hm-session-vars.sh"
+  '';
+  files = profile.files // lib.optionalAttrs cfg.manageLoginFiles {
+    ".profile" = login;
+    ".zprofile" = login;
+    ".bash_profile" = login + (profile.files.".bash_profile" or "");
+  };
 in {
   options.workstation = {
     enable = lib.mkEnableOption "the shared workstation profile";
@@ -10,6 +18,7 @@ in {
       default = {};
       description = "Arguments to mkProfile, resolved against this Home Manager package set.";
     };
+    manageLoginFiles = lib.mkEnableOption "POSIX, Zsh and Bash login files using Home Manager session variables";
     excludedFiles = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [];
@@ -24,10 +33,13 @@ in {
         message = "Automatic history indexing requires the managed local Memex configuration.";
       }];
       home.packages = profile.packages;
-      home.file = (lib.mapAttrs (_: text: { inherit text; force = false; })
-        (builtins.removeAttrs profile.files cfg.excludedFiles))
+      home.sessionVariables = profile.sessionVariables;
+      home.file = (lib.optionalAttrs (!(builtins.elem ".config/setup/environment" cfg.excludedFiles)) {
+        ".config/setup/environment".source = profile.library;
+      }) // (lib.mapAttrs (_: text: { inherit text; force = false; })
+        (builtins.removeAttrs files cfg.excludedFiles))
         // (lib.mapAttrs (_: source: { inherit source; force = false; })
-          (builtins.removeAttrs profile.skillSources cfg.excludedFiles));
+          (builtins.removeAttrs (profile.skillSources // profile.editorSources) cfg.excludedFiles));
       fonts.fontconfig.enable = true;
     }
   ]);

@@ -16,6 +16,12 @@ pub struct Options {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Review native macOS user preferences separately from editable files.
+    #[cfg(target_os = "macos")]
+    Macos {
+        #[command(subcommand)]
+        action: NativeAction,
+    },
     /// Preview changes and conflicts.
     Diff {
         #[command(flatten)]
@@ -29,6 +35,53 @@ enum Command {
     /// Restore files from the last application if they have not changed.
     Rollback,
 }
+#[cfg(target_os = "macos")]
+#[derive(Subcommand)]
+enum NativeAction {
+    /// Read the selected keys and report conflicts, without writing.
+    Diff {
+        /// A rendered macos-defaults.json file in an unactivated profile.
+        #[arg(long)]
+        from: Option<std::path::PathBuf>,
+    },
+    /// Recheck the plan before changing the selected user preferences.
+    Apply {
+        /// Accept first-use differences for this exact reviewed plan.
+        #[arg(long)]
+        accept_reviewed: Option<String>,
+    },
+    /// Restore the last application if its managed values have not changed.
+    Rollback,
+}
+
+#[cfg(target_os = "macos")]
+fn native(action: NativeAction) -> io::Result<bool> {
+    let mut helper = std::process::Command::new("workstation-defaults");
+    match action {
+        NativeAction::Diff { from } => {
+            helper.arg("diff");
+            if let Some(file) = from {
+                helper.arg("--from").arg(file);
+            }
+        }
+        NativeAction::Apply { accept_reviewed } => {
+            helper.arg("apply");
+            if let Some(digest) = accept_reviewed {
+                helper.arg("--accept-reviewed").arg(digest);
+            }
+        }
+        NativeAction::Rollback => {
+            helper.arg("rollback");
+        }
+    }
+    let result = helper.status()?;
+    match result.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(err("native preferences helper failed")),
+    }
+}
+
 #[derive(Args)]
 struct Selection {
     /// Limit the operation to an application; repeat to select several.
@@ -42,6 +95,7 @@ enum App {
     Zed,
     Helix,
     Antigravity,
+    ClaudeDesktop,
     Linearmouse,
     Omniwm,
     Hammerspoon,
@@ -85,10 +139,16 @@ fn specs() -> Vec<Spec> {
             app: App::Antigravity,
             template: "antigravity-settings.json",
             target: if mac {
-                "Library/Application Support/Antigravity/User/settings.json"
+                "Library/Application Support/Antigravity IDE/User/settings.json"
             } else {
-                ".config/Antigravity/User/settings.json"
+                ".config/Antigravity IDE/User/settings.json"
             },
+            format: Format::Jsonc,
+        },
+        Spec {
+            app: App::ClaudeDesktop,
+            template: "claude-desktop-settings.json",
+            target: "Library/Application Support/Claude/claude_desktop_config.json",
             format: Format::Jsonc,
         },
         Spec {
@@ -130,7 +190,7 @@ fn specs() -> Vec<Spec> {
         Spec {
             app: App::Hammerspoon,
             template: "hammerspoon-init.lua",
-            target: ".hammerspoon/init.lua",
+            target: ".config/hammerspoon/init.lua",
             format: Format::Whole,
         },
         Spec {
@@ -606,9 +666,11 @@ fn operation(
     let mut found = false;
     let mut conflict = false;
     for spec in specs() {
-        // Antigravity is opt-in because it is not installed on most systems.
+        // Optional apps require an explicit selection; Claude Desktop is macOS-only here.
         if (!selection.app.is_empty() && !selection.app.contains(&spec.app))
-            || (selection.app.is_empty() && spec.app == App::Antigravity)
+            || (selection.app.is_empty()
+                && matches!(spec.app, App::Antigravity | App::ClaudeDesktop))
+            || (spec.app == App::ClaudeDesktop && !cfg!(target_os = "macos"))
         {
             continue;
         }
@@ -863,6 +925,8 @@ pub fn run(options: Options) -> io::Result<bool> {
     }
     let out = &mut io::stdout().lock();
     match options.command {
+        #[cfg(target_os = "macos")]
+        Command::Macos { action } => native(action),
         Command::Diff { selection, from } => {
             operation(home, &selection, false, from.as_deref(), out)
         }

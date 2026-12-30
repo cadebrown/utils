@@ -1,5 +1,5 @@
 # Pure selection of nix-darwin system.defaults values; never applies them.
-{ sections ? [ "baseline" ] }:
+{ sections ? [ "baseline" ], finderList ? null }:
 let
   choices = {
     baseline = {
@@ -130,6 +130,54 @@ let
       NSScrollAnimationEnabled = false;
       NSUseAnimatedFocusRing = false;
     };
+    quiet-desktop = {
+      NSGlobalDomain = {
+        AppleIconAppearanceTheme = "RegularAutomatic";
+        "com.apple.sound.beep.feedback" = 0;
+      };
+      dock.wvous-br-corner = 1;
+      CustomUserPreferences = {
+        NSGlobalDomain = {
+          "com.apple.sound.uiaudio.enabled" = 0;
+          NSMenuEnableActionImages = false;
+          NSQuitAlwaysKeepsWindows = false;
+          NSUserKeyEquivalents."Enter Full Screen" = "@~^$f";
+        };
+        "com.apple.assistant.support"."Assistant Enabled" = false;
+        "com.apple.Siri" = { StatusMenuVisible = false; VoiceTriggerUserEnabled = false; };
+        "com.apple.dock".no-bouncing = true;
+        "com.apple.CrashReporter".DialogType = "none";
+        "org.hammerspoon.Hammerspoon".MJShowMenuIconKey = false;
+      };
+    };
+    finder-list.CustomUserPreferences."com.apple.finder" = {
+      FXInfoPanesExpanded = { General = true; OpenWith = true; Privileges = true; };
+      StandardViewSettings = if finderList != null
+        then import ./macos/finder-list.nix finderList
+        else { ListViewSettings = {
+        sortColumn = "name";
+        textSize = 13;
+        iconSize = 16;
+        showIconPreview = true;
+        useRelativeDates = true;
+      }; };
+    };
+    web-development.CustomUserPreferences."com.apple.Safari" = {
+      IncludeDevelopMenu = true;
+      WebKitDeveloperExtrasEnabledPreferenceKey = true;
+      "WebKitPreferences.developerExtrasEnabled" = true;
+    };
+    # Each warning, backup prompt and presentation choice has its own opt-in.
+    managed-login.CustomUserPreferences = {
+      "com.lwouis.alt-tab-macos".startAtLogin = "false";
+      "eu.exelban.Stats".LaunchAtLoginNext = false;
+      "org.hammerspoon.Hammerspoon".MJConfigFile = "~/.config/hammerspoon/init.lua";
+    };
+    stats-refresh.CustomUserPreferences."eu.exelban.Stats"."update-interval" = 1;
+    quiet-backup-prompts.CustomUserPreferences."com.apple.TimeMachine".DoNotOfferNewDisksForBackup = true;
+    finder-no-icloud-warning.CustomUserPreferences."com.apple.finder".FXEnableRemoveFromICloudDriveWarning = false;
+    opaque-menus.universalaccess.reduceTransparency = true;
+    short-screenshot-name.CustomUserPreferences."com.apple.screencapture".name = "shot";
     # These change behavior users may depend on; opt in separately.
     finder-hide-desktop.finder.CreateDesktop = false;
     finder-no-trash-warning.CustomUserPreferences."com.apple.finder".WarnOnEmptyTrash = false;

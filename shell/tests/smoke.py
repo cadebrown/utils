@@ -48,10 +48,10 @@ with tempfile.TemporaryDirectory(prefix="shell-smoke-") as directory:
         assert "git" in p.stdout and str(home / "venv") in p.stdout, (shell, p.stdout, p.stderr)
         if shell == "zsh":
             assert not p.stderr, p.stderr
-    p = run(["bash", "--noprofile", "--norc", "-ic", 'source "$HOME/.bash_profile"; alias gs'], env)
+    p = run(["bash", "--noprofile", "--norc", "-ic", 'source "$HOME/.bash_profile"; alias gst'], env)
     assert "git status" in p.stdout
     disabled = dict(env, SETUP_SHELL_DISABLE="1")
-    p = subprocess.run(["bash", "--noprofile", "--rcfile", str(home / ".bashrc"), "-ic", "alias gs"], env=disabled, capture_output=True, text=True)
+    p = subprocess.run(["bash", "--noprofile", "--rcfile", str(home / ".bashrc"), "-ic", "alias gst"], env=disabled, capture_output=True, text=True)
     assert p.returncode != 0 and "not found" in p.stderr
     print("Bash, Zsh and Fish: isolated startup, noninteractive silence, login, venv, opt-out passed")
 
@@ -100,6 +100,8 @@ with tempfile.TemporaryDirectory(prefix="shell-smoke-") as directory:
                           ("nu", ["nu", "--config", str(nu_config), "-i"])]:
         project = home / f"project-{name}"
         project.mkdir()
+        run(["git", "init", "-q", str(project)], env)
+        (project / "status-fixture.txt").write_text("sample\n")
         (project / ".envrc").write_text("export SHELL_SMOKE_VALUE=approved\n")
         pid, fd = pty.fork()
         if pid == 0:
@@ -129,6 +131,9 @@ with tempfile.TemporaryDirectory(prefix="shell-smoke-") as directory:
             before = len(output)
             send(b"pwd\n")
             assert str(project).encode() in output[before:], (name, bytes(output[-1500:]))
+            before = len(output)
+            send(b"gst --short\n")
+            assert b"?? status-fixture.txt" in output[before:], (name, bytes(output[-1500:]))
             # This project starts unapproved; approving it is confined to this home.
             send(b"printenv SHELL_SMOKE_VALUE\n")
             assert b"approved\r\n" not in output, (name, bytes(output[-1500:]))
@@ -154,4 +159,4 @@ with tempfile.TemporaryDirectory(prefix="shell-smoke-") as directory:
                 pass
             os.waitpid(pid, 0)
             os.close(fd)
-    print("PTY: Git shortcut, y, z, direnv approval and rollback, Ctrl-R recovery passed in all four shells")
+    print("PTY: Git shortcuts with status arguments, y, z, direnv approval and rollback, Ctrl-R recovery passed in all four shells")

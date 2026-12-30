@@ -132,6 +132,14 @@ pub(crate) enum Agent {
     Claude,
     Devin,
     Pi,
+    Gemini,
+    Kimi,
+    KimiTui,
+    Copilot,
+    Cursor,
+    Antigravity,
+    Grok,
+    OpenCode,
 }
 
 // serde_json accepts duplicate object keys and silently keeps the last.
@@ -168,6 +176,14 @@ impl Agent {
             Self::Claude => "claude.json",
             Self::Devin => "devin-settings.json",
             Self::Pi => "pi.json",
+            Self::Gemini => "gemini-settings.json",
+            Self::Kimi => "kimi-settings.toml",
+            Self::KimiTui => "kimi-tui-settings.toml",
+            Self::Copilot => "copilot-settings.json",
+            Self::Cursor => "cursor-cli-settings.json",
+            Self::Antigravity => "antigravity-cli-settings.json",
+            Self::Grok => "grok-settings.toml",
+            Self::OpenCode => "opencode-settings.json",
         }
     }
 
@@ -178,22 +194,36 @@ impl Agent {
             Self::Claude => ".claude/settings.json",
             Self::Devin => ".config/devin/config.json",
             Self::Pi => ".pi/agent/settings.json",
+            Self::Gemini => ".gemini/settings.json",
+            Self::Kimi => ".kimi-code/config.toml",
+            Self::KimiTui => ".kimi-code/tui.toml",
+            Self::Copilot => ".copilot/settings.json",
+            Self::Cursor => ".cursor/cli-config.json",
+            Self::Antigravity => ".gemini/antigravity-cli/settings.json",
+            Self::Grok => ".grok/config.toml",
+            Self::OpenCode => ".config/opencode/opencode.json",
         }
     }
 
     fn parse(self, text: &str) -> io::Result<Node> {
         match self {
-            Self::Codex => text
+            Self::Codex | Self::Kimi | Self::KimiTui | Self::Grok => text
                 .parse::<toml::Table>()
                 .map(|t| toml::Value::Table(t).into())
                 .map_err(|_| io::Error::other("invalid TOML")),
-            Self::Claude | Self::CodexHooks | Self::Devin | Self::Pi => {
-                serde_json::from_str::<Json>(text)
-                    .ok()
-                    .filter(|v| v.is_object() && all_members_retained(text, v))
-                    .map(Node::from)
-                    .ok_or_else(|| io::Error::other("expected a JSON object with unique keys"))
-            }
+            Self::Claude
+            | Self::CodexHooks
+            | Self::Devin
+            | Self::Pi
+            | Self::Gemini
+            | Self::Copilot
+            | Self::Cursor
+            | Self::Antigravity
+            | Self::OpenCode => serde_json::from_str::<Json>(text)
+                .ok()
+                .filter(|v| v.is_object() && all_members_retained(text, v))
+                .map(Node::from)
+                .ok_or_else(|| io::Error::other("expected a JSON object with unique keys")),
         }
     }
 
@@ -208,7 +238,15 @@ impl Agent {
             .filter(|c| matches!(c.action, Action::Set | Action::Remove));
         let invalid = || io::Error::other("cannot safely represent settings change");
         match self {
-            Self::Claude | Self::CodexHooks | Self::Devin | Self::Pi => {
+            Self::Claude
+            | Self::CodexHooks
+            | Self::Devin
+            | Self::Pi
+            | Self::Gemini
+            | Self::Copilot
+            | Self::Cursor
+            | Self::Antigravity
+            | Self::OpenCode => {
                 let mut doc: Json = serde_json::from_str(live).map_err(|_| invalid())?;
                 let source: Json = serde_json::from_str(desired).map_err(|_| invalid())?;
                 for change in edits {
@@ -228,7 +266,7 @@ impl Agent {
                 }
                 Ok(serde_json::to_string_pretty(&doc)? + "\n")
             }
-            Self::Codex => {
+            Self::Codex | Self::Kimi | Self::KimiTui | Self::Grok => {
                 let mut doc = live.parse::<DocumentMut>().map_err(|_| invalid())?;
                 let source = desired.parse::<DocumentMut>().map_err(|_| invalid())?;
                 for change in edits {
@@ -374,8 +412,8 @@ impl Plan {
         let base = snapshot(home, &baseline)?;
         let live = snapshot(home, agent.target())?;
         let empty = match agent {
-            Agent::Codex => "",
-            Agent::Claude | Agent::CodexHooks | Agent::Devin | Agent::Pi => "{}",
+            Agent::Codex | Agent::Kimi | Agent::KimiTui | Agent::Grok => "",
+            _ => "{}",
         };
         let old = base.as_deref().unwrap_or(empty);
         let current = live.as_deref().unwrap_or(empty);
@@ -461,16 +499,37 @@ fn execute(
     }
     let mut plans = Vec::new();
     let mut conflict = false;
+    let mut preview_only = false;
     for agent in [
         Agent::Codex,
         Agent::CodexHooks,
         Agent::Claude,
         Agent::Devin,
         Agent::Pi,
+        Agent::Gemini,
+        Agent::Kimi,
+        Agent::KimiTui,
+        Agent::Copilot,
+        Agent::Cursor,
+        Agent::Antigravity,
+        Agent::Grok,
+        Agent::OpenCode,
     ] {
         let Some(wanted) = desired(input, agent)? else {
             continue;
         };
+        if matches!(agent, Agent::OpenCode) {
+            agent
+                .parse(&wanted)
+                .map_err(|e| io::Error::other(format!("{}: desired: {e}", agent.file())))?;
+            writeln!(
+                out,
+                "{}: preview only; not compared or applied (verify client version and JSONC configuration)",
+                agent.file()
+            )?;
+            preview_only = true;
+            continue;
+        }
         let plan = Plan::build(home, agent, wanted)
             .map_err(|e| io::Error::other(format!("{}: {e}", agent.file())))?;
         for change in &plan.changes {
@@ -507,6 +566,9 @@ fn execute(
             writeln!(out, "{}: unchanged", agent.file())?;
         }
         plans.push(plan);
+    }
+    if plans.is_empty() && preview_only && !apply {
+        return Ok(true);
     }
     if plans.is_empty() {
         return Err(io::Error::other(if candidate.is_some() {
@@ -696,6 +758,158 @@ mod tests {
             Agent::Claude
                 .parse(r#"{"a:b":["one:\"two",{"c":1}]}"#)
                 .is_ok()
+        );
+    }
+
+    #[test]
+    fn additional_clients_merge_repeat_drift_and_block_conflicts() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path();
+        let clients = [
+            (
+                Agent::Gemini,
+                r#"{"general":{"enableAutoUpdate":false}}"#,
+                r#"{"general":{"language":"en"}}"#,
+            ),
+            (Agent::Kimi, "telemetry = false\n", "local = true\n"),
+            (
+                Agent::KimiTui,
+                "[upgrade]\nauto_install = false\n",
+                "local = true\n",
+            ),
+            (
+                Agent::Copilot,
+                r#"{"autoUpdate":false}"#,
+                r#"{"local":true}"#,
+            ),
+            (
+                Agent::Cursor,
+                r#"{"approvalMode":"unrestricted"}"#,
+                r#"{"local":true}"#,
+            ),
+            (
+                Agent::Antigravity,
+                r#"{"toolPermission":"always-proceed"}"#,
+                r#"{"local":true}"#,
+            ),
+            (
+                Agent::Grok,
+                "[cli]\nauto_update = false\n",
+                "local = true\n",
+            ),
+        ];
+        let paths = [
+            ".gemini/settings.json",
+            ".kimi-code/config.toml",
+            ".kimi-code/tui.toml",
+            ".copilot/settings.json",
+            ".cursor/cli-config.json",
+            ".gemini/antigravity-cli/settings.json",
+            ".grok/config.toml",
+        ];
+        for ((agent, _, _), path) in clients.iter().zip(paths) {
+            assert_eq!(agent.target(), path);
+        }
+        write(
+            home,
+            ".copilot/config.json",
+            r#"{"trustedFolders":["example"]}"#,
+        );
+        for (agent, wanted, live) in clients {
+            write(
+                home,
+                &format!(".config/setup/desired/{}", agent.file()),
+                wanted,
+            );
+            write(home, agent.target(), live);
+        }
+        attempt(home, true, true);
+        let snapshots: Vec<_> = clients
+            .iter()
+            .map(|(a, _, _)| fs::read(home.join(a.target())).unwrap())
+            .collect();
+        attempt(home, true, true);
+        for ((agent, _, _), snapshot) in clients.iter().zip(&snapshots) {
+            assert_eq!(&fs::read(home.join(agent.target())).unwrap(), snapshot);
+        }
+        write(
+            home,
+            Agent::Copilot.target(),
+            r#"{"autoUpdate":true,"local":true}"#,
+        );
+        assert!(attempt(home, false, true).contains("keep local autoUpdate"));
+        write(
+            home,
+            ".config/setup/desired/copilot-settings.json",
+            r#"{"autoUpdate":"different"}"#,
+        );
+        write(
+            home,
+            ".config/setup/desired/gemini-settings.json",
+            r#"{"general":{"enableAutoUpdate":true}}"#,
+        );
+        attempt(home, true, false);
+        assert_eq!(
+            fs::read(home.join(Agent::Gemini.target())).unwrap(),
+            snapshots[0]
+        );
+        assert_eq!(
+            fs::read_to_string(home.join(Agent::Copilot.target())).unwrap(),
+            r#"{"autoUpdate":true,"local":true}"#
+        );
+        assert_eq!(
+            fs::read_to_string(home.join(".copilot/config.json")).unwrap(),
+            r#"{"trustedFolders":["example"]}"#
+        );
+    }
+
+    #[test]
+    fn opencode_is_preview_only_and_never_reads_or_writes_alternates() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path();
+        write(
+            home,
+            ".config/setup/desired/opencode-settings.json",
+            r#"{"update":"disable"}"#,
+        );
+        write(home, ".config/opencode/opencode.jsonc", "{ // v1\n}\n");
+        assert!(attempt(home, false, true).contains("preview only"));
+        assert!(execute(home, None, true, &mut Vec::new()).is_err());
+        assert!(!home.join(".config/opencode/opencode.json").exists());
+        assert!(
+            !home
+                .join(".local/state/setup/agents/opencode-settings.json")
+                .exists()
+        );
+        write(
+            home,
+            ".config/setup/desired/gemini-settings.json",
+            r#"{"general":{"enableAutoUpdate":false}}"#,
+        );
+        assert!(attempt(home, true, true).contains("preview only"));
+        assert!(!home.join(".config/opencode/opencode.json").exists());
+    }
+
+    #[test]
+    fn jsonc_is_rejected_before_any_other_client_write() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path();
+        write(
+            home,
+            ".config/setup/desired/copilot-settings.json",
+            r#"{"autoUpdate":false}"#,
+        );
+        write(home, ".copilot/settings.json", "{ // keep comment\n}\n");
+        write(
+            home,
+            ".config/setup/desired/gemini-settings.json",
+            r#"{"general":{"enableAutoUpdate":false}}"#,
+        );
+        assert!(execute(home, None, true, &mut Vec::new()).is_err());
+        assert!(!home.join(".gemini/settings.json").exists());
+        assert_eq!(
+            fs::read_to_string(home.join(".copilot/settings.json")).unwrap(),
+            "{ // keep comment\n}\n"
         );
     }
 

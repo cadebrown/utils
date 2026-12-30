@@ -3,6 +3,7 @@
   skillRoots ? [ ".agents" ],
   withEditors ? true,
   withReaper ? false,
+  withSpotify ? false,
   withTeXLive ? false,
   ...
 }:
@@ -16,6 +17,12 @@ let
   };
   inherit (pkgs) lib;
   platform = pkgs.stdenv.hostPlatform;
+  editors = if platform.system == "aarch64-darwin"
+    then import ../development/groups/studio/signed-media.nix { inherit pkgs; }
+    else pkgs;
+  blenderPackage = if platform.system == "aarch64-darwin"
+    then pkgs.callPackage ./blender-darwin.nix {}
+    else pkgs.blender;
 in
 {
   packages = with pkgs; [
@@ -41,9 +48,11 @@ in
     ocrmypdf
   ]
   ++ lib.optional withTeXLive texliveFull
-  ++ lib.optionals withEditors ([ audacity inkscape ]
-    ++ lib.optional (lib.meta.availableOn platform blender) blender
+  ++ lib.optionals withEditors ([ editors.audacity editors.inkscape ]
+    ++ lib.optional (lib.meta.availableOn platform blenderPackage) blenderPackage
     ++ lib.optionals platform.isLinux [ kdePackages.kdenlive gimp krita ])
+  ++ lib.optional withSpotify (if platform.system == "aarch64-darwin"
+    then pkgs.callPackage ./spotify.nix {} else pkgs.spotify)
   ++ lib.optional withReaper reaper;
 
   inherit (skills) files;

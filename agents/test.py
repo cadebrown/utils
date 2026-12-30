@@ -56,8 +56,40 @@ def render(extra="", invalid=False):
 def check_render():
     pi = render('preferences.pi.shellPath = "/example/bin/bash";')["files"]
     assert json.loads(pi[DESIRED + "pi.json"]) == {"shellPath": "/example/bin/bash"}
+    for theme in ("system", "dark", "light"):
+        args = f'preferences.pi = {{ shellPath = "/example/bin/bash"; theme = "{theme}"; }};'
+        desired = json.loads(render(args)["files"][DESIRED + "pi.json"])
+        assert desired == {"shellPath": "/example/bin/bash", "theme": theme}
+    render('preferences.pi = { shellPath = "/example/bin/bash"; theme = "missing-theme"; };', invalid=True)
     render('preferences.pi.shellPath = "/example/bin/fish";', invalid=True)
     render('preferences.pi.unknown = "unsupported";', invalid=True)
+    for trust in ("ask", "never", "always"):
+        args = f'''trusted = true; preferences.pi = {{
+          shellPath = "/example/bin/bash"; defaultProvider = "example"; defaultModel = "model";
+          defaultThinkingLevel = "high"; defaultProjectTrust = "{trust}";
+          terminal.showTerminalProgress = true;
+        }};'''
+        desired = json.loads(render(args)["files"][DESIRED + "pi.json"])
+        assert desired == {
+            "shellPath": "/example/bin/bash", "defaultProvider": "example", "defaultModel": "model",
+            "defaultThinkingLevel": "high", "defaultProjectTrust": trust,
+            "terminal": {"showTerminalProgress": True},
+        }
+    for level in ("off", "minimal", "low", "medium", "high", "xhigh", "max"):
+        desired = json.loads(render(f'preferences.pi = {{ shellPath = "/example/bin/bash"; defaultThinkingLevel = "{level}"; }};')["files"][DESIRED + "pi.json"])
+        assert desired["defaultThinkingLevel"] == level
+    for bad in (
+        'defaultProvider = "example";', 'defaultModel = "model";',
+        'defaultProvider = ""; defaultModel = "model";',
+        'defaultProvider = "example"; defaultModel = 4;',
+        'defaultThinkingLevel = "extreme";', 'defaultThinkingLevel = 1;',
+        'defaultProjectTrust = "always";', 'defaultProjectTrust = "sometimes";',
+        'terminal.showTerminalProgress = "true";', 'terminal.unknown = true;',
+        'terminal = true;',
+    ):
+        render(f'preferences.pi = {{ shellPath = "/example/bin/bash"; {bad} }};', invalid=True)
+    for trust in ("ask", "never"):
+        render(f'preferences.pi = {{ shellPath = "/example/bin/bash"; defaultProjectTrust = "{trust}"; }};')
     profile = render()
     assert profile["packages"] == ["codex", "opencode", "pi"]
     files = profile["files"]
@@ -166,7 +198,18 @@ def check_render():
             assert (restriction in header) == (name in INSPECT)
             assert role["description"] in header and prompt.strip() == role["developer_instructions"]
     assert set(files) == expected
+    recursive = render('trusted = true; nativeDelegation = true;')["files"]
+    for name in ROLES:
+        spec = tomllib.loads(recursive[f".codex/agents/{name}.toml"])
+        assert "agents" not in spec and "sandbox_mode" not in spec
+        assert "Delegate independent" in spec["developer_instructions"]
+        assert "Do not delegate." not in spec["developer_instructions"]
+        assert "disallowedTools:" not in recursive[f".claude/agents/{name}.md"]
+        assert "readonly: true" not in recursive[f".cursor/agents/{name}.md"]
+        assert "effect: deny" not in recursive[f".config/opencode/agents/{name}.md"]
     for bad in [
+        'nativeDelegation = true;',
+        'trusted = true; nativeDelegation = "yes";',
         'roleSettings.typo = {};',
         'roleSettings.coder.effort = "faster";',
         'roleSettings.coder.servers = [ "missing" ];',

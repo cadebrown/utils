@@ -7,6 +7,8 @@ description: Prepare a scoped Git change, review ownership, make an authorized l
 
 Check the requested action, repository instructions, and ownership of the affected files. From each intended checkout inspect `git rev-parse --show-toplevel`, `git status --short --branch`, `git worktree list`, and the configured destination. Do not expose embedded credentials. Identify the base, current branch or detached state, and any merge or rebase in progress. Follow the project's branch policy. A new repository may have no first commit or upstream.
 
+If this environment uses rebase on pull, inspect divergence before pulling a shared branch. Auto-stash can produce a conflict when local edits are restored. Inspect any remembered conflict resolution in the working tree before staging. A narrow terminal can use `git -c delta.side-by-side=false diff`. A configured LFS filter can add a pre-push hook in a repository that uses LFS. Check its compatibility with the project’s own hook path.
+
 ## Separate existing work
 
 Inspect `git diff`, `git diff --cached`, and relevant untracked files. Identify the user's edits and other sessions' work. If ownership is unclear, leave the ambiguous changes intact. Avoid broad staging, worktree cleanup, index resets, and history rewrites. Check relevant contribution rules and, on GitHub, the base branch's CODEOWNERS file for review routing.

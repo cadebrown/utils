@@ -35,8 +35,15 @@ stdenvNoCC.mkDerivation {
   '';
   doInstallCheck = true;
   installCheckPhase = ''
-    HOME="$TMPDIR" "$out/bin/gwscli" version | grep -Fx "gwscli version ${version}"
-    HOME="$TMPDIR" "$out/bin/gwscli" drive search_files --schema >/dev/null
+    runHook preInstallCheck
+    export HOME="$TMPDIR"
+    "$out/bin/gwscli" version | grep -Fx "gwscli version ${version}"
+    # Service schemas are discovered over the network by test.sh --google.
+    "$out/bin/gwscli" help > "$TMPDIR/services.txt"
+    grep -Eq '^[[:space:]]+drive[[:space:]]+' "$TMPDIR/services.txt"
+    test -s "$out/share/doc/gwscli/README.md"
+    test -s "$out/share/doc/gwscli/NOTICES.txt"
+    runHook postInstallCheck
   '';
   meta = {
     homepage = "https://developers.google.com/workspace/guides/workspace-cli";

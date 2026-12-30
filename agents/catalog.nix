@@ -24,7 +24,9 @@ let
     ## Environment at a glance
 
     Target ${system}, acceleration ${acceleration}. ${if capabilities == [] then "No capability list supplied." else "Selected groups include " + join capabilities + "."}
-    ${if tools == [] then "Confirm tool availability first." else "Selected packages include " + join tools + "."}
+    ${if tools == [] then "Confirm tool availability first." else ''
+      The profile selects ${toString (builtins.length tools)} packages. Use setup tools --groups for the task map, setup tools --commands TERM for executable names and setup tools --docs TERM for local guides and manuals. Check the active PATH and any project override before use.
+    ''}
     ${if languages == {} then "" else "Language servers available for configuration include " + join (attrNames languages) + "."}
     ${if servers == {} then "" else "Configured server candidates include " + join (attrNames servers) + "."}
     Use setup agents list skills --find TERM for workflow discovery and setup agents doctor for local client evidence. A selected package or integration may still need installation, permissions, sign-in or a running service.

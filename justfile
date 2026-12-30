@@ -7,6 +7,11 @@ check:
     cargo test --locked
     cargo test --locked --manifest-path templates/rust/Cargo.toml
     sh development/test-lean-pad.sh
+    sh monitoring/test-ipmi.sh
+    sh development/groups/services/test-wolfram.sh
+    python3 git/tests/smoke.py
+    python3 nix/test_environment.py
+    python3 development/groups/services/test_arxiv_search.py
     python3 remote/test.py
     python3 desktop/test.py
     python3 templates/setup/test_export.py
@@ -17,6 +22,11 @@ evaluate:
 
 build:
     cargo build --locked
+
+# Search a local environment catalog or pass --from FILE for a separate build
+[positional-arguments]
+tools *args:
+    @cargo run --quiet --locked -- tools "$@"
 
 status:
     cargo run --locked --quiet -- status
@@ -46,7 +56,12 @@ keys *args:
 
 # Verify the native examples and macOS settings without activation
 desktop-check:
+    nix eval --offline --json --file ./desktop/macos/test-updates.nix
+    nix eval --offline --json --file ./desktop/macos/test-rex-preferences.nix
+    nix eval --impure --json --expr 'let nixpkgs = (builtins.getFlake (toString ./.)).inputs.nixpkgs; in builtins.map (system: import ./editors/test-extras.nix { pkgs = import nixpkgs { inherit system; config.allowUnfree = true; }; }) ["aarch64-darwin" "x86_64-linux"]'
     nix eval --json --file ./desktop/check.nix
+    python3 desktop/macos/test-omni-policy.py
+    python3 desktop/macos/sidebar/test.py
     python3 desktop/test_darwin.py
     python3 desktop/test_workstation.py
     python3 -m unittest discover -s desktop/displays
@@ -76,6 +91,7 @@ sessions-check:
 
 # Render settings and validate client adapters without using a real account
 agents-check:
+    python3 agents/test-power-clients.py
     python3 agents/test.py
     python3 agents/test_adapters.py
     python3 integrations/test_history.py

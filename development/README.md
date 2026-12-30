@@ -41,3 +41,15 @@ The default command checks stdin in the nearest enclosing Lake project or standa
 ## Checks
 
 Run `./development/test-lean-pad.sh` without network access. Import [checks.nix](checks.nix) with the same `pkgs` and `acceleration` to evaluate `manifest` and build `smoke`. The latter checks executable collisions, scientific imports and basic CLI behavior. GPU checks belong on the target hardware outside the build sandbox.
+
+## Apple silicon compiler cache
+
+[ccache issue 1834](https://github.com/ccache/ccache/issues/1834) affects exact dependency-file checks with Clang 23. The ccache 4.14.4 package builds and tests with Clang 22 on this platform. The selected Clang, clangd, LLDB and MLIR stay on the profile’s LLVM version. When updating, retest the package without the override. Also run a cache miss and hit with the current Clang and `-MMD`, compare object and dependency files against a direct compile, then edit an included header and confirm a new miss.
+
+## Profile groups and documentation
+
+Select combinations of `math`, `proofs`, `research`, `publishing`, `localML`, `quality`, `releaseTools`, `buildTools`, `hdl`, `creative`, `compilerExtras`, `languageExtras` and `serviceTools` using `options.development.enable`. Existing language groups remain independent. [The environment guide](../docs/environment.md) describes package documentation and generated skills. The [service guide](groups/services/README.md) covers Rust references, paper discovery, optional integrations and local application control.
+
+The `quality` group supplies both Playwright Test and [Microsoft’s agent CLI](https://github.com/microsoft/playwright-cli). Run `playwright-cli --help` in the active environment. The CLI uses its declared runtime. It never replaces a project's own Playwright lockfile.
+
+On Apple silicon the optional `overlays.workstation-darwin` overlay replaces GEOS 3.14.1 with [3.14.2](https://libgeos.org/usage/download/) and uses strict floating-point semantics for its exception tests. The same overlay links libftdi 1.6rc1 to the Python 3 library found by CMake and builds Microsoft GSL 4.2.2 with Clang 22 to run its tests under its strict warning policy. For CPython 3.14 it also selects the [macOS 15+ CVXOPT 1.3.3 arm64 wheel](https://pypi.org/project/cvxopt/1.3.3/#files) with its matching SuiteSparse libraries. The original source tests and separate extension imports run on that wheel. These fixes are conditional on the affected versions. Check each one again when advancing nixpkgs.

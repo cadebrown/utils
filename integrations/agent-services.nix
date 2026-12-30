@@ -13,9 +13,10 @@ let
     grep = "https://mcp.grep.app";
     huggingface = "https://huggingface.co/mcp";
     asta = "https://asta-tools.allen.ai/mcp/v1";
-  } // lib.mapAttrs' (name: url: lib.nameValuePair "google-${name}" url) hosted.google;
+  } // hosted.googleCloud
+    // lib.mapAttrs' (name: url: lib.nameValuePair "google-${name}" url) hosted.google;
   local = {
-    nixos = { package = pkgs.mcp-nixos; };
+    nixos = { package = import ./mcp-nixos { inherit pkgs; }; };
     lean-lsp = { package = pkgs.lean-lsp-mcp; };
     playwright = { package = pkgs.playwright-mcp; args = [ "--headless" "--isolated" ]; };
   };

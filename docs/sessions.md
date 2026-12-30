@@ -35,6 +35,12 @@ Open a new terminal to use the selected shell. Type `bash`, `fish`, `nu` or `zsh
 
 Inspect `~/.config/setup/templates/ssh_config` before changing any active settings. The selected names go straight to DNS. For example, [MagicDNS](https://tailscale.com/docs/features/magicdns) lets an enrolled device use a peer's short name. The profile sets a 10-second connection timeout and four missed 30-second probes for those names. The roughly two-minute window detects a failed connection. It cannot keep a remote job alive. Host keys must already be verified.
 
+## Take ownership of existing files
+
+Back up conflicting files before adoption. Use `options.remote.ssh.mode = "managed";` when this profile should supply the whole client config. It includes exactly one managed host file. Use `"fragment"` to keep a separate entry point. On a managed Mac, `options.remote.ssh.macKeychain = true;` also selects Apple’s SSH in `ssh-resume`. Keys and trusted fingerprints are local state.
+
+Set `options.remote.manageTmux = true;` for the XDG path, adding `options.remote.tmuxEntry = "home";` for `~/.tmux.conf` instead. A running server can mask a config mistake. Start an isolated server with a fresh `tmux -L` name to test the new entry. The optional `paneKeys` layout binds Ctrl-Space as prefix, Alt-H/J/K/L to focus and Alt-Enter to split. Alt-Q closes a pane immediately. Enabling `options.remote.allowApplicationClipboard` allows programs inside panes to write through OSC 52 when the terminal permits it. Treat incoming terminal output as a possible clipboard writer.
+
 ## Choose Rex on macOS
 
 Add `options.remote.rex.enable = true;` and `options.desktop.rexFirst = true;` to select the proprietary app and the separate Ghostty backup shortcut. Review unfree package policy first. For a Linux user service import the same profile's `remoteHome` next to the Home Manager module. See the `remote/rex` recipe for versions, permissions and the final-logout behavior. Enter a name directly in Rex after SSH works. Check the operative account shell separately, especially for remote terminals.

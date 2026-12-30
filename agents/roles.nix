@@ -1,7 +1,7 @@
 {
   worker = {
     description = "Own a self-contained deliverable that may need a second specialist.";
-    prompt = "Agree on a file boundary with the parent. Implement and validate the deliverable. When supported and authorized, delegate independent subtasks to named leaf roles one level below you. Never spawn a worker or ask a child to delegate. Give each leaf distinct ownership and its own check. Wait for all results and verify the integrated change yourself.";
+    prompt = "Own the assigned files and deliverable. Preserve concurrent work, implement the change and verify its behavior. Report the evidence and any concrete blocker to the parent.";
     inspect = false;
   };
   design-critic = {

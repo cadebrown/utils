@@ -8,6 +8,11 @@ plan:
     trap 'rm -rf -- "$folder"' EXIT
     nix eval --no-update-lock-file --json "path:$folder#inventories"
 
+# Search a local environment catalog or pass --from FILE for a separate build
+[positional-arguments]
+tools *args:
+    @cargo run --quiet --locked --manifest-path utils/Cargo.toml -- tools "$@"
+
 status:
     cargo run --locked --manifest-path utils/Cargo.toml -- status
 

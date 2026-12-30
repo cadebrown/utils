@@ -30,6 +30,10 @@ jobs:
       - run: nix develop --no-update-lock-file -c just desktop-check
       - run: nix develop --no-update-lock-file -c just agents-check
       - run: nix develop --no-update-lock-file -c just sessions-check
+      - name: Verify the built command and documentation index
+        run: nix build --no-link --no-update-lock-file ".#checks.$(nix eval --impure --raw --expr builtins.currentSystem).environment"
+      - name: Verify complete package paths and run a solver from the merged profile
+        run: nix build --no-link --no-update-lock-file ".#checks.$(nix eval --impure --raw --expr builtins.currentSystem).profile-links"
       - name: Build and exercise generated startup files
         run: nix build --no-link --no-update-lock-file ".#checks.$(nix eval --impure --raw --expr builtins.currentSystem).shells"
       - name: Validate niri with clipboard history off and on

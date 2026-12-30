@@ -59,12 +59,25 @@ def registry(data):
         ".proto": "protols", ".tf": "terraform",
         ".rb": "ruby-lsp", ".gemspec": "ruby-lsp", ".sv": "svls", ".svh": "svls",
         ".v": "svls", ".vh": "svls",
+        ".md": "marksman", ".markdown": "marksman", ".sql": "sqls",
+        ".dockerfile": "dockerfile", ".Dockerfile": "dockerfile", ".just": "just",
+        ".html": "html", ".htm": "html", ".css": "css", ".scss": "css", ".less": "css",
+        ".json": "json", ".jsonc": "json", ".tex": "texlab", ".bib": "texlab",
+        ".typ": "tinymist", ".qmd": "harper",
     }
     assert expected.items() <= seen.items()
     assert ".txt" not in seen and ".ll" not in seen
     assert opencode["typescript"]["command"] == ["tsc", "--lsp", "--stdio"]
     assert opencode["ruby-lsp"]["command"] == ["ruby-lsp"]
     assert opencode["svls"]["command"] == ["svls"]
+    assert data["nil"]["command"] == "nil" and data["nil"]["args"] == ["--stdio"]
+    for name, command in {
+        "marksman": ["marksman", "server"], "sqls": ["sqls"], "just": ["just-lsp"],
+        "dockerfile": ["docker-langserver", "--stdio"], "texlab": ["texlab", "run"],
+        "tinymist": ["tinymist", "lsp"], "harper": ["harper-ls", "--stdio"],
+        **{key: [f"vscode-{key}-language-server", "--stdio"] for key in ("html", "css", "json")},
+    }.items():
+        assert opencode[name]["command"] == command, name
 
 
 def java(script, home):
@@ -88,7 +101,7 @@ def java(script, home):
     assert workspace("first") == workspace("first") != workspace("second")
 
 
-def clients(data, home, extra):
+def clients(data, home, extra, formats):
     for name, text in data["files"].items():
         target = home / name
         target.parent.mkdir(exist_ok=True, parents=True)
@@ -110,8 +123,12 @@ def clients(data, home, extra):
     }
 
     def run(*args, request=""):
-        return subprocess.run(args, cwd=project, env=env, text=True, input=request,
-                              stdout=subprocess.PIPE, check=True, timeout=30).stdout
+        # OpenCode 1.x can exit before the entire config reaches a stdout pipe.
+        with tempfile.TemporaryFile(mode="w+") as output:
+            subprocess.run(args, cwd=project, env=env, text=True, input=request,
+                           stdout=output, check=True, timeout=30)
+            output.seek(0)
+            return output.read()
 
     run("claude", "plugin", "validate", base / "claude")
     log = home / "init.log"
@@ -142,6 +159,22 @@ def clients(data, home, extra):
         rows = diagnostics(name, text)
         assert codes <= {row["code"] for row in rows}, rows
     print("Claude registered the plugin. OpenCode returned clangd, TypeScript, Ruff and ty diagnostics.")
+    if formats:
+        for name, text, source, code in [
+            ("image.dockerfile", "FROM scratch\nINVALID test\n", "dockerfile-utils", 38),
+            ("task.just", "smoke:\n  echo {{missing}}\n", "just-lsp", "undefined-identifier"),
+            ("data.json", '{"hello": false,}\n', "json", 519),
+            ("main.tex", "\\begin{itemize}\n\\end{enumerate}\n", "texlab", 3),
+            ("main.typ", "= Heading\n#let x = unknown\n", "typst", None),
+            ("guide.qmd", "This is is a sample.\n", "Harper", "RepeatedWords"),
+        ]:
+            rows = diagnostics(name, text)
+            assert any(
+                row.get("source") == source and
+                (row.get("code") == code if code is not None else "unknown variable" in row["message"])
+                for row in rows
+            ), rows
+        print("OpenCode returned Dockerfile, Just, JSON, LaTeX, Typst and Harper diagnostics.")
     if extra:
         rows = diagnostics("probe.sv", "module sample(input logic bad;\nendmodule\n")
         assert any(row["source"] == "svls" and row["severity"] == 1 for row in rows), rows
@@ -160,6 +193,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--clients", action="store_true")
     parser.add_argument("--extra-clients", action="store_true", help="Also probe Ruby LSP and svls")
+    parser.add_argument("--formats", action="store_true", help="Also probe web and publishing diagnostics")
     options = parser.parse_args()
     targets = evaluate()
     for target, data in targets.items():
@@ -168,6 +202,6 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="language test ") as tmp:
         home = Path(tmp).resolve()
         java(targets["x86_64-linux"]["script"], home)
-        if options.clients or options.extra_clients:
+        if options.clients or options.extra_clients or options.formats:
             target = "aarch64-darwin" if os.uname().sysname == "Darwin" else "x86_64-linux"
-            clients(targets[target], home, options.extra_clients)
+            clients(targets[target], home, options.extra_clients, options.formats)

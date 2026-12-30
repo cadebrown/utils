@@ -9,10 +9,13 @@
 
 # Shared behavior
 - [Compose a workstation](profile.md)
+- [Find tools and local documentation](environment.md)
 - [Desktop and editors](desktop.md)
 - [Keybindings](keys.md)
 - [Shells and remote sessions](sessions.md)
 - [Settings, versions and status](state.md)
+- [Online accounts and sign-in](integrations.md)
+- [Services](services.md)
 - [Review an agent profile](agents.md)
 - [Agent skills](skills.md)
 

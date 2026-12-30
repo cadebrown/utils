@@ -34,6 +34,12 @@ fi
 
 jq -e '(.google | length == 9) and all(.google[]; startswith("https://") and endswith(".googleapis.com/mcp/v1"))' \
   "$here/mcp-endpoints.json" >/dev/null
+jq -e '.googleCloud == {
+  "cloud-run": "https://run.googleapis.com/mcp",
+  "cloud-resmgr": "https://cloudresourcemanager.googleapis.com/mcp",
+  "cloud-storage": "https://storage.googleapis.com/storage/mcp",
+  "bigquery": "https://bigquery.googleapis.com/mcp"
+}' "$here/mcp-endpoints.json" >/dev/null
 if sh "$here/discover-workspace.sh" unknown-service 2> error; then
   echo "Invalid service accepted" >&2
   exit 1

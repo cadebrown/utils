@@ -5,6 +5,8 @@ description: Choose a project toolchain, test runner or diagnostic tool for a co
 
 # Select a tool by the evidence it must produce
 
+When the setup CLI is present, try `setup tools --groups TERM` for a workflow, `setup tools --commands TERM` for a command and `setup tools --docs TERM` for the selected package’s guide and manuals. Check the effective command path inside the project. The active project can override the user profile.
+
 Identify the target platform, the operation the user needs to repeat and the consumer of its result. Start with the nearest build instructions, task runner, lockfile, CI job and supported versions. Check the selected workspace in a monorepo. A tool available at the root may belong to a different package.
 
 When the setup profile is present, `setup tools --versions --json` lists selected packages with declared versions. For editor integration, inspect `setup agents list languages --json` for language server candidates. Check the executable and version in the actual project context before relying on either inventory. Without the profile, use the project's own manifests and local help.

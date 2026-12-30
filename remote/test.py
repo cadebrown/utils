@@ -159,6 +159,16 @@ def test_reattach(tmp, env, command, reattach):
         assert query("show-options", "-gv", "history-limit") == "50000"
         query("source-file", str(ROOT / "tmux.conf"))
         assert query("show-options", "-gv", "destroy-unattached") == "off"
+        assert query("show-options", "-sv", "set-clipboard") == "external"
+        assert query("show-options", "-gv", "prefix") == "C-b"
+        query("source-file", str(ROOT / "mux/panes.conf"))
+        assert query("show-options", "-gv", "prefix") in {"C-Space", "C-@"}
+        assert query("show-options", "-gv", "mouse") == "on"
+        assert query("show-options", "-gwv", "mode-keys") == "vi"
+        assert "split-window" in query("list-keys", "-T", "root", "M-Enter")
+        assert "select-pane" in query("list-keys", "-T", "root", "M-h")
+        assert "select-window" in query("list-keys", "-T", "root", "M-9")
+        assert "copy-selection-and-cancel" in query("list-keys", "-T", "copy-mode-vi", "y")
     finally:
         if (tmp / "sock").exists():
             query("kill-server")
@@ -170,4 +180,4 @@ if __name__ == "__main__":
         env = dict(HOME=directory, SHELL="/bin/sh", TERM="xterm-256color",
                    RECORD=str(tmp / "args"), PATH=f"{tmp}:{os.environ['PATH']}")
         test_reattach(tmp, env, *test_client(tmp, env))
-        print("PASS: SSH scope, transport arguments, error handling, tmux reattachment")
+        print("PASS: SSH scope, transport arguments, error handling, tmux reattachment and pane keys")
