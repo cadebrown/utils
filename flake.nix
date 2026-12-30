@@ -6,6 +6,7 @@
       each = nixpkgs.lib.genAttrs [ "aarch64-darwin" "x86_64-linux" ];
     in {
       lib.mkProfile = import ./nix/profile.nix;
+      overlays.workstation-darwin = import ./development/darwin-overlay.nix;
       homeManagerModules.default = import ./nix/home.nix;
       packages = each (system: let pkgs = import nixpkgs { inherit system; }; in rec {
         setup = import ./nix/cli.nix { inherit pkgs; };
@@ -17,6 +18,8 @@
           profile = self.lib.mkProfile { inherit pkgs; };
         in {
           inherit (self.packages.${system}) setup;
+          environment = import ./nix/check-environment.nix { inherit pkgs; inherit (self.packages.${system}) setup; };
+          profile-links = import ./development/check-profile-links.nix { inherit pkgs; };
           shells = import ./shell/check.nix { inherit pkgs; };
           inventory = pkgs.writeText "inventory.json" (builtins.deepSeq profile.files (builtins.toJSON profile.inventory));
         } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
@@ -32,7 +35,7 @@
           '';
         });
       devShells = each (system: let pkgs = import nixpkgs { inherit system; }; in {
-        default = pkgs.mkShell { packages = with pkgs; [ rustc cargo clippy rustfmt just python3 mdbook git tmux openssh zsh lua5_4 nodejs ]
+        default = pkgs.mkShell { packages = with pkgs; [ rustc cargo clippy rustfmt just python3 mdbook git git-lfs delta difftastic jq tmux openssh zsh lua5_4 nodejs ]
           ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
             pkgs.xdg-utils pkgs.shared-mime-info pkgs.file pkgs.perlPackages.FileMimeInfo
           ];

@@ -1,6 +1,7 @@
 {
   pkgs,
   ghostty ? true,
+  powerTerminal ? false,
   theme ? import ../theme.nix {},
   interactiveShell ? null,
   linearMouse ? false,
@@ -23,7 +24,16 @@ assert screenshotDirectory == null || folder screenshotDirectory
   packages = if ghostty then [ pkgs.ghostty-bin pkgs.ubuntu-classic ] else [];
   files =
     (if ghostty then {
-      ".config/ghostty/config.ghostty" = builtins.replaceStrings [ "Ubuntu Mono" ] [ theme.mono ] (builtins.readFile ./config.ghostty) + ''
+      ".config/ghostty/config.ghostty" = builtins.replaceStrings
+        [ "Ubuntu Mono" "copy-on-select = none" ]
+        [ theme.mono (if powerTerminal then "copy-on-select = clipboard" else "copy-on-select = none") ]
+        (builtins.readFile ./config.ghostty) + (if powerTerminal then ''
+          window-padding-x = 8
+          window-padding-y = 6
+          background-blur = 20
+          confirm-close-surface = false
+          shell-integration-features = no-cursor,sudo,title
+        '' else "") + ''
         background = ${theme.background}
         foreground = ${theme.foreground}
         cursor-color = ${theme.accent}

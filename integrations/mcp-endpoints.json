@@ -10,6 +10,12 @@
     "tasks": "https://tasksmcp.googleapis.com/mcp/v1",
     "people": "https://people.googleapis.com/mcp/v1"
   },
+  "googleCloud": {
+    "cloud-run": "https://run.googleapis.com/mcp",
+    "cloud-resmgr": "https://cloudresourcemanager.googleapis.com/mcp",
+    "cloud-storage": "https://storage.googleapis.com/storage/mcp",
+    "bigquery": "https://bigquery.googleapis.com/mcp"
+  },
   "cloudflare": {
     "api": "https://mcp.cloudflare.com/mcp"
   }

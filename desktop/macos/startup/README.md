@@ -1,0 +1,9 @@
+# macOS login applications
+
+Import `./startup { inherit pkgs; apps = [ "AltTab.app" "LinearMouse.app" ]; }` as a Home Manager module. Select only bundles installed through `home.packages` and copied by `targets.darwin.copyApps`; choose signed builds appropriate for the host. Names are exact bundle filenames, not package or bundle identifiers. No package is installed by this module; activation fails before writing if a selected bundle is absent from the combined packages. Empty selections create no agents.
+
+Each selected bundle gets a GUI-domain launch agent that invokes `open` once at load in an Aqua session. It does not monitor or relaunch the app. Home Manager also loads changed agents during activation, which can start a newly selected app immediately; review before switching. Disable the app's own login item to avoid duplicate launch mechanisms.
+
+Before activation writes, the guard compares every running app in the copied directory with the next generation using the copy operation's rsync comparison rules. It stops on a changed or removed running bundle; quit the app normally and retry. It does not kill processes or change permissions. The process check observes executable paths reported by `ps`; applications running from a different location and races after the check are outside its scope. A symlinked destination is refused because migration from `linkApps` needs a separate safety review. Existing App Management checks remain in effect. The guard does not fix upstream permission-check behavior or prevent system-level application copies.
+
+To stop managing a login item, remove its name and switch; the running app is not closed. To roll back, select the previous Home Manager generation after closing any affected running apps. This module does not reset TCC or grant permissions.

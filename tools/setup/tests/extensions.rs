@@ -104,3 +104,89 @@ fn partial_failure_is_reported_after_refresh() {
     assert!(report["items"][0]["install_error"].is_string());
     assert_eq!(report["items"][1]["status"], "installed");
 }
+
+#[test]
+fn pinned_disagreement_blocks_every_install() {
+    let t = fixture();
+    let p = t.path();
+    fs::write(p.join("manifest.json"), r#"[{"id":"test.present","group":"g","purpose":"p","nixVersion":"2.0.0"},{"id":"test.absent","group":"g","purpose":"p","nixVersion":"1.0"},{"id":"test.new","group":"g","purpose":"p"}]"#).unwrap();
+    let diff = run(p, "diff");
+    assert!(diff.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&diff.stdout).unwrap();
+    assert_eq!(report["items"][0]["status"], "version mismatch");
+    assert_eq!(report["items"][0]["version"], "1.2.3");
+    assert_eq!(report["items"][0]["desired_version"], "2.0.0");
+    assert_eq!(report["items"][1]["status"], "missing");
+    let text = Command::new(env!("CARGO_BIN_EXE_setup"))
+        .args(["extensions", "diff", "--manifest"])
+        .arg(p.join("manifest.json"))
+        .env("HOME", p)
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                p.join("bin").display(),
+                std::env::var("PATH").unwrap()
+            ),
+        )
+        .output()
+        .unwrap();
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(text.contains("version mismatch (1.2.3); desired Nix version 2.0.0"));
+    assert!(text.contains("missing; desired Nix version 1.0"));
+    let applied = run(p, "apply");
+    assert!(!applied.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&applied.stdout).unwrap();
+    assert!(
+        report["action_required"]
+            .as_str()
+            .unwrap()
+            .contains("Nix set")
+    );
+    assert!(
+        !fs::read_to_string(p.join("calls"))
+            .unwrap()
+            .contains("--install-extension")
+    );
+}
+
+#[test]
+fn exact_pin_allows_unpinned_install() {
+    let t = fixture();
+    let p = t.path();
+    fs::write(p.join("manifest.json"), r#"[{"id":"test.present","group":"g","purpose":"p","nixVersion":"1.2.3"},{"id":"test.new","group":"g","purpose":"p"}]"#).unwrap();
+    let applied = run(p, "apply");
+    assert!(
+        applied.status.success(),
+        "{}",
+        String::from_utf8_lossy(&applied.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&applied.stdout).unwrap();
+    assert_eq!(report["items"][0]["status"], "exact");
+    assert_eq!(report["items"][1]["status"], "installed");
+    let calls = fs::read_to_string(p.join("calls")).unwrap();
+    assert!(!calls.contains("--install-extension test.present"));
+    assert!(calls.contains("--install-extension test.new"));
+}
+
+#[test]
+fn invalid_pins_fail_before_listing() {
+    let t = fixture();
+    let p = t.path();
+    for value in [
+        "\"\"".to_string(),
+        "\"-1\"".to_string(),
+        "\"1/2\"".to_string(),
+        "null".to_string(),
+        "1".to_string(),
+        format!("\"{}\"", "a".repeat(129)),
+    ] {
+        fs::write(
+            p.join("manifest.json"),
+            format!(r#"[{{"id":"test.x","group":"g","purpose":"p","nixVersion":{value}}}]"#),
+        )
+        .unwrap();
+        assert!(!run(p, "apply").status.success(), "accepted {value}");
+    }
+    assert!(!p.join("calls").exists());
+}

@@ -38,6 +38,12 @@ struct Entry {
     id: String,
     group: String,
     purpose: String,
+    #[serde(
+        rename = "nixVersion",
+        default,
+        deserialize_with = "deserialize_version"
+    )]
+    nix_version: Option<String>,
 }
 #[derive(Serialize)]
 struct Item {
@@ -46,6 +52,7 @@ struct Item {
     purpose: String,
     status: &'static str,
     version: Option<String>,
+    desired_version: Option<String>,
     install_error: Option<String>,
 }
 #[derive(Serialize)]
@@ -53,6 +60,7 @@ struct Report {
     schema_version: u8,
     items: Vec<Item>,
     refresh_error: Option<String>,
+    action_required: Option<&'static str>,
 }
 
 fn valid_id(id: &str) -> bool {
@@ -63,6 +71,19 @@ fn valid_id(id: &str) -> bool {
             && p.as_bytes()[0].is_ascii_alphanumeric()
     };
     matches!((parts.next(), parts.next(), parts.next()), (Some(a), Some(b), None) if valid(a) && valid(b))
+}
+fn deserialize_version<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    String::deserialize(deserializer).map(Some)
+}
+fn valid_version(version: &str) -> bool {
+    !version.is_empty()
+        && version.len() <= 128
+        && version.as_bytes()[0] != b'-'
+        && version
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b".+_-".contains(&c))
 }
 fn manifest(flags: &Flags) -> io::Result<Vec<Entry>> {
     let path = match &flags.manifest {
@@ -85,6 +106,12 @@ fn manifest(flags: &Flags) -> io::Result<Vec<Entry>> {
         if !valid_id(&e.id) || !seen.insert(e.id.to_ascii_lowercase()) {
             return Err(io::Error::other(format!(
                 "invalid or duplicate extension ID: {:?}",
+                e.id
+            )));
+        }
+        if e.nix_version.as_ref().is_some_and(|v| !valid_version(v)) {
+            return Err(io::Error::other(format!(
+                "invalid nixVersion for extension {:?}",
                 e.id
             )));
         }
@@ -122,10 +149,7 @@ fn installed() -> io::Result<BTreeMap<String, String>> {
             .split_once('@')
             .ok_or_else(|| io::Error::other("malformed code extension listing"))?;
         if !valid_id(id)
-            || version.is_empty()
-            || !version
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b".-+".contains(&c))
+            || !valid_version(version)
             || found
                 .insert(id.to_ascii_lowercase(), version.to_string())
                 .is_some()
@@ -146,12 +170,16 @@ fn print_report(report: &Report, json: bool) -> io::Result<()> {
         for item in &report.items {
             writeln!(
                 out,
-                "{}: {}{} [{}] {}{}",
+                "{}: {}{}{} [{}] {}{}",
                 item.id,
                 item.status,
                 item.version
                     .as_ref()
                     .map(|v| format!(" ({v})"))
+                    .unwrap_or_default(),
+                item.desired_version
+                    .as_ref()
+                    .map(|v| format!("; desired Nix version {v}"))
                     .unwrap_or_default(),
                 item.group,
                 item.purpose,
@@ -175,9 +203,14 @@ pub fn run(opts: Options) -> io::Result<bool> {
     let entries = manifest(&flags)?;
     let before = installed()?;
     let mut errors = BTreeMap::new();
-    if apply {
+    let pinned_disagree = entries.iter().any(|e| {
+        e.nix_version
+            .as_ref()
+            .is_some_and(|desired| before.get(&e.id.to_ascii_lowercase()) != Some(desired))
+    });
+    if apply && !pinned_disagree {
         for e in &entries {
-            if !before.contains_key(&e.id.to_ascii_lowercase()) {
+            if e.nix_version.is_none() && !before.contains_key(&e.id.to_ascii_lowercase()) {
                 let result = Command::new("code")
                     .args(["--install-extension", &e.id])
                     .output();
@@ -200,7 +233,7 @@ pub fn run(opts: Options) -> io::Result<bool> {
             }
         }
     }
-    let (after, refresh_error) = if apply {
+    let (after, refresh_error) = if apply && !pinned_disagree {
         match installed() {
             Ok(v) => (Some(v), None),
             Err(e) => (None, Some(e.to_string())),
@@ -215,6 +248,12 @@ pub fn run(opts: Options) -> io::Result<bool> {
             let version = after.as_ref().and_then(|m| m.get(&key)).cloned();
             let status = if after.is_none() {
                 "unknown"
+            } else if let Some(desired) = &e.nix_version {
+                match &version {
+                    None => "missing",
+                    Some(actual) if actual == desired => "exact",
+                    Some(_) => "version mismatch",
+                }
             } else if version.is_some() {
                 "installed"
             } else {
@@ -226,20 +265,29 @@ pub fn run(opts: Options) -> io::Result<bool> {
                 purpose: e.purpose,
                 status,
                 version,
+                desired_version: e.nix_version,
                 install_error: errors.remove(&key),
             }
         })
         .collect::<Vec<_>>();
-    let success = refresh_error.is_none()
+    let success = !(apply && pinned_disagree)
+        && refresh_error.is_none()
         && errors.is_empty()
-        && items
-            .iter()
-            .all(|i| i.install_error.is_none() && (!apply || i.status == "installed"));
+        && items.iter().all(|i| {
+            i.install_error.is_none() && (!apply || i.status == "installed" || i.status == "exact")
+        });
+    if apply && pinned_disagree && !flags.json {
+        eprintln!(
+            "Nix-pinned extensions disagree with the installed inventory; use the Nix set. No extensions were installed."
+        );
+    }
     print_report(
         &Report {
             schema_version: 1,
             items,
             refresh_error,
+            action_required: (apply && pinned_disagree)
+                .then_some("Use the Nix set; no extensions were installed"),
         },
         flags.json,
     )?;

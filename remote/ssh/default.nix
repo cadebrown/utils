@@ -1,5 +1,5 @@
 # Host entries only tune the client. The network resolves the original name.
-{ pkgs, hosts ? [], mode ? "preview", onePasswordHosts ? [], share ? true }:
+{ pkgs, hosts ? [], mode ? "preview", onePasswordHosts ? [], share ? true, macKeychain ? false }:
 let
   inherit (builtins) all concatStringsSep elem isBool isList isString match;
   inherit (pkgs) lib;
@@ -10,9 +10,16 @@ let
   defaults = lib.filter (s: s != "" && !lib.hasPrefix "#" s)
     (lib.splitString "\n" (builtins.readFile ../ssh.conf));
   block = names: lines: "Host ${concatStringsSep " " names}\n" + lib.concatMapStrings (s: "    ${s}\n") lines;
-  policy = lib.optionalString (onePasswordHosts != []) (block onePasswordHosts [
-    "IdentityAgent \"${socket}\""
-  ]) + block hosts ([
+  entry = "Include ~/.ssh/config.d/50-workstation.conf\n" + lib.optionalString macKeychain (block [ "*" ] [
+    "IgnoreUnknown UseKeychain"
+    "UseKeychain yes"
+    "AddKeysToAgent yes"
+    "HashKnownHosts yes"
+    "ForwardAgent no"
+  ]);
+  policy = lib.optionalString (onePasswordHosts != []) (block onePasswordHosts (
+    [ "IdentityAgent \"${socket}\"" ] ++ lib.optional macKeychain "AddKeysToAgent no"
+  )) + block hosts ([
     "StrictHostKeyChecking yes"
     "HashKnownHosts yes"
   ] ++ defaults ++ (if share then [
@@ -25,6 +32,7 @@ assert isList hosts && all valid hosts && lib.unique hosts == hosts;
 assert isList onePasswordHosts && all (n: elem n hosts) onePasswordHosts
   && lib.unique onePasswordHosts == onePasswordHosts;
 assert isBool share && elem mode [ "preview" "fragment" "managed" ];
+assert isBool macKeychain && (!macKeychain || (mode == "managed" && pkgs.stdenv.hostPlatform.isDarwin));
 assert mode != "preview" -> hosts != [];
 {
   files = lib.optionalAttrs (hosts != []) ({
@@ -33,6 +41,6 @@ assert mode != "preview" -> hosts != [];
     ".ssh/config.d/50-workstation.conf" = policy;
   } // lib.optionalAttrs (mode == "managed") {
     # Existing user configs must be reconciled before Home Manager can adopt them.
-    ".ssh/config" = "Include ~/.ssh/config.d/*\n";
+    ".ssh/config" = entry;
   });
 }

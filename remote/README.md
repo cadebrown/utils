@@ -28,9 +28,11 @@ An optional profile function, `import ./remote/mux/zellij.nix { inherit pkgs; }`
 
 ## Optional settings
 
-The profile exports the helper, tmux, Mosh and inactive SSH and tmux fragments. Select [Rex](rex/README.md) separately for its own native sessions. The packaged helper uses the supplied OpenSSH. For settings specific to a platform's SSH build, the standalone script uses the SSH on your PATH.
+The profile exports the helper, tmux, Mosh and inactive SSH and tmux fragments. Select [Rex](rex/README.md) separately for its own native sessions. The packaged helper uses the supplied OpenSSH unless Apple Keychain support is selected. The standalone script uses the SSH on your PATH.
 
-Set `options.remote.ssh.hosts = [ "lab" "build" ];` to tune the two names without overriding DNS, the account or the normal key selection. Mode `"preview"` only renders `~/.config/setup/templates/ssh_config`. Mode `"fragment"` additionally places `50-workstation.conf` in `~/.ssh/config.d/`. The existing config must include that directory before broad defaults. Mode `"managed"` also supplies the main include file for a fresh home. Home Manager stops on existing, unowned files. Reconcile those first. Use `share = false;` to turn off the 10-minute connection reuse window. Session recovery always uses a fresh connection.
+Set `options.remote.ssh.hosts = [ "lab" "build" ];` to tune the two names without overriding DNS, the account or the normal key selection. Mode `"preview"` only renders `~/.config/setup/templates/ssh_config`. Mode `"fragment"` additionally places `50-workstation.conf` in `~/.ssh/config.d/`. The existing config must include that directory before broad defaults. Mode `"managed"` owns `~/.ssh/config` and includes only that named file. Review previous wildcard includes and migrate any needed rules first. Choose `"fragment"` when a separate file should continue to own overrides. Home Manager stops on existing, unowned files. Reconcile those first. Use `share = false;` to turn off the 10-minute connection reuse window. Session recovery always uses a fresh connection.
+
+For macOS with `mode = "managed";`, set `macKeychain = true;` to retain [Keychain and agent loading](https://developer.apple.com/library/archive/technotes/tn2449/_index.html). That option also selects Apple’s SSH for the packaged helper, including the SSH leg of Mosh. Other builds of OpenSSH can parse the file and skip `UseKeychain`. A selected 1Password host opts out of automatic key addition.
 
 Keep the personal SSH directory owner-only. Verify the host key separately. After enrollment, `onePasswordHosts = [ "lab" ];` assigns the [1Password agent](https://developer.1password.com/docs/ssh/agent/advanced/) only to the existing `lab` name. It replaces that host's agent socket, preserves disk identities and leaves other hosts and `SSH_AUTH_SOCK` alone. Test a fresh connection with `ssh -S none lab` before closing an existing login. Remove the name from that list to return to the previous agent.
 
@@ -43,7 +45,9 @@ Host lab
 
 Inspect `ssh -G lab` and an unrelated host before connecting. The fragment leaves host verification, commands and PTY allocation to the caller. Remove the include to revert it.
 
-Set `options.remote.manageTmux = true;` for a fresh home to source the fragment from `~/.config/tmux/tmux.conf`. Check for an existing `~/.tmux.conf`, which can take precedence. Leave this option off when preserving a custom keymap.
+Set `options.remote.manageTmux = true;` for a fresh home to source the fragment from `~/.config/tmux/tmux.conf`. Check for an existing `~/.tmux.conf`, which can take precedence. Use `tmuxEntry = "home";` to own `~/.tmux.conf` instead. Leave management off when preserving a separate entry point.
+
+Select `paneKeys = true;` to use Ctrl-Space as the prefix, vi copy mode, Alt-H/J/K/L for focus, Alt-Enter to split along the longer edge and Alt-1 through Alt-9 to jump between windows. Alt-Q closes the pane immediately. Check what the local desktop intercepts before using the directional map. The default [external clipboard mode](https://github.com/tmux/tmux/wiki/Clipboard) limits writes to explicit tmux copies. Set `allowApplicationClipboard = true;` to allow programs inside panes to set tmux buffers and the outside clipboard through OSC 52. This includes remote program output. The outer terminal must also permit clipboard writes.
 
 On the **destination**, [tmux.conf](tmux.conf) keeps detached sessions alive, sets a 50,000-line history for new panes and enables focus events. To try it independently, start a disposable server with `tmux -L trial -f "$HOME/.config/ssh-resume/tmux.conf" new` using an unused socket name. Exit the trial shell when done. For future servers add `source-file ~/.config/ssh-resume/tmux.conf` to your tmux configuration. Remove that line to revert for the next server. Leave existing sessions running until their work finishes.
 

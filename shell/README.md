@@ -3,13 +3,17 @@
 The profile configures Zsh, Bash, Fish and Nushell side by side. Consumers
 select their preferred interactive shell in the desktop and session settings. The OS owns the account login shell. Bash remains available for scripts and agents.
 Zsh gets fuzzy Tab completion, history suggestions and syntax highlighting from the pinned packages. The profile generates native Rex completions for all four shells when Rex is selected. The Rex Nushell completer occupies the external completer slot, so review any existing custom completer before adoption.
-No startup file switches shells or changes PATH, including an active virtual
-environment's PATH.
+The interactive files preserve the caller’s shell and PATH. In the Home Manager
+module, opt into `workstation.manageLoginFiles = true;` to load the generated
+session environment from `.profile`, `.zprofile` and `.bash_profile`. This
+includes any explicitly selected Home Manager session paths. The option is off
+by default. Back up local login files before handing them over. Inspect
+`fish/conf.d` separately since Fish loads vendor and user snippets independently.
 
 All four shells share Starship's `.config/starship.toml`, Git shortcuts (`g`,
-`gs`, `gd`, `gds` for diff statistics, `gdc` for staged changes, `gl`, `gco`,
-`gp`), `ll`/`la` for eza, `z` for zoxide, and `y` to leave yazi in its last
-selected directory. fzf provides Ctrl-T and Alt-C; Atuin provides Ctrl-R while
+`gst` for full status, `gd`, `gds` for diff statistics, `gdc` for staged
+changes, `gl`, `gco`), `ll`/`la` for eza, `z` for zoxide, and `y` to leave yazi
+in its last selected directory. fzf provides Ctrl-T and Alt-C; Atuin provides Ctrl-R while
 leaving arrow keys for native history navigation. Atuin's Enter puts a result
 on the command line for editing; a second Enter executes it. It records failed
 commands and applies its built-in secrets filter. Automatic sync and update

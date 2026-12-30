@@ -20,6 +20,18 @@ def evaluate(sections=None, check=True):
 
 
 class DarwinDefaults(unittest.TestCase):
+    def test_desktop_sections_are_independent(self):
+        chosen = json.loads(evaluate(["quiet-desktop", "finder-list", "web-development",
+                                      "short-screenshot-name"]).stdout)
+        prefs = chosen["CustomUserPreferences"]
+        self.assertFalse(prefs["com.apple.Siri"]["VoiceTriggerUserEnabled"])
+        self.assertTrue(prefs["com.apple.Safari"]["IncludeDevelopMenu"])
+        self.assertEqual(prefs["com.apple.screencapture"]["name"], "shot")
+        self.assertEqual(prefs["com.apple.finder"]["StandardViewSettings"]["ListViewSettings"]["textSize"], 13)
+        self.assertNotIn("com.apple.TimeMachine", prefs)
+        self.assertNotIn("WarnOnEmptyTrash", prefs["com.apple.finder"])
+        self.assertNotIn("FXEnableRemoveFromICloudDriveWarning", prefs["com.apple.finder"])
+
     def test_baseline_is_unchanged(self):
         value = json.loads(evaluate().stdout)
         canonical = json.dumps(value, sort_keys=True, separators=(",", ":")).encode()

@@ -255,7 +255,7 @@ fn invalid_sources_fail_without_disclosing_input_or_outside_files() {
     write(home, ".pi/agent/settings.json", r#"{"packages":[null]}"#);
     write(
         home,
-        ".antigravity/extensions/extensions.json",
+        ".antigravity-ide/extensions/extensions.json",
         &json!(vec![json!({"identifier":{"id":"item"}}); 501]).to_string(),
     );
     fs::create_dir_all(home.join(".cursor/extensions/extensions.json")).unwrap();
@@ -372,5 +372,38 @@ fn editor_commands_from_either_distribution_are_detected() {
     for (id, cmd) in [("zed", "zed"), ("antigravity", "antigravity-ide")] {
         assert_eq!(rows[id]["commandPresent"], true);
         assert_eq!(rows[id]["command"], cmd);
+    }
+}
+
+#[test]
+fn antigravity_ide_and_legacy_paths_are_audited() {
+    for settings in [
+        ".config/Antigravity IDE/User/settings.json",
+        "Library/Application Support/Antigravity IDE/User/settings.json",
+        ".config/Antigravity/User/settings.json",
+        "Library/Application Support/Antigravity/User/settings.json",
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        write(home.path(), settings, "{}");
+        assert_eq!(
+            report(home.path(), "doctor", 0)["antigravity"]["config"],
+            "present"
+        );
+    }
+    for extensions in [
+        ".antigravity-ide/extensions/extensions.json",
+        ".antigravity/extensions/extensions.json",
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        write(
+            home.path(),
+            extensions,
+            r#"[{"identifier":{"id":"sample.extension"}}]"#,
+        );
+        let rows = report(home.path(), "plugins", 0);
+        assert_eq!(
+            rows["antigravity"]["plugins"]["entries"][0]["id"],
+            "sample.extension"
+        );
     }
 }

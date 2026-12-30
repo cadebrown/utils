@@ -6,6 +6,7 @@ let
   server = command: args: extensionToLanguage: { inherit command args extensionToLanguage; };
   extensions = language: suffixes: lib.genAttrs suffixes (_: language);
   python = extensions "python" [ ".py" ".pyi" ];
+  markdown = extensions "markdown" [ ".md" ".markdown" ];
   typescript = extensions "typescript" [ ".ts" ".mts" ".cts" ]
     // extensions "typescriptreact" [ ".tsx" ]
     // extensions "javascript" [ ".js" ".mjs" ".cjs" ]
@@ -57,6 +58,33 @@ let
       starpls = server "starpls" [ "server" ] (extensions "starlark" [ ".bzl" ".bazel" ".star" ]);
       protols = server "protols" [ ] (extensions "proto" [ ".proto" ]);
       terraform = server "terraform-ls" [ "serve" ] (extensions "terraform" [ ".tf" ".tfvars" ]);
+    };
+    languageExtras = {
+      marksman = server "marksman" [ "server" ] markdown;
+      sqls = server "sqls" [ ] (extensions "sql" [ ".sql" ]);
+      dockerfile = server "docker-langserver" [ "--stdio" ]
+        (extensions "dockerfile" [ ".dockerfile" ".Dockerfile" ]);
+      just = server "just-lsp" [ ] (extensions "just" [ ".just" ".justfile" ]);
+      html = server "vscode-html-language-server" [ "--stdio" ] (extensions "html" [ ".html" ".htm" ]);
+      css = server "vscode-css-language-server" [ "--stdio" ] {
+        ".css" = "css"; ".scss" = "scss"; ".less" = "less";
+      };
+      json = server "vscode-json-language-server" [ "--stdio" ] {
+        ".json" = "json"; ".jsonc" = "jsonc";
+      };
+    } // lib.optionalAttrs (!(builtins.elem "languageTools" selected)) {
+      nil = server "nil" [ "--stdio" ] (extensions "nix" [ ".nix" ]);
+    };
+    publishing = {
+      texlab = server "texlab" [ "run" ] (
+        extensions "latex" [ ".tex" ".sty" ".cls" ] // extensions "bibtex" [ ".bib" ]
+      );
+      tinymist = server "tinymist" [ "lsp" ] (extensions "typst" [ ".typ" ]);
+      # Reserve ordinary Markdown for navigation whenever Marksman is selected.
+      harper = server "harper-ls" [ "--stdio" ] (
+        extensions "markdown" [ ".qmd" ]
+        // lib.optionalAttrs (!(builtins.elem "languageExtras" selected)) markdown
+      );
     };
   };
 

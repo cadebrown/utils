@@ -1,13 +1,12 @@
 if status is-interactive; and test "$SETUP_SHELL_DISABLE" != 1
 set -g fish_greeting
 abbr -a g git
-abbr -a gs 'git status'
+abbr -a gst 'git status --branch --show-stash'
 abbr -a gd 'git diff'
 abbr -a gds 'git diff --stat'
 abbr -a gdc 'git diff --cached'
 abbr -a gl 'git log --oneline --decorate --graph'
 abbr -a gco 'git checkout'
-abbr -a gp 'git push'
 alias ll 'eza -la --group-directories-first'
 alias la 'eza -a'
 function y

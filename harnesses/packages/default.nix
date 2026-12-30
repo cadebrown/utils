@@ -5,10 +5,10 @@ let
   supported = [ "aarch64-darwin" "x86_64-linux" ];
   sources = {
     kimi = {
-      version = "2.10.2";
+      version = "2.11.1";
       targets = {
-        aarch64-darwin = { target = "darwin-arm64"; hash = "a4943f39c3502e64d07c891dfe975d1123755b7c3ca8919d62ed84744b2fe177"; };
-        x86_64-linux = { target = "linux-x64"; hash = "2eff4b558cf7dea968f4e86ccb16101bd109d97b93943f90173ff8d2ea2312c4"; };
+        aarch64-darwin = { target = "darwin-arm64"; hash = "e2289327b4298b346a0aa059ca5efcae5c08c441f7485d944f0b7a1c70183e36"; };
+        x86_64-linux = { target = "linux-x64"; hash = "1b428052374b7f1c2b5753bccdc4f7a2d07837982f83213664a3ae798126b218"; };
       };
     };
     devin = {

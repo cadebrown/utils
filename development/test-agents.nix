@@ -2,8 +2,11 @@
 let
   develop = import ./. { inherit pkgs; };
   render = enable: import ./agents.nix { inherit pkgs enable; };
-  extra = [ "languageTools" "ruby" "systemverilog" ];
+  extra = [ "languageTools" "ruby" "systemverilog" "languageExtras" "publishing" ];
   all = render (develop.enable ++ extra);
+  writing = render [ "publishing" ];
+  editors = render [ "languageExtras" ];
+  disabled = (builtins.fromJSON (render [ "python" ]).files.".config/agents/lsp/opencode-v1.json").lsp;
   legacyWeb = import ./agents.nix {
     pkgs = pkgs // { typescript.version = "6.0.0"; };
     enable = [ "web" ];
@@ -23,7 +26,16 @@ assert builtins.attrNames subset.languages == [ "ruff" "ty" ];
 assert legacyWeb.languages.typescript.command == "typescript-language-server";
 assert legacyWeb.languages.typescript.args == [ "--stdio" ];
 assert pkgs.lib.all (name: !(builtins.hasAttr name (render develop.enable).languages))
-  [ "nixd" "ruby-lsp" "svls" ];
+  [ "nixd" "ruby-lsp" "svls" "nil" "marksman" "sqls" "dockerfile" "just" "html" "css"
+    "json" "texlab" "tinymist" "harper" ];
+assert builtins.attrNames writing.languages == [ "harper" "texlab" "tinymist" ];
+assert builtins.attrNames editors.languages == [ "css" "dockerfile" "html" "json" "just" "marksman" "nil" "sqls" ];
+assert writing.languages.harper.extensionToLanguage.".md" == "markdown";
+assert editors.languages.nil.extensionToLanguage.".nix" == "nix";
+assert !(all.languages ? nil) && !(all.languages.harper.extensionToLanguage ? ".md");
+assert all.languages == (render (pkgs.lib.reverseList (develop.enable ++ extra))).languages;
+assert disabled.dockerfile.disabled && disabled.texlab.disabled && disabled.tinymist.disabled;
+assert !(disabled ? marksman) && !(disabled ? harper) && !(disabled ? sqls);
 assert builtins.attrNames (render [ "ruby" ]).languages == [ "ruby-lsp" ];
 assert builtins.attrNames (render [ "systemverilog" ]).languages == [ "svls" ];
 assert all.languages.sourcekit-lsp.command ==
@@ -32,5 +44,6 @@ assert pkgs.lib.all (pkg: pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform pkg
   (pkgs.lib.concatMap (name: develop.groups.${name}) extra);
 {
   inherit script;
+  nil = editors.languages.nil;
   inherit (all) languages files;
 }

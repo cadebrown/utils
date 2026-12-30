@@ -26,6 +26,19 @@ fn draft_requires_a_real_question_even_with_an_automatic_change_map() {
     fs::write(dir.join(".github/pull_request_template.md"), "**TL;DR** Read a clear result.\n\n## Walkthrough\nTry the sample input.\n## Visual evidence\n![Example showing two screens](demo.png)\n## Verification\nChecked both screens locally.\n## Risks and rollback\nRevert the display change.\n## Review request\n<!-- Share your question. -->\n").unwrap();
     fs::create_dir_all(dir.join("web/src")).unwrap();
     fs::write(dir.join("web/src/page.ts"), "example").unwrap();
+    for file in [
+        "development/groups/example.nix",
+        "systems/hosts/example.nix",
+        "git/config",
+        "monitoring/reader.jq",
+        "media/example.nix",
+        "templates/setup/README.md",
+    ] {
+        let target = dir.join(file);
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(&target, "fixture").unwrap();
+        git(&["add", file]);
+    }
     git(&["add", ".github", "web"]);
     git(&["commit", "-qm", "example"]);
     let run = |args: &[&str]| {
@@ -39,7 +52,18 @@ fn draft_requires_a_real_question_even_with_an_automatic_change_map() {
     let draft = run(&["--draft"]);
     assert!(draft.status.success());
     let body = String::from_utf8(draft.stdout).unwrap();
-    assert!(body.contains("| Interface |"));
+    for name in [
+        "Interface",
+        "Toolchains",
+        "Host settings",
+        "Git",
+        "Monitoring",
+        "Media",
+        "Templates",
+    ] {
+        assert!(body.contains(&format!("| {name} | 1 |")), "{name}");
+    }
+    assert!(!body.contains("Other capabilities"));
     fs::write(dir.join("body.md"), &body).unwrap();
     let checked = run(&["--body", "body.md"]);
     assert_eq!(checked.status.code(), Some(1));

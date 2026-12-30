@@ -14,4 +14,6 @@ swiftc -parse-as-library editors/openers/Source.swift -o "$build/Source"
 swiftc -parse-as-library -D TESTING editors/openers/{Source,Test}.swift -o "$build/source-fixture"
 "$build/source-fixture"
 swiftc -typecheck editors/openers/Probe.swift
+swiftc desktop/macos/preferences/Preferences.swift -o "$build/workstation-defaults"
+"$build/workstation-defaults" self-test
 for script in desktop/macos/automation/scripts/*; do sh -n "$script"; done

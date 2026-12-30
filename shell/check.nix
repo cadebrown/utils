@@ -32,7 +32,7 @@ in pkgs.runCommand "workstation-shell-check" {
   # successful statement would mask a failed source.
   zsh -ic 'whence -w y && (( $+functions[_setup] && $+functions[_zsh_highlight] && $+functions[_zsh_autosuggest_start] && $+functions[enable-fzf-tab] ))'
   ${pkgs.bashInteractive}/bin/bash --noprofile --rcfile "$HOME/.bashrc" -ic 'type y && complete -p setup && type _comp_initialize'
-  fish -ic 'functions -q y; and abbr -q gs; and complete -C "setup " | string match -q "agents*"'
+  fish -ic 'functions -q y; and abbr -q gst; and complete -C "setup " | string match -q "agents*"'
   nu --config ${file nuConfig} -i -c 'if ((which y | is-empty) or (which z | is-empty) or ("setup agents list" not-in (scope commands | get name))) { error make {msg: "Missing Nushell integration"} }'
   ${pkgs.lib.optionalString (rexPackage != null) ''
     export REX_AUTOSTART=0

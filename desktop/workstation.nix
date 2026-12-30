@@ -26,19 +26,22 @@ let
       }
     '';
   rule = r:
-    assert all (k: elem k [ "bundleId" "layout" "workspace" ]) (attrNames r);
+    assert all (k: elem k [ "bundleId" "layout" "workspace" "minWidth" "minHeight" ]) (attrNames r);
     assert match "[A-Za-z0-9][A-Za-z0-9._-]+" r.bundleId != null;
     assert !r ? layout || elem r.layout [ "float" "tile" "auto" ];
     assert !r ? workspace || elem r.workspace numbers;
+    assert all (k: !(builtins.hasAttr k r) ||
+      ((builtins.isInt r.${k} || builtins.isFloat r.${k}) && r.${k} > 0)) [ "minWidth" "minHeight" ];
     "    { bundleId = ${toJSON r.bundleId}, layout = ${toJSON (r.layout or "auto")}"
-      + (if r ? workspace then ", assignToWorkspace = \"${toString r.workspace}\"" else "") + " },";
+      + (if r ? workspace then ", assignToWorkspace = \"${toString r.workspace}\"" else "") + (if r ? minWidth then ", minWidth = ${toJSON r.minWidth}" else "")
+      + (if r ? minHeight then ", minHeight = ${toJSON r.minHeight}" else "") + " },";
   float = bundleId: { inherit bundleId; layout = "float"; };
   appRules = rules ++ builtins.filter
     (r: !(elem r.bundleId (map (a: a.bundleId) rules)))
     (map float [ "com.apple.systempreferences" "com.apple.calculator" "com.apple.ColorSyncUtility"
       "com.apple.ActivityMonitor" "com.apple.DigitalColorMeter" "com.apple.finder.OpenAndSavePanelService"
-      "com.apple.FontBook" "com.apple.ScreenCaptureUI" "com.raycast.macos" "com.1password.1password"
-      "com.lwouis.alt-tab-macos" "com.linearmouse.LinearMouse" ]);
+      "com.apple.FontBook" "com.apple.ScreenCaptureUI" "com.apple.archiveutility" "com.raycast.macos" "com.1password.1password"
+      "com.lwouis.alt-tab-macos" "com.lujjjh.LinearMouse" ]);
   unique = values: length (attrNames (builtins.listToAttrs (map (name: { inherit name; value = true; }) values))) == length values;
   # Convert the shared RGB swatch to the unit range used by OmniWM.
   component = offset: let
@@ -47,6 +50,7 @@ let
     value = n: let x = digit n; in if x > 15 then x - 6 else x;
   in toJSON ((value offset * 16 + value (offset + 1)) / 255.0);
   accent = "{ red = ${component 1}, green = ${component 3}, blue = ${component 5}, alpha = 1.0 }";
+  omniPolicy = import ./macos/omni-policy.nix { inherit accent; };
 in
 assert elem screenCount [ 1 2 3 ];
 assert unique (map (o: o.name) outputs) && unique (map (r: r.bundleId) appRules);
@@ -54,20 +58,7 @@ assert unique (map (o: o.name) outputs) && unique (map (r: r.bundleId) appRules)
   omniwm = ''
     -- This is a writable preference after adoption. Review edits before updating.
     return {
-      general = { defaultLayoutType = "niri", hotkeysEnabled = true, ipcEnabled = true, animationsEnabled = false, updateChecksEnabled = false },
-      gaps = { size = 8.0 },
-      clipboard = { historyEnabled = false },
-      niri = {
-        defaultContainerPrimarySpan = 0.5, containerPrimarySpanPresets = { 1/3, 1/2, 2/3, 1.0 },
-        centerFocusedColumn = "never", alwaysCenterSingleColumn = true,
-        fitToVisibleContainerCount = true, visibleContainerCount = 2, allowOverscroll = false,
-        keepStripEndsOnScreen = true, keepSizesOnDisplayMove = true,
-      },
-      borders = { enabled = true, width = 2.0, color = ${accent} },
-      workspaceBar = {
-        enabled = true, position = "belowMenuBar", reserveLayoutSpace = true, height = 24.0,
-        showLabels = true, hoverPreviewsEnabled = true, notificationBadges = "off", accentColor = ${accent},
-      },
+    ${omniPolicy}
       workspaces = {
     ${join (map workspace numbers)}
       },

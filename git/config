@@ -1,0 +1,61 @@
+[init]
+    defaultBranch = main
+[core]
+    excludesFile = ~/.config/git/ignore
+    pager = delta
+[interactive]
+    diffFilter = delta --color-only
+[delta]
+    side-by-side = true
+    navigate = true
+    line-numbers = true
+    hyperlinks = true
+[diff]
+    algorithm = histogram
+    colorMoved = default
+    mnemonicPrefix = true
+    submodule = log
+[merge]
+    conflictStyle = zdiff3
+    autoStash = true
+[status]
+    branch = true
+    submoduleSummary = true
+    showStash = true
+[column]
+    ui = auto
+[branch]
+    sort = -committerdate
+[rebase]
+    autoSquash = true
+    autoStash = true
+    updateRefs = false
+[rerere]
+    enabled = true
+    autoUpdate = false
+[pull]
+    rebase = true
+[fetch]
+    prune = true
+[push]
+    autoSetupRemote = true
+    useForceIfIncludes = true
+[tag]
+    sort = version:refname
+[help]
+    autoCorrect = prompt
+[commit]
+    verbose = true
+[filter "lfs"]
+    clean = git-lfs clean -- %f
+    smudge = git-lfs smudge -- %f
+    process = git-lfs filter-process
+    required = true
+[alias]
+    ds = diff --stat
+    dc = diff --cached
+    dw = diff --word-diff
+    lg = log --graph --oneline --decorate -20
+    last = show --stat HEAD
+    praise = blame
+    dft = -c diff.external=difft diff

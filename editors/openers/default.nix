@@ -52,7 +52,7 @@ let
     version = "1";
     src = ./Source.swift;
     dontUnpack = true;
-    nativeBuildInputs = [ pkgs.swift ];
+    nativeBuildInputs = [ pkgs.swift pkgs.rcodesign ];
     buildPhase = ''
       swiftc -parse-as-library "$src" -framework AppKit -o Source
     '';
@@ -60,6 +60,9 @@ let
       dir="$out/Applications/Source in Code.app/Contents"
       install -Dm755 Source "$dir/MacOS/Source"
       install -m644 ${pkgs.writeText "Info.plist" plist} "$dir/Info.plist"
+    '';
+    postFixup = ''
+      rcodesign sign "$out/Applications/Source in Code.app"
     '';
   };
   linux = pkgs.runCommand "workstation-document-types" { nativeBuildInputs = [ pkgs.shared-mime-info pkgs.desktop-file-utils ]; } ''

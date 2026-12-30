@@ -70,14 +70,15 @@
   "antigravity": {
     "command": "antigravity-ide",
     "alternatives": ["antigravity"],
-    "config": ".config/Antigravity/User/settings.json",
-    "alternateConfigs": ["Library/Application Support/Antigravity/User/settings.json"],
+    "config": ".config/Antigravity IDE/User/settings.json",
+    "alternateConfigs": ["Library/Application Support/Antigravity IDE/User/settings.json", ".config/Antigravity/User/settings.json", "Library/Application Support/Antigravity/User/settings.json"],
     "mcpConfig": ".gemini/config/mcp_config.json",
     "plugins": "editor extensions and local agent plugins",
     "install": "Nix package: antigravity-ide; vendor distribution on other platforms",
-    "pluginFile": ".antigravity/extensions/extensions.json",
+    "pluginFile": ".antigravity-ide/extensions/extensions.json",
     "pluginFormat": "editor-extensions",
     "pluginSources": [
+      { "path": ".antigravity/extensions/extensions.json", "format": "editor-extensions" },
       { "path": ".gemini/config/plugins", "format": "local-manifests" }
     ]
   },

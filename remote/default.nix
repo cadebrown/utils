@@ -2,6 +2,9 @@
 , rex ? {}
 , zellij ? false
 , manageTmux ? false
+, tmuxEntry ? "xdg"
+, paneKeys ? false
+, allowApplicationClipboard ? false
 , ssh ? {}
 , interactiveShell ? null
 , ghosttyTerminfo ? false
@@ -14,17 +17,28 @@ let
     else { packages = []; files = {}; };
   client = import ./ssh (ssh // { inherit pkgs; });
   shell = import ../shell/interpreter.nix { inherit pkgs; name = interactiveShell; };
-  settings = builtins.readFile ./tmux.conf + lib.optionalString (interactiveShell != null) ''
-    set -g default-shell "${shell.path}"
-  '';
-in {
+  entry = if tmuxEntry == "home" then ".tmux.conf" else ".config/tmux/tmux.conf";
+  settings = builtins.readFile ./tmux.conf
+    + lib.optionalString allowApplicationClipboard "set -s set-clipboard on\n"
+    + lib.optionalString (interactiveShell != null) ''
+      set -g default-shell "${shell.path}"
+    ''
+    + lib.optionalString paneKeys (builtins.readFile ./mux/panes.conf);
+  useKeychain = ssh.macKeychain or false;
+in
+assert builtins.isBool manageTmux && builtins.isBool paneKeys && builtins.isBool allowApplicationClipboard;
+assert builtins.elem tmuxEntry [ "home" "xdg" ];
+{
   packages = [
     pkgs.tmux
     pkgs.mosh
     (pkgs.writeShellApplication {
       name = "ssh-resume";
-      runtimeInputs = [ pkgs.openssh pkgs.mosh ];
-      text = builtins.readFile ./ssh-resume;
+      runtimeInputs = [ pkgs.mosh ] ++ lib.optional (!useKeychain) pkgs.openssh;
+      # Apple's SSH client implements UseKeychain, including Mosh's bootstrap.
+      text = lib.optionalString useKeychain ''
+        PATH="/usr/bin:$PATH"
+      '' + builtins.readFile ./ssh-resume;
     })
   ] ++ terminal.packages ++ alternative.packages
     ++ lib.optional (interactiveShell != null) shell.package
@@ -33,7 +47,7 @@ in {
     ".config/ssh-resume/ssh.conf" = builtins.readFile ./ssh.conf;
     ".config/ssh-resume/tmux.conf" = settings;
   } // lib.optionalAttrs manageTmux {
-    ".config/tmux/tmux.conf" = "source-file ~/.config/ssh-resume/tmux.conf\n";
+    ${entry} = "source-file ~/.config/ssh-resume/tmux.conf\n";
   } // client.files // terminal.files // alternative.files;
   rexPackage = if terminal.packages == [] then null else builtins.head terminal.packages;
   inherit (terminal) homeManager;

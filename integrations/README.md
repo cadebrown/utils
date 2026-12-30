@@ -1,4 +1,4 @@
-# Google Workspace, Cloudflare and local conversation history
+# Google Workspace, Google Cloud, Cloudflare and local conversation history
 
 Import `./integrations` with `{ inherit pkgs; }` to get packages and home-relative file contents. The profile includes the Cloudflare CLI, cloudflared and Memex. The development profile supplies Wrangler. Add `withGoogle = true;` and allow the unfree package named `gwscli` in the consumer's Nixpkgs policy for the Google binary. Hosted Google access works independently. No sign-in, server registration, indexing job or deployment runs during setup.
 
@@ -8,7 +8,7 @@ The profile owns `~/.memex/config.toml`, the guide and discovery files under `~/
 
 Use a connected app for a one-off request it supports. Choose [Google's CLI](https://developers.google.com/workspace/guides/workspace-cli) for local pipelines and schema inspection. Choose [hosted MCP](https://developers.google.com/workspace/guides/configure-mcp-servers) for client-native tool discovery and approvals. Each method has its own authorization state.
 
-**CLI.** Check `gwscli version` and `gwscli drive search_files --schema` offline. For a personal setup, create a Desktop OAuth client with Google's personal onboarding, enable the relevant APIs and MCP services and keep the downloaded client file private. On a machine with a local browser, run the following steps when ready to authorize a Drive search.
+**CLI.** Check `gwscli version` and `gwscli help` offline. The [CLI discovers schemas at runtime](https://developers.google.com/workspace/guides/workspace-cli#discover-commands-and-schemas), so `gwscli drive search_files --schema` can contact Google even though it performs no search. For a personal setup, create a Desktop OAuth client with Google's personal onboarding, enable the relevant APIs and MCP services and keep the downloaded client file private. On a machine with a local browser, run the following steps when ready to authorize a Drive search.
 
 ```sh
 gwscli auth setup --oauth_client_file="$client_file"
@@ -24,6 +24,22 @@ Set `client_file` to the downloaded JSON path first. The last call reads live fi
 1. Configure Google's project and OAuth client for the selected product. Enable both the API and MCP service, set the AI-powered agent option and register the exact callback URI supplied by your client. Google requires a preconfigured client for this flow. Keep client secrets in the client's private credential storage.
 2. Use the listed `/mcp/v1` endpoint with a host that supports [form elicitation](https://developers.google.com/workspace/guides/mcp-elicitation). For an incompatible host, check that service's documented limitations before considering `/mcp/v1self`. People exposes only `/mcp/v1`.
 3. Sign in with minimal [tool scopes](https://developers.google.com/workspace/guides/mcp-server-tools). Confirm access with a permitted read against a known resource. Public discovery alone cannot establish it. For 401/403 check the account, scopes, client settings, enabled services and administrator policy. Disconnect and revoke access separately when retiring the integration.
+
+## Google Cloud
+
+Set `options.integrations.withGoogleCloud = true;` for the [Google Cloud SDK](https://docs.cloud.google.com/sdk/docs/components), including `gcloud` and `bq`, and the Google Cloud skill. This selection is independent of `withGoogle` for Workspace. Use Nix to update the SDK. Try these in a fresh home before choosing an account.
+
+```sh
+gcloud version --format=json
+gcloud run services list --help
+gcloud projects list --help
+gcloud storage ls --help
+bq version
+```
+
+Choose individual [hosted connections](https://docs.cloud.google.com/mcp/supported-products) through `agent-services.nix` when the client supports their sign-in flow. The four service names are `cloud-run`, `cloud-resmgr`, `cloud-storage` and `bigquery`. Cloud Storage uses `/storage/mcp`. A Workspace endpoint has a different URL and a different grant.
+
+The templates supply URLs only. [CLI credentials](https://docs.cloud.google.com/sdk/docs/authorizing), application default credentials and [remote MCP authentication](https://docs.cloud.google.com/mcp/authenticate-mcp) are separate. Google does not support dynamic client registration for these servers. Use a compatible authorized client or the CLI. Keep tokens, billing details, account names and provider grants outside generated files. Review disabled services and permissions with the project owner before changing them.
 
 ## Cloudflare
 
@@ -69,11 +85,13 @@ For a disposable test use `python3 integrations/test_history.py --memex "$(comma
 
 ## Optional agent services
 
+[The isolated Nix server](mcp-nixos.md) uses a hash-pinned wheel set, so Nix and editor queries can run without a Python environment from a previous setup.
+
 The [service directory](agent-services.nix) selects remote URLs and local commands. Pass `services.servers` as the profile's `servers` and add `services.packages` to `extraPackages`. The selection starts empty. Confirm account access separately. The local [Nix](https://github.com/utensils/mcp-nixos), [Lean](https://github.com/oOo0oOo/lean-lsp-mcp) and [Playwright](https://github.com/microsoft/playwright-mcp) commands need their own tools and project prerequisites. The browser launch uses an isolated session. Remote choices include [OpenAI documentation](https://developers.openai.com/learn/docs-mcp), [public code search](https://mcp.grep.app), [DeepWiki](https://docs.devin.ai/work-with-devin/deepwiki-mcp), [Asta](https://allenai.org/asta/resources/mcp), [Hugging Face](https://huggingface.co/mcp) and the providers listed above. Review the [connection report](../agents/connections.md) before authorizing clients. A server declaration grants no permission to send a message or change a resource.
 
 ## Verify and maintain
 
-From this checkout run `sh integrations/test.sh` with Memex, cf, cloudflared and jq on PATH. Add `--google` to require the CLI schema check. Tests create an isolated home and use synthetic transcripts and ingress rules. The optional network discovery check above is separate.
+From this checkout run `sh integrations/test.sh` with Memex, cf, cloudflared and jq on PATH. Add `--google` to check the live Drive schema with gwscli. This requires network access and fails if discovery is unavailable or the response lacks the expected `files` field. The Nix package checks its version, Drive service entry and bundled documents locally. Tests create an isolated home and use synthetic transcripts and ingress rules.
 
 For upgrades review [Memex releases](https://github.com/nicosuave/memex/releases) and [Google CLI changes](https://developers.google.com/workspace/cli/release-notes). Check each platform asset against its release digest when supplied. Inspect the version on the target system and compute each fixed hash with `nix hash file FILE`. Update the version, binary hashes and corresponding license or documentation hashes together in the package recipes. Google's download paths move, so fresh builds can fail after upstream changes. Keep a previous local generation for rollback. The Google binary is for local installation only here. Keep it out of public caches. Its Linux build requires x86-64-v2.
 

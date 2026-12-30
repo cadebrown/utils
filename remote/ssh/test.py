@@ -21,6 +21,9 @@ def render():
         preview = profile {};
         fragment = profile { mode = "fragment"; };
         managed = profile { mode = "managed"; onePasswordHosts = [ "lab" ]; };
+        keychain = if pkgs.stdenv.hostPlatform.isDarwin then profile {
+          mode = "managed"; macKeychain = true; onePasswordHosts = [ "lab" ];
+        } else null;
         isolated = profile { share = false; };
         empty = profile { hosts = []; };
         rejected = builtins.all fails [
@@ -28,7 +31,8 @@ def render():
           { hosts = [ "lab" "lab" ]; } { hosts = [ "bad host" ]; }
           { hosts = [ "-V" ]; } { mode = "invalid"; } { share = "no"; }
           { mode = "fragment"; hosts = []; } { onePasswordHosts = [ "other" ]; }
-        ];
+          { macKeychain = true; } { mode = "managed"; macKeychain = "true"; }
+        ] && (pkgs.stdenv.hostPlatform.isDarwin || fails { mode = "managed"; macKeychain = true; });
       };
     in { mac = test "aarch64-darwin"; linux = test "x86_64-linux"; }
     """
@@ -55,7 +59,7 @@ def check(profiles, platform, temporary):
     assert set(profiles["preview"]) == {desired}
     assert profiles["fragment"] == {desired: profiles["preview"][desired],
                                     fragment: profiles["preview"][desired]}
-    assert profiles["managed"][".ssh/config"] == "Include ~/.ssh/config.d/*\n"
+    assert profiles["managed"][".ssh/config"] == f"Include ~/{fragment}\n"
     assert profiles["managed"][fragment] == profiles["managed"][desired]
     conf.write_text("")
     unrelated = inspect("other")
@@ -88,6 +92,19 @@ def check(profiles, platform, temporary):
                 assert effective["identityagent"].endswith(expected)
             else:
                 assert "identityagent" not in effective
+
+    if platform == "mac":
+        # Parse the generated root and fragment in isolation, even on Linux.
+        keychain = profiles["keychain"]
+        conf.write_text(keychain[fragment])
+        entry = keychain[".ssh/config"]
+        assert entry.index("IgnoreUnknown UseKeychain") < entry.index("UseKeychain yes")
+        root.write_text(entry.replace(f"~/{fragment}", f'"{conf}"'))
+        assert inspect("build")["addkeystoagent"] in {"yes", "true"}
+        assert inspect("lab")["addkeystoagent"] in {"no", "false"}
+        assert "identityagent" not in inspect("other")
+        assert inspect("other")["hostname"] == "other"
+        assert inspect("other")["forwardagent"] == "no"
 
 
 if __name__ == "__main__":

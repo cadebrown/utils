@@ -1,0 +1,6 @@
+{
+  "app_id": 123456,
+  "installation_id": 234567,
+  "owner": "example-org",
+  "key": { "op_reference": "op://Example/GitHub App/private key" }
+}

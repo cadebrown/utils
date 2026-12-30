@@ -1,0 +1,31 @@
+#!/bin/sh
+# Use the installed kernel directly. A missing local installation must never
+# send a computation to another service.
+set -eu
+if [ "$#" -ne 0 ]; then
+  echo 'wolfram-local-mcp accepts MCP messages on stdin and no arguments' >&2
+  exit 64
+fi
+if [ "$(uname -s)" = Darwin ]; then
+  default_kernel="/Applications/Wolfram Engine.app/Contents/Resources/Wolfram Player.app/Contents/MacOS/wolfram"
+  export WOLFRAM_BASE="${WOLFRAM_BASE:-/Library/WolframEngine}"
+  export WOLFRAM_USERBASE="${WOLFRAM_USERBASE:-$HOME/Library/WolframEngine}"
+  export WOLFRAM_LOCALBASE="${WOLFRAM_LOCALBASE:-$HOME/Library/Wolfram/Objects}"
+else
+  default_kernel=$(command -v wolfram || true)
+fi
+kernel=${WOLFRAM_KERNEL:-$default_kernel}
+case "$kernel" in
+  /*) if [ ! -f "$kernel" ] || [ ! -x "$kernel" ]; then kernel=; fi ;;
+  *) kernel= ;;
+esac
+if [ -z "$kernel" ]; then
+  echo 'Local Wolfram kernel unavailable. Set WOLFRAM_KERNEL to the absolute executable path of your licensed installation.' >&2
+  exit 69
+fi
+export MCP_SERVER_NAME=WolframLanguage SUBMIT_USAGE_DATA=false
+# Backticks delimit Wolfram contexts. Keep them literal for the kernel.
+IFS= read -r startup <<'WL'
+PacletSymbol["Wolfram/AgentTools","Wolfram`AgentTools`StartMCPServer"][]
+WL
+exec "$kernel" -run "$startup" -noinit -noprompt

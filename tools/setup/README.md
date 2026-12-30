@@ -29,6 +29,13 @@ run `cargo test --offline --locked -p setup` and
 | `setup motd` | Seven lines for an interactive shell, with width-aware meters and abbreviated source revision |
 | `setup tui` | A live CPU chart and selected package list. Press Tab to switch, arrows or j/k to scroll, Home or End to jump, q or Esc to leave. |
 | `setup tools [filter] [--versions] [--json]` | Selected package names in inventory order. Match a case-insensitive substring. An empty match succeeds. |
+| `setup tools --groups [filter]` | List catalog groups, package counts and external requirements. |
+| `setup tools --group NAME [filter]` | Inspect one group and its packages. |
+| `setup tools --commands [filter]` | Find executable names and their owning packages. |
+| `setup tools --docs [filter]` | Find documentation paths, generated guides and upstream sites. |
+| `setup integrations`, `setup login`, `setup auth` | [Connect accounts and verify identities](../../docs/integrations.md) |
+| `setup github` | [Use an opt-in GitHub App](../../integrations/github/README.md) |
+| `setup services` | [Inspect selected services](../../docs/services.md) |
 | `setup doctor` | Check for usable measurements, a readable inventory, future timestamps and a mismatched running system where comparable. |
 | `setup completions fish` | Write a completion script to stdout. Bash and Zsh use `bash` and `zsh`. |
 | `setup agents list [section] [--find query] [--from file]` | [Search a versioned, declared profile](../../docs/agents.md) |
@@ -45,6 +52,37 @@ For a login banner, invoke `setup motd` only from an interactive shell with
 terminal output. Leave automated commands and file transfers alone. Both
 `status` and `motd` suppress ANSI styles when piped, when `NO_COLOR` is set
 or when `TERM=dumb`. The TUI requires interactive stdin and stdout.
+
+## Tool catalog
+
+Catalog modes read `$XDG_CONFIG_HOME/setup/environment/catalog.json` (or
+`$HOME/.config/setup/environment/catalog.json`), independently of the legacy
+inventory. Use `--from FILE` to select another catalog, and `--json` for
+structured output. Combine `--group NAME` with `--commands` or `--docs` to
+restrict results. Filters are case-insensitive. Quote multiple words, as in
+`setup tools --commands "native compiler"`. Each word can match a command,
+package, description or group. Group names are case-insensitive. Documentation
+paths and URLs are listed without opening them or accessing the network. Missing
+documentation is simply omitted. Catalog files may be symlinks to regular files
+and are limited to 8 MiB. Invalid catalogs and unknown groups are errors.
+
+Exact command or package names appear first in command and documentation
+results. Other matches remain visible. Catalog filters search names,
+descriptions and groups. Use a text search for document contents. JSON
+package rows include their `commands` and `groups` arrays.
+
+For example, this searches ripgrep's installed references from Bash or Zsh.
+
+```sh
+setup tools --docs ripgrep --json |
+  jq -rj '.docs[] | select(.name == "ripgrep") | .docs[] | ., "\u0000"' |
+  xargs -0 -r rg -z -n -m 3 -- 'line number'
+```
+
+Inspect catalog paths before searching an unfamiliar catalog. This searches
+readable files under the reported paths. Compressed manuals and formats not
+readable as text may need their own viewer. `rg` reports unreadable paths and
+returns no matches when the text is absent.
 
 ## Measurements
 

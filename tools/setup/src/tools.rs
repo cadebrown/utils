@@ -1,0 +1,336 @@
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    env, fs,
+    io::{self, Read, Write},
+    path::PathBuf,
+};
+
+const LIMIT: u64 = 8 * 1024 * 1024;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Catalog {
+    schema_version: u64,
+    groups: BTreeMap<String, Group>,
+    packages: BTreeMap<String, Package>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Group {
+    description: String,
+    packages: Vec<String>,
+    #[serde(default)]
+    external: Vec<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Package {
+    version: String,
+    description: String,
+    #[serde(default)]
+    commands: Vec<String>,
+    #[serde(default)]
+    docs: Vec<String>,
+    #[serde(default)]
+    homepage: Option<String>,
+    #[serde(default)]
+    skill: Option<String>,
+    #[serde(default, rename = "hasInput")]
+    has_input: bool,
+}
+
+fn invalid(message: &str) -> io::Error {
+    io::Error::other(message)
+}
+
+fn read_catalog(from: Option<PathBuf>) -> io::Result<Catalog> {
+    let absolute = |key| {
+        env::var_os(key)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
+    let path = from
+        .or_else(|| {
+            absolute("XDG_CONFIG_HOME")
+                .or_else(|| absolute("HOME").map(|p| p.join(".config")))
+                .map(|p| p.join("setup/environment/catalog.json"))
+        })
+        .ok_or_else(|| invalid("Set HOME or XDG_CONFIG_HOME to locate the catalog"))?;
+    let metadata = fs::metadata(&path)
+        .map_err(|e| invalid(&format!("Cannot inspect catalog ({})", e.kind())))?;
+    if !metadata.is_file() {
+        return Err(invalid("Catalog must be a regular file"));
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(LIMIT + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > LIMIT {
+        return Err(invalid("Catalog exceeds 8 MiB"));
+    }
+    // Reject terminal control characters even when escaped in otherwise valid JSON.
+    let value: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|_| invalid("Malformed catalog JSON"))?;
+    fn safe(v: &serde_json::Value) -> bool {
+        match v {
+            serde_json::Value::String(s) => !s.chars().any(char::is_control),
+            serde_json::Value::Array(a) => a.iter().all(safe),
+            serde_json::Value::Object(m) => m
+                .iter()
+                .all(|(k, v)| !k.chars().any(char::is_control) && safe(v)),
+            _ => true,
+        }
+    }
+    if !safe(&value) {
+        return Err(invalid("Catalog contains control characters"));
+    }
+    let catalog: Catalog =
+        serde_json::from_value(value).map_err(|_| invalid("Invalid catalog structure"))?;
+    if catalog.schema_version != 1 {
+        return Err(invalid("Unsupported catalog schema version"));
+    }
+    if catalog
+        .groups
+        .values()
+        .any(|g| g.packages.iter().any(|p| !catalog.packages.contains_key(p)))
+    {
+        return Err(invalid("Catalog group references an unknown package"));
+    }
+    Ok(catalog)
+}
+
+fn matches(query: &str, fields: &[&str]) -> bool {
+    let haystack = fields.join(" ").to_lowercase();
+    query
+        .split_whitespace()
+        .all(|word| haystack.contains(&word.to_lowercase()))
+}
+
+pub fn run(
+    filter: Option<String>,
+    json: bool,
+    groups: bool,
+    group: Option<String>,
+    commands: bool,
+    docs: bool,
+    from: Option<PathBuf>,
+) -> io::Result<bool> {
+    let catalog = read_catalog(from)?;
+    let query = filter.unwrap_or_default();
+    if query.chars().any(char::is_control)
+        || group
+            .as_ref()
+            .is_some_and(|g| g.chars().any(char::is_control))
+    {
+        return Err(invalid("Query contains control characters"));
+    }
+    let selected = if let Some(name) = &group {
+        Some(
+            catalog
+                .groups
+                .iter()
+                .find(|(key, _)| key.to_lowercase() == name.to_lowercase())
+                .map(|(_, group)| group)
+                .ok_or_else(|| invalid("Unknown catalog group"))?,
+        )
+    } else {
+        None
+    };
+    let mut out = io::stdout().lock();
+    if groups {
+        let rows: Vec<_> = catalog
+            .groups
+            .iter()
+            .filter(|(name, group)| {
+                let details = group
+                    .packages
+                    .iter()
+                    .filter_map(|name| {
+                        catalog.packages.get(name).map(|package| {
+                            format!(
+                                "{name} {} {}",
+                                package.description,
+                                package.commands.join(" ")
+                            )
+                        })
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                matches(
+                    &query,
+                    &[
+                        name,
+                        &group.description,
+                        &group.external.join(" "),
+                        &details,
+                    ],
+                )
+            })
+            .collect();
+        if json {
+            let rows: Vec<_> = rows.iter().map(|(name, group)| {
+                serde_json::json!({"name":name,"description":group.description,"count":group.packages.len(),"external":group.external})
+            }).collect();
+            serde_json::to_writer_pretty(
+                &mut out,
+                &serde_json::json!({"schemaVersion":1,"groups":rows}),
+            )?;
+            writeln!(out)?;
+        } else {
+            for (name, group) in rows {
+                write!(
+                    out,
+                    "{name}\t{} packages\t{}",
+                    group.packages.len(),
+                    group.description
+                )?;
+                if !group.external.is_empty() {
+                    write!(out, "\texternal: {}", group.external.join(", "))?;
+                }
+                writeln!(out)?;
+            }
+        }
+        return Ok(true);
+    }
+    let mut command_rows: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut rows = Vec::new();
+    for (name, package) in &catalog.packages {
+        if selected.is_some_and(|g| !g.packages.contains(name)) {
+            continue;
+        }
+        let group_names = catalog
+            .groups
+            .iter()
+            .filter(|(_, g)| g.packages.contains(name))
+            .map(|(n, _)| n.as_str())
+            .collect::<Vec<_>>();
+        let group_text = group_names.join(" ");
+        if commands {
+            for command in &package.commands {
+                if matches(&query, &[command, name, &package.description, &group_text]) {
+                    command_rows
+                        .entry(command.clone())
+                        .or_default()
+                        .insert(name.clone());
+                }
+            }
+        } else if matches(
+            &query,
+            &[
+                name,
+                &package.description,
+                &group_text,
+                &package.commands.join(" "),
+            ],
+        ) {
+            rows.push((name, package, group_names));
+        }
+    }
+    if commands {
+        let mut rows: Vec<_> = command_rows.into_iter().collect();
+        rows.sort_by_key(|(name, packages)| {
+            if name.eq_ignore_ascii_case(&query) {
+                0
+            } else if packages
+                .iter()
+                .any(|package| package.eq_ignore_ascii_case(&query))
+            {
+                1
+            } else {
+                2
+            }
+        });
+        if json {
+            let rows: Vec<_> = rows
+                .iter()
+                .map(|(name, packages)| serde_json::json!({"name":name,"packages":packages}))
+                .collect();
+            serde_json::to_writer_pretty(
+                &mut out,
+                &serde_json::json!({"schemaVersion":1,"commands":rows}),
+            )?;
+            writeln!(out)?;
+        } else {
+            for (name, packages) in rows {
+                writeln!(
+                    out,
+                    "{}\t{}",
+                    name,
+                    packages.into_iter().collect::<Vec<_>>().join(", ")
+                )?;
+            }
+        }
+    } else {
+        rows.sort_by_key(|(name, package, _)| {
+            if name.eq_ignore_ascii_case(&query) {
+                0
+            } else if package
+                .commands
+                .iter()
+                .any(|command| command.eq_ignore_ascii_case(&query))
+            {
+                1
+            } else {
+                2
+            }
+        });
+        if json {
+            let rows: Vec<_> = rows
+                .iter()
+                .map(|(name, package, groups)| {
+                    serde_json::json!({
+                        "name": name,
+                        "version": package.version,
+                        "description": package.description,
+                        "commands": package.commands,
+                        "groups": groups,
+                        "docs": package.docs,
+                        "homepage": package.homepage,
+                        "skill": package.skill,
+                        "hasInput": package.has_input,
+                    })
+                })
+                .collect();
+            let key = if docs { "docs" } else { "packages" };
+            let mut result = serde_json::json!({"schemaVersion":1,"group":group});
+            result[key] = serde_json::json!(rows);
+            if let Some(g) = selected {
+                result["external"] = serde_json::json!(g.external);
+            }
+            serde_json::to_writer_pretty(&mut out, &result)?;
+            writeln!(out)?;
+        } else {
+            if let (Some(name), Some(g)) = (&group, selected) {
+                writeln!(out, "{name}: {}", g.description)?;
+            }
+            for (name, package, _) in rows {
+                writeln!(
+                    out,
+                    "{}\t{}\t{}",
+                    name, package.version, package.description
+                )?;
+                if docs {
+                    for doc in &package.docs {
+                        writeln!(out, "  docs: {doc}")?;
+                    }
+                    if let Some(skill) = &package.skill {
+                        writeln!(out, "  guide: {skill}")?;
+                    }
+                    if package.has_input {
+                        writeln!(out, "  pinned input: {name} (source or release archive)")?;
+                    }
+                    if let Some(homepage) = &package.homepage {
+                        writeln!(out, "  upstream: {homepage}")?;
+                    }
+                }
+            }
+            if let Some(g) = selected
+                && !g.external.is_empty()
+            {
+                writeln!(out, "external: {}", g.external.join(", "))?;
+            }
+        }
+    }
+    Ok(true)
+}

@@ -1,5 +1,14 @@
-{ pkgs, packageNames ? [ ], vendorClients ? [ ], registry ? builtins.fromJSON (builtins.readFile ./registry.json), ... }:
+{ pkgs, packageNames ? [ ], vendorClients ? [ ], trusted ? false, withPreferences ? false, registry ? builtins.fromJSON (builtins.readFile ./registry.json), ... }:
 let
+  extra = import ../agents/power-clients.nix { inherit pkgs trusted; };
+  macApps = pkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "aarch64-darwin") {
+    code-cursor = import ../desktop/macos/managed-apps/cursor.nix { inherit pkgs; };
+    antigravity-ide = import ../desktop/macos/managed-apps/antigravity-ide.nix { inherit pkgs; };
+    inherit (import ../desktop/macos/managed-apps/source-bundles.nix { inherit pkgs; }) zed-editor;
+  };
+  client = name:
+    if name == "grok-build" then pkgs.lib.lowPrio pkgs.grok-build
+    else macApps.${name} or pkgs.${name};
   registryFile = pkgs.writeText "harness-registry.json" (builtins.toJSON registry);
   inspector = pkgs.writeShellApplication {
     name = "harness-inspect";
@@ -12,10 +21,11 @@ let
   };
 in
 {
-  packages = map (name: if name == "grok-build" then pkgs.lib.lowPrio pkgs.grok-build else pkgs.${name}) packageNames ++ [ inspector ]
+  packages = map client packageNames ++ [ inspector ]
     ++ import ./packages { inherit pkgs; enable = vendorClients; };
+  sessionVariables = if withPreferences then extra.sessionVariables else {};
   files = { ".config/agents/harnesses.json" = builtins.toJSON registry; }
-    // pkgs.lib.optionalAttrs (builtins.elem "devin" vendorClients) {
+    // (if withPreferences then extra.files else pkgs.lib.optionalAttrs (builtins.elem "devin" vendorClients) {
       ".config/setup/desired/devin-settings.json" = builtins.toJSON { auto_update = false; } + "\n";
-    };
+    });
 }

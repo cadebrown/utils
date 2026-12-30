@@ -3,7 +3,8 @@ let
   inherit (pkgs) lib;
   services = import ../integrations/agent-services.nix {
     inherit pkgs;
-    enable = [ "openaiDeveloperDocs" "nixos" "lean-lsp" "playwright" ];
+    enable = [ "openaiDeveloperDocs" "nixos" "lean-lsp" "playwright"
+      "cloud-run" "cloud-resmgr" "cloud-storage" "bigquery" ];
   };
   selected = import ./profile.nix {
     inherit pkgs;
@@ -18,6 +19,7 @@ let
         events = { record = true; notify = true; };
       };
       integrations.history.sources = [ "codex" "claude" ];
+      integrations.withGoogleCloud = true;
       development.enable = [ "python" "lean" ];
     };
   };
@@ -37,10 +39,22 @@ assert builtins.length (names catalog.clients) == 15;
 assert builtins.length (names catalog.roles) == 12;
 assert names catalog.servers == names codex.mcp_servers;
 assert codex.mcp_servers.playwright.args == [ "--headless" "--isolated" ];
+assert codex.mcp_servers.cloud-storage == { url = "https://storage.googleapis.com/storage/mcp"; };
+assert codex.mcp_servers.cloud-resmgr == { url = "https://cloudresourcemanager.googleapis.com/mcp"; };
+assert codex.mcp_servers.cloud-run == { url = "https://run.googleapis.com/mcp"; };
+assert codex.mcp_servers.bigquery == { url = "https://bigquery.googleapis.com/mcp"; };
+assert integrated "google-cloud" && builtins.elem pkgs.google-cloud-sdk selected.packages;
+assert !(builtins.elem pkgs.google-cloud-sdk (import ../integrations { inherit pkgs; }).packages);
 assert role.model_reasoning_effort == "high" && !(role ? model) && !(role.mcp_servers ? nixos);
 assert role.mcp_servers.playwright.enabled == false;
 assert catalog.skills ? ty && catalog.skills ? uv;
-assert names selected.skillSources == [ ".claude/skills/ty" ".claude/skills/uv" ];
+assert names selected.skillSources == map (n: ".claude/skills/" + n) [
+  "profile-agents" "profile-core" "profile-data" "profile-extras"
+  "profile-integrations" "profile-lean" "profile-media" "profile-python" "ty" "uv"
+];
+assert catalog.skills ? profile-python && !(catalog.skills ? profile-git);
+assert noAgents.skillSources == {};
+assert lib.hasInfix "setup tools --commands" selected.files.".codex/AGENTS.md";
 assert builtins.all integrated [ "deslop" "blender-batch" "workspace-access" "query-local-data" ];
 assert selected.files ? ".claude/skills/blender-batch/scripts/inventory.py";
 assert !(lib.any (lib.hasPrefix ".agents/skills/") (names selected.files));

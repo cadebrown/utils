@@ -1,4 +1,5 @@
-{ pkgs, theme ? {}, acceleration ? "cpu", workstation ? false, ...
+{ pkgs, theme ? {}, acceleration ? "cpu", workstation ? false, trusted ? false,
+  autoApproveTools ? false, remotePlatforms ? {}, extensionMode ? "catalog", ...
 }@args:
 let
   inherit (pkgs) lib;
@@ -9,9 +10,16 @@ let
   excluded = args.exclude or [];
   extensions = builtins.filter (row: builtins.elem row.group groups
     && !(builtins.elem row.id excluded) && (row.group != "CUDA" || acceleration == "cuda")) catalog;
+  pinned = import ./pinned.nix { inherit pkgs; entries = extensions; };
+  extensionDirectory = if extensionMode == "managed" then ".vscode/extensions"
+    else ".config/setup/vscode-extensions";
   template = ".config/setup/templates";
   json = value: builtins.toJSON value + "\n";
   shared = {
+    "update.mode" = "none";
+    "extensions.autoCheckUpdates" = false;
+    "extensions.autoUpdate" = false;
+    "window.autoDetectColorScheme" = false;
     "editor.fontFamily" = "'${style.mono}', 'Symbols Nerd Font Mono', monospace";
     "editor.fontSize" = 14;
     "editor.wordWrap" = "on";
@@ -33,9 +41,16 @@ let
     "terminal.integrated.defaultProfile.osx" = "zsh";
     "terminal.integrated.defaultProfile.linux" = "zsh";
   };
-  code = shared // {
-    "update.mode" = "none";
-    "extensions.autoUpdate" = false;
+  approval = lib.optionalAttrs autoApproveTools { "chat.tools.global.autoApprove" = true; };
+  code = shared // approval // lib.optionalAttrs (remotePlatforms != {}) {
+    "remote.SSH.remotePlatform" = remotePlatforms;
+    "remote.SSH.useLocalServer" = true;
+    "remote.SSH.showLoginTerminal" = false;
+    "remote.SSH.defaultExtensions" = [ "leanprover.lean4" ];
+  } // {
+    # The pinned Code schema uses strings. The two forks still accept booleans.
+    "extensions.autoUpdate" = "off";
+    "workbench.preferredDarkColorTheme" = style.vscode;
     "workbench.colorTheme" = style.vscode;
     "lean4.alwaysAskBeforeInstallingLeanVersions" = true;
     "python.languageServer" = "None";
@@ -47,6 +62,10 @@ let
     "rust-analyzer.server.path" = "rust-analyzer";
     "clangd.path" = "clangd";
     "C_Cpp.intelliSenseEngine" = "disabled";
+    "platformio-ide.useBuiltinPIOCore" = false;
+    "platformio-ide.useBuiltinPython" = false;
+    "platformio-ide.customPATH" = "${pkgs.platformio}/bin";
+    "platformio-ide.autoRebuildAutocompleteIndex" = false;
     "cmake.configureOnOpen" = false;
     "latex-workshop.latex.autoBuild.run" = "never";
     "nix.enableLanguageServer" = true;
@@ -63,10 +82,18 @@ let
     };
   };
 in
+assert builtins.elem extensionMode [ "catalog" "staged" "managed" ];
+assert extensionMode == "catalog" || workstation;
+assert builtins.isBool autoApproveTools && (!autoApproveTools || trusted);
+assert builtins.all (name: builtins.match "[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}" name != null
+  && builtins.elem remotePlatforms.${name} [ "linux" "macOS" "windows" ]) (builtins.attrNames remotePlatforms);
 assert builtins.elem untrustedFiles [ "newWindow" "open" "prompt" ];
 assert builtins.all (name: builtins.any (row: row.group == name) catalog) groups;
 assert builtins.all (name: builtins.any (row: row.id == name) catalog) excluded;
 {
+  sources = lib.optionalAttrs (extensionMode != "catalog") {
+    "${extensionDirectory}" = pinned.directory;
+  };
   packages = [ pkgs.helix ] ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.duti
     ++ lib.optionals workstation [ pkgs.vscode (import ./openers { inherit pkgs; }).package ];
   files = {
@@ -121,11 +148,16 @@ assert builtins.all (name: builtins.any (row: row.id == name) catalog) excluded;
       formatter = { command = "nixfmt" }
     '';
     "${template}/vscode-settings.json" = json code;
-    "${template}/vscode-extensions.json" = json extensions;
+    "${template}/vscode-extensions.json" =
+      json (if extensionMode == "catalog" then extensions else pinned.manifest);
   } // lib.optionalAttrs workstation {
-    "${template}/cursor-settings.json" = json shared;
-    "${template}/antigravity-settings.json" = json shared;
-    "${template}/zed-settings.json" = json {
+    "${template}/cursor-settings.json" = json (shared // {
+      "cursor.composer.queueMessageDefaultBehavior" = "steer";
+      "cursor.composer.queueManualSendBehavior2" = "steer";
+      "cursor.composer.shouldChimeAfterChatFinishes" = true;
+    });
+    "${template}/antigravity-settings.json" = json (shared // approval);
+    "${template}/zed-settings.json" = json ({
       ui_font_family = style.font;
       buffer_font_family = style.mono;
       buffer_font_size = 14;
@@ -133,7 +165,12 @@ assert builtins.all (name: builtins.any (row: row.id == name) catalog) excluded;
       telemetry = { diagnostics = false; metrics = false; };
       auto_install_extensions = { lean4 = true; "tokyo-night" = true; };
       theme = style.zed;
-      languages.Lean.semantic_tokens = "combined";
-    };
+      languages."Lean 4".semantic_tokens = "combined";
+      terminal = { font_family = style.mono; shell.program = "${pkgs.zsh}/bin/zsh"; };
+    } // lib.optionalAttrs autoApproveTools {
+      agent.tool_permissions.default = "allow";
+    } // lib.optionalAttrs (remotePlatforms != {}) {
+      ssh_connections = map (host: { inherit host; }) (builtins.attrNames remotePlatforms);
+    });
   };
 }

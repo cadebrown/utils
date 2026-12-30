@@ -2,13 +2,15 @@
   pkgs,
   skillRoots ? [ ".agents" ".claude" ],
   withGoogle ? false,
+  withGoogleCloud ? false,
   history ? {},
   ...
 }:
 let
   skills = import ../nix/skills.nix {
     roots = skillRoots;
-    entries = lib.genAttrs [ "workspace-access" "cloudflare-dev" "conversation-search" ] (name: {
+    entries = lib.genAttrs ([ "workspace-access" "cloudflare-dev" "conversation-search" ]
+      ++ lib.optional withGoogleCloud "google-cloud") (name: {
       "SKILL.md" = builtins.readFile (./skills + "/${name}/SKILL.md");
     });
   };
@@ -21,7 +23,8 @@ in
     pkgs.cf
     pkgs.cloudflared
     memex
-  ] ++ lib.optional withGoogle (pkgs.callPackage ./gwscli.nix { });
+  ] ++ lib.optional withGoogle (pkgs.callPackage ./gwscli.nix { })
+    ++ lib.optional withGoogleCloud pkgs.google-cloud-sdk;
 
   history = selection // { package = memex; };
   files = {

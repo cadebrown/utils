@@ -1,0 +1,14 @@
+# Operating-system and editor debris
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+Desktop.ini
+*~
+*.swp
+*.swo
+
+# Local environment files; templates such as .env.example stay visible.
+.env
+.env.local
+.env.*.local

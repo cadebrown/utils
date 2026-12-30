@@ -1,7 +1,7 @@
-{ preferences, servers }:
+{ preferences, servers, trusted ? false }:
 let
   inherit (builtins) all attrNames concatStringsSep elem filter isAttrs isList
-    isString listToAttrs map mapAttrs match toJSON;
+    isString isBool listToAttrs map mapAttrs match toJSON;
   only = allowed: attrs: all (key: elem key allowed) (attrNames attrs);
   variable = name: isString name && match "[A-Za-z_][A-Za-z0-9_]*" name != null;
   reference = name: "$" + "{${name}}";
@@ -58,9 +58,20 @@ let
   };
 in
 assert only [ "codex" "claude" "pi" ] preferences;
-assert !(preferences ? pi) || (only [ "shellPath" ] preferences.pi
+assert !(preferences ? pi) || (isAttrs preferences.pi
+  && only [ "shellPath" "theme" "defaultProvider" "defaultModel" "defaultThinkingLevel" "defaultProjectTrust" "terminal" ] preferences.pi
   && isString (preferences.pi.shellPath or null)
-  && match "/[^[:cntrl:]]+/bash" preferences.pi.shellPath != null);
+  && match "/[^[:cntrl:]]+/bash" preferences.pi.shellPath != null
+  && (!(preferences.pi ? theme) || elem preferences.pi.theme [ "system" "light" "dark" ])
+  && (preferences.pi ? defaultProvider) == (preferences.pi ? defaultModel)
+  && (!(preferences.pi ? defaultProvider) || (isString preferences.pi.defaultProvider && preferences.pi.defaultProvider != ""
+    && isString preferences.pi.defaultModel && preferences.pi.defaultModel != ""))
+  && (!(preferences.pi ? defaultThinkingLevel) || elem preferences.pi.defaultThinkingLevel [ "off" "minimal" "low" "medium" "high" "xhigh" "max" ])
+  && (!(preferences.pi ? defaultProjectTrust) || (elem preferences.pi.defaultProjectTrust [ "ask" "never" "always" ]
+    && (preferences.pi.defaultProjectTrust != "always" || trusted)))
+  && (!(preferences.pi ? terminal) || (isAttrs preferences.pi.terminal
+    && only [ "showTerminalProgress" ] preferences.pi.terminal
+    && (!(preferences.pi.terminal ? showTerminalProgress) || isBool preferences.pi.terminal.showTerminalProgress))));
 assert !(codex ? mcp_servers) && !(claude ? mcpServers);
 assert all (name: validServer name servers.${name}) (attrNames servers);
 {

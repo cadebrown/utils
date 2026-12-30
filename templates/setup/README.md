@@ -18,3 +18,19 @@ through `just agents-diff`, `just agents-skills` and `just agents-connections` w
 the platform as their argument. These compare with the local user, even if
 the target platform differs. A review finding gives exit status 1. No agent
 is started. Do not commit the generated catalog.
+
+
+## Read the selected tool environment
+
+Start with `just plan`. To build the documentation and command index for the local platform from the committed export, run these commands. This can build the selected tools too.
+
+```sh
+folder=$(python3 systems/export.py)
+system=$(nix eval --impure --raw --expr builtins.currentSystem)
+library=$(nix build --no-link --no-update-lock-file --print-out-paths "path:$folder#documentation.$system")
+just tools --from "$library/catalog.json" --groups
+just tools --from "$library/catalog.json" --commands rg
+just tools --from "$library/catalog.json" --docs ripgrep
+```
+
+For a package with a fixed input, `nix build --no-link --no-update-lock-file --print-out-paths "path:$folder#packageInputs.$system.ripgrep"` retrieves that input without installing it. It may be a source tree, source tarball or binary release. See the [environment guide](../../docs/environment.md) for examples.

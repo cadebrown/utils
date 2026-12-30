@@ -2,6 +2,11 @@
 , clipboardHistory ? false
 , clipboard ? {}
 , sections ? [ "baseline" ]
+, finderList ? null
+, releaseShortcuts ? []
+, nativeRex ? false
+, claudeDesktop ? false
+, inspectFinderSidebar ? false
 , macos ? {}
 , linuxOptions ? {}
 , workstation ? false
@@ -17,7 +22,7 @@ let
   linux = pkgs.stdenv.hostPlatform.isLinux;
   style = import ./theme.nix theme;
   shell = import ../shell/interpreter.nix { inherit pkgs; name = interactiveShell; };
-  apps = import ./macos (builtins.removeAttrs macos [ "rules" "thaw" "screenCount" ] // {
+  apps = import ./macos (builtins.removeAttrs macos [ "rules" "thaw" "screenCount" "managedApps" ] // {
     inherit pkgs interactiveShell; theme = style;
   });
   keymap = import ./render.nix {
@@ -45,6 +50,13 @@ assert !workstation || interactiveShell != null;
 {
   packages = lib.optional (interactiveShell != null) shell.package
     ++ lib.optionals (!linux) ([ pkgs.omniwm pkgs.terminal-notifier ] ++ apps.packages)
+    ++ lib.optional (!linux && inspectFinderSidebar) (import ./macos/sidebar { inherit pkgs; })
+    ++ lib.optionals (!linux && (macos.managedApps or false)) (
+      let bundle = import ./macos/managed-apps { inherit pkgs; };
+      in [ bundle.chatgpt bundle.claude bundle.tailscale
+        (import ../development/groups/studio/peekaboo.nix { inherit pkgs; })
+        (import ../development/groups/studio/nsight-systems.nix { inherit pkgs; })
+      ])
     ++ (if workstation then complete.packages else lib.optionals linux basic);
   files = {
     ".config/setup/keys.json" = keymap.guide;
@@ -61,9 +73,17 @@ assert !workstation || interactiveShell != null;
     '';
   } else apps.files // {
     ".config/setup/templates/omniwm-settings.luau" = keymap.omniwm;
-  }) // lib.optionalAttrs workstation complete.files;
+  }) // lib.optionalAttrs workstation complete.files // lib.optionalAttrs (!linux && claudeDesktop) {
+    ".config/setup/templates/claude-desktop-settings.json" =
+      builtins.toJSON (import ./macos/claude-desktop.nix) + "\n";
+  };
   homeManager = if workstation then complete.homeManager else {};
   systemModule = if workstation then complete.systemModule else {};
-  darwinDefaults = lib.recursiveUpdate
-    (import ./darwin.nix { inherit sections; }) (if linux then {} else apps.darwinDefaults);
+  darwinDefaults = let
+    base = import ./darwin.nix { inherit sections finderList; };
+    selected = (lib.optionalAttrs (releaseShortcuts != []) {
+      "com.apple.symbolichotkeys".AppleSymbolicHotKeys = import ./macos/symbolic.nix releaseShortcuts;
+    }) // lib.optionalAttrs nativeRex (import ./macos/rex-preferences.nix { inherit pkgs; theme = style; }).domains;
+  in if linux then base else lib.recursiveUpdate (lib.recursiveUpdate base apps.darwinDefaults)
+    { CustomUserPreferences = selected; };
 }

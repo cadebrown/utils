@@ -1,6 +1,7 @@
 {
   pkgs,
   trusted ? false,
+  nativeDelegation ? false,
   tools ? [ ],
   preferences ? { },
   servers ? { },
@@ -38,7 +39,7 @@ let
         hooks = (preferences.claude.hooks or {}) // (builtins.fromJSON hooks.${hookPath}).hooks;
       };
     };
-  desired = import ./settings.nix { inherit servers; preferences = configured; };
+  desired = import ./settings.nix { inherit servers trusted; preferences = configured; };
   stopFiles = if active then hooks else {
     ".config/setup/desired/codex-hooks.json" = "{}\n";
   };
@@ -77,7 +78,8 @@ let
 
     ## Delegation
 
-    When allowed, use an independent role for work that benefits from parallel investigation or a second check. Handle a small direct operation yourself. Give each worker a question, inputs, ownership boundary and acceptance check. Avoid overlapping edits. Review the results and resolve contradictions before reporting them. Only worker may delegate further, to named leaves in one additional layer. Scale concurrency to the independent work, available resources and client limits.
+    When allowed, use an independent role for work that benefits from parallel investigation or a second check. Handle a small direct operation yourself. Give each worker a question, inputs, ownership boundary and acceptance check. Avoid overlapping edits. Review the results and resolve contradictions before reporting them. Scale concurrency to the independent work, available resources and client limits.
+    ${if nativeDelegation then "Each specialist can delegate independent work when the client permits. Carry the original scope, constraints and effort through every level. Check for an existing worker before spawning another and integrate each result." else "Only worker may delegate further, to named leaves in one additional layer."}
     ${concatStringsSep "\n" (map (name: "- ${name} — ${roles.${name}.description}") names)}
   '';
   client = title: guidance: shared + delegation + ''
@@ -120,17 +122,21 @@ let
   roleFiles = name:
     let
       role = roles.${name};
-      limit = text: if role.inspect then text else "";
-      prompt = role.prompt + limit " Inspect only. Do not modify files or run state-changing operations."
-        + (if name == "worker" then "" else " You are a leaf. Do not delegate.")
-        + " Stay within the parent's assignment. Do not commit, activate changes or write to external services.";
+      limit = text: if role.inspect && !nativeDelegation then text else "";
+      leaf = !nativeDelegation && name != "worker";
+      prompt = role.prompt
+        + (if role.inspect then " Inspect only. Do not modify files or run state-changing operations." else "")
+        + (if nativeDelegation then " Delegate independent subtasks when useful and verify the combined result. Preserve the scope and permissions of your assignment."
+           else if leaf then " You are a leaf. Do not delegate."
+           else " Delegate to named specialists one level below you and keep their assignments separate.")
+        + " Stay within the parent's assignment. Do not commit, activate changes or write to external services without explicit authorization.";
       header = ''
         ---
         name: ${name}
         description: ${toJSON role.description}
         model: inherit
       '';
-      claudeLimits = if name == "worker" then "" else "disallowedTools: Agent\n";
+      claudeLimits = if leaf then "disallowedTools: Agent\n" else "";
       claudeTools = "Read, Glob, Grep" + (if name == "researcher" then ", WebSearch, WebFetch" else "");
     in [
       (file ".codex/agents/${name}.toml" (''
@@ -156,10 +162,11 @@ let
        assert !(opts ? model) || builtins.match "[A-Za-z0-9_./-]+" opts.model != null;
        assert !(opts ? effort) || builtins.elem opts.effort [ "low" "medium" "high" "xhigh" "max" ];
        assert !(opts ? servers) || builtins.all (s: builtins.hasAttr s servers) opts.servers;
-       model + effort + (if name == "worker" then "" else "[agents]\nenabled = false\n")
+       model + effort + (if nativeDelegation || name == "worker" then "" else "[agents]\nenabled = false\n")
        + concatStringsSep "" (map (s: "[mcp_servers.${toJSON s}]\nenabled = false\n") disabled);
 in
 assert builtins.isBool trusted;
+assert builtins.isBool nativeDelegation && (!nativeDelegation || trusted);
 assert builtins.all (name: builtins.hasAttr name roles) (attrNames roleSettings);
 assert builtins.isString extraContext;
 assert builtins.all (s: builtins.match "[a-zA-Z0-9_.+-]+" s != null) (capabilities ++ [ system acceleration ]);

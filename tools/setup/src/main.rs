@@ -5,14 +5,19 @@ mod display;
 mod eval;
 mod events;
 mod extensions;
+mod github;
 mod harness;
+mod integrations;
 mod keys;
 mod merge;
 mod openers;
 mod ownership;
 mod review;
+mod services;
 mod settings;
 mod state;
+mod statusline;
+mod tools;
 mod tui;
 
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
@@ -37,6 +42,10 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Act as a GitHub App on one selected repository
+    Github(github::Github),
+    /// Inspect or manage selected machine services and infrastructure
+    Services(services::Services),
     /// Show hardware, load and local configuration evidence
     Status {
         #[arg(long)]
@@ -46,14 +55,31 @@ enum Command {
     Motd,
     /// Watch CPU activity and browse selected tools
     Tui,
-    /// List selected tools, optionally matching part of a name
+    /// Search selected packages or the local tool catalog
     Tools {
+        /// Case-insensitive filter; catalog modes match all whitespace-separated words
         filter: Option<String>,
         /// Include package versions declared by the profile
         #[arg(long)]
         versions: bool,
+        /// Emit structured JSON
         #[arg(long)]
         json: bool,
+        /// List catalog groups
+        #[arg(long, conflicts_with_all = ["group", "commands", "docs", "versions"])]
+        groups: bool,
+        /// Restrict the catalog to a group
+        #[arg(long, conflicts_with = "versions")]
+        group: Option<String>,
+        /// List commands from the catalog
+        #[arg(long, conflicts_with_all = ["docs", "versions"])]
+        commands: bool,
+        /// List documentation from the catalog
+        #[arg(long, conflicts_with = "versions")]
+        docs: bool,
+        /// Read a specific catalog file (requires a catalog mode)
+        #[arg(long)]
+        from: Option<std::path::PathBuf>,
     },
     /// Look up desktop shortcuts or export a searchable offline guide
     Keys(keys::Options),
@@ -63,8 +89,20 @@ enum Command {
     Settings(settings::Options),
     /// Review local VS Code extensions and install missing selections
     Extensions(extensions::Options),
-    /// Check local inventory, system measurements and generation consistency
-    Doctor,
+    /// Inspect local inventory, accounts and machine services
+    Doctor {
+        /// Explicitly check providers and service endpoints
+        #[arg(long)]
+        check: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// List online accounts or verify selected integrations
+    Integrations(integrations::Integrations),
+    /// Inspect, authorize or use selected account integrations
+    Auth(integrations::Auth),
+    /// Walk through account sign-in in the selected order
+    Login(integrations::Login),
     /// Inspect clients, discover capabilities, check evaluations or review preferences
     #[command(subcommand)]
     Agents(AgentCommand),
@@ -89,6 +127,8 @@ struct Inspector {
 
 #[derive(Subcommand)]
 enum AgentCommand {
+    /// Format a Claude Code status line event from stdin
+    Statusline,
     /// Compare proposed MCP connections with user settings without starting a client
     Connections(connections::Options),
     /// Accept a local completion hook on stdin
@@ -132,8 +172,7 @@ fn output_json(value: &impl Serialize) -> io::Result<()> {
     writeln!(out)
 }
 
-fn doctor(s: &Status) -> io::Result<bool> {
-    let mut out = io::stdout().lock();
+fn machine_checks(s: &Status, mut out: impl io::Write) -> io::Result<bool> {
     let mut ok = true;
     let mut check = |pass: bool, message: &str| {
         ok &= pass;
@@ -182,17 +221,35 @@ fn doctor(s: &Status) -> io::Result<bool> {
 
 fn run(command: Command) -> io::Result<bool> {
     match command {
+        Command::Github(args) => github::run(args).map_err(io::Error::other)?,
+        Command::Services(args) => services::run(args).map_err(io::Error::other)?,
         Command::Status { json: true } => output_json(&Status::collect(&mut System::new()))?,
         Command::Status { json: false } | Command::Motd => {
             let status = Status::collect(&mut System::new());
             display::print(&status, matches!(command, Command::Motd))?;
         }
-        Command::Doctor => return doctor(&Status::collect(&mut System::new())),
+        Command::Doctor { check, json } => {
+            return integrations::doctor(&Status::collect(&mut System::new()), check, json);
+        }
+        Command::Integrations(args) => return integrations::list(args),
+        Command::Auth(args) => return integrations::auth(args),
+        Command::Login(args) => return integrations::login(args),
         Command::Tools {
             filter,
             json,
             versions,
+            groups,
+            group,
+            commands,
+            docs,
+            from,
         } => {
+            if groups || group.is_some() || commands || docs {
+                return tools::run(filter, json, groups, group, commands, docs, from);
+            }
+            if from.is_some() {
+                return Err(io::Error::other("--from requires a catalog mode"));
+            }
             let mut inv = inventory().map_err(io::Error::other)?.ok_or_else(|| {
                 io::Error::other("Missing setup/inventory.json in the user config directory")
             })?;
@@ -241,6 +298,7 @@ fn run(command: Command) -> io::Result<bool> {
             return harness::run(true, o.json, o.home, o.registry);
         }
         Command::Agents(AgentCommand::Connections(o)) => return connections::run(o),
+        Command::Agents(AgentCommand::Statusline) => return statusline::run(),
         Command::Agents(AgentCommand::Event(o)) => return events::run(o),
         Command::Agents(AgentCommand::Usage(o)) => return events::usage(o),
         Command::Agents(AgentCommand::Skills(o)) => return ownership::run(o),

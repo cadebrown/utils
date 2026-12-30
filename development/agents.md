@@ -5,7 +5,9 @@ Select both `agents` and `development` in a profile. Each development group cont
 ```nix
 {
   enable = [ "agents" "development" ];
-  options.development.enable = [ "python" "web" "native" "languageTools" "ruby" "systemverilog" ];
+  options.development.enable = [
+    "python" "web" "native" "languageTools" "languageExtras" "publishing" "ruby" "systemverilog"
+  ];
 }
 ```
 
@@ -51,6 +53,12 @@ To stop using either preview, close the session and launch normally. To change t
 | `ruby` | Optional Ruby and [Ruby LSP](https://shopify.github.io/ruby-lsp/editors.html). Launch in the project’s Ruby and Bundler environment. The server can create `.ruby-lsp/` and install gems for its [composed bundle](https://shopify.github.io/ruby-lsp/composed-bundle.html). |
 | `systemverilog` | Optional [svls](https://github.com/dalance/svls/tree/v0.2.14) provides lint diagnostics for `.sv`, `.svh`, `.v` and `.vh`. It does not provide elaboration or symbol navigation. Configure include paths and defines in `.svls.toml`. Omit this group if `.v` identifies a different language. |
 | `languageTools` | Optional Nix, shell, YAML, TOML, Starlark, protobuf and Terraform support through nixd, bash-language-server, yaml-language-server, [Taplo](https://taplo.tamasfe.dev/cli/usage/language-server.html), [Starpls](https://github.com/withered-magic/starpls), [Protols](https://github.com/coder3101/protols) and [terraform-ls](https://github.com/hashicorp/terraform-ls/blob/main/docs/USAGE.md). Project tools such as Bazel and Terraform are separate. |
+| `languageExtras` | [Marksman](https://github.com/artempyanykh/marksman) handles Markdown and [sqls](https://github.com/sqls-server/sqls) handles SQL. [nil](https://github.com/oxalica/nil) handles Nix only when `languageTools` is absent. With both groups enabled, nixd owns `.nix` regardless of group order. |
+| `languageExtras` | [Dockerfile](https://github.com/rcjsuen/dockerfile-language-server) and [Just](https://github.com/terror/just-lsp) servers match suffixes such as `image.dockerfile` and `build.just`. Bare `Dockerfile` and `justfile` names have no extension. Use the project’s own checks for those files. |
+| `languageExtras` | The [VS Code servers](https://github.com/NixOS/nixpkgs/blob/f4b8fa8a823ecf1d03837dc35ddc407cd65b441e/pkgs/by-name/vs/vscode-langservers-extracted/package.nix) cover HTML, CSS, SCSS, Less, JSON and JSONC. For JavaScript or TypeScript linting, run the project’s own ESLint command with its pinned plugins. |
+| `publishing` | [TeXLab](https://github.com/latex-lsp/texlab) handles LaTeX and BibTeX. [Tinymist](https://github.com/Myriad-Dreamin/tinymist) handles Typst. [Harper](https://writewithharper.com/docs/integrations/language-server) checks English prose in Quarto Markdown (`.qmd`) and takes ordinary Markdown only when Marksman is absent. A prose check does not execute Quarto chunks. |
+
+**SQL limitation.** The profile supplies no database credentials. On Apple silicon, sqls 0.2.48 formatted a query offline but reported `close of closed channel` on shutdown. The [exit notification handler](https://github.com/sqls-server/sqls/blob/v0.2.48/internal/handler/handler.go#L198-L204) and [process cleanup](https://github.com/sqls-server/sqls/blob/v0.2.48/main.go#L119-L125) both stop the worker. For a client that requires a clean exit, omit `sqls` from a separate copy of its preview.
 
 ## Verify
 
@@ -59,3 +67,5 @@ Run `uv run development/test-agents.py` from the repository root. The test uses 
 Add `--clients` with Claude Code, OpenCode 1.19.5, clangd, TypeScript 7, Ruff and ty on `PATH`. A disposable home isolates the CLI probes. The test initializes Claude’s plugin manager without a model request and checks each registered server. It then verifies the merged OpenCode configuration and requests diagnostics for deliberately invalid C++, TypeScript and Python files. This exercises four servers. Registration alone does not confirm runtime behavior for the others.
 
 Use `--extra-clients` for those checks plus Ruby LSP and svls. This needs `ruby-lsp`, `bundle` and `svls` on `PATH`. The Ruby probe locks an empty bundle locally to avoid fetching gems.
+
+Add `--formats` with the `languageExtras` and `publishing` commands on `PATH` to check six more OpenCode diagnostics. The samples include an unknown Docker instruction, an undefined Just variable, a trailing JSON comma, mismatched LaTeX environments, an unknown Typst variable and repeated prose in a Quarto document.

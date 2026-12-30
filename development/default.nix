@@ -1,6 +1,7 @@
 {
   pkgs,
   acceleration ? "cpu",
+  fullDocs ? true,
   enable ? [
     "python"
     "rust"
@@ -21,6 +22,11 @@ let
   inherit (pkgs) lib;
   host = pkgs.stdenv.hostPlatform;
   llvm = pkgs.llvmPackages;
+  # ccache/ccache#1834: Clang 23 adds SDKSettings.json to macOS dependency
+  # files. Keep the exact upstream assertions and scope Clang 22 to this build.
+  compilerCache = if host.system == "aarch64-darwin" && pkgs.ccache.version == "4.14.4"
+    then pkgs.ccache.override { stdenv = pkgs.llvmPackages_22.stdenv; }
+    else pkgs.ccache;
   selected = name: builtins.elem name enable;
   cuda = acceleration == "cuda";
   pythonEnv = import ./python.nix { inherit pkgs acceleration; };
@@ -46,6 +52,8 @@ let
     done
   '';
 
+  additions = import ./groups { inherit pkgs acceleration fullDocs; };
+  baseGuides = import ../nix/guidebook.nix;
   groups = {
     python = [
       python pkgs.uv pkgs.ruff pkgs.ty
@@ -67,11 +75,12 @@ let
       '')
     ];
     web = with pkgs; [
-      nodejs_26 pnpm typescript typescript-language-server
+      (nodejs_26 // { workstationReference = nodejs-slim_26; })
+      pnpm typescript typescript-language-server
       vitejs wrangler biome
     ];
     native = with pkgs; [
-      cmake ninja meson pkg-config ccache neocmakelsp cppcheck asm-lsp
+      cmake ninja meson pkg-config compilerCache neocmakelsp cppcheck asm-lsp
       # llvm-config is split out of the main LLVM tools output.
       llvm.clang llvm.clang-tools llvm.llvm llvm.llvm.dev llvm.lld llvm.lldb llvm.mlir
       samply
@@ -116,8 +125,19 @@ let
     systemverilog = [ pkgs.svls ];
     webExtras = with pkgs; [ deno bun ];
     rustExtras = with pkgs; [ cargo-semver-checks cargo-public-api cargo-mutants cargo-zigbuild ];
-  };
+  } // lib.mapAttrs (_: group: group.packages) additions;
 
+  guides = lib.genAttrs enable (name:
+    (additions.${name} or baseGuides.${name}) // {
+      packages = groups.${name};
+      external = (additions.${name}.external or [])
+        ++ lib.optional (name == "swift" && host.isDarwin) "Apple developer tools (Swift, SourceKit-LSP)"
+        ++ lib.optional (name == "rust") "rustup toolchain and rust-analyzer component"
+        ++ lib.optional (name == "lean") "Elan toolchain and project-local Mathlib cache"
+        ++ lib.optional (name == "julia") "LanguageServer.jl in a dedicated Julia environment"
+        ++ lib.optional (name == "languageTools") "Terraform or OpenTofu for project-specific features"
+        ++ lib.optional (name == "native" && cuda) "NVIDIA driver compatible with the selected CUDA runtime";
+    });
   files = lib.optionalAttrs (selected "native") {
     ".config/setup/toolchains/llvm.cmake" = ''
       set(CMAKE_C_COMPILER "${llvm.clang}/bin/clang")
@@ -138,14 +158,12 @@ assert lib.assertMsg (lib.all (name: builtins.hasAttr name groups) enable)
   "Unknown development group. Choose from ${lib.concatStringsSep ", " (builtins.attrNames groups)}";
 {
   inherit groups files enable;
+  inherit guides;
+  servers = if selected "serviceTools" then additions.serviceTools.servers else {};
+
   pythonLibraries = if selected "python" then pythonEnv.names else [];
   packages = lib.concatMap (name: groups.${name}) (lib.unique enable);
-  external = lib.optional (selected "swift" && host.isDarwin) "Apple developer tools (Swift, SourceKit-LSP)"
-    ++ lib.optional (selected "rust") "rustup toolchain and rust-analyzer component"
-    ++ lib.optional (selected "lean") "Elan toolchain and project-local Mathlib cache"
-    ++ lib.optional (selected "julia") "LanguageServer.jl in a dedicated Julia environment"
-    ++ lib.optional (selected "languageTools") "Bazel and Terraform for project-specific language features"
-    ++ lib.optional cuda "NVIDIA driver compatible with the selected CUDA runtime";
+  external = lib.unique (lib.concatMap (name: guides.${name}.external) enable);
 } // lib.optionalAttrs (cuda && selected "native") {
   cudaShell = (pkgs.mkShell.override { stdenv = pkgs.cudaPackages.backendStdenv; }) {
     nativeBuildInputs = [ pkgs.cmake pkgs.ninja pkgs.cudaPackages.cuda_nvcc ];
