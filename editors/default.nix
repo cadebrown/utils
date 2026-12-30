@@ -1,5 +1,6 @@
 { pkgs, theme ? {}, acceleration ? "cpu", workstation ? false, trusted ? false,
-  autoApproveTools ? false, remotePlatforms ? {}, extensionMode ? "catalog", ...
+  autoApproveTools ? false, remotePlatforms ? {}, extensionMode ? "catalog",
+  withOnePassword ? false, ...
 }@args:
 let
   inherit (pkgs) lib;
@@ -9,6 +10,7 @@ let
   groups = args.groups or (lib.unique (map (row: row.group) catalog));
   excluded = args.exclude or [];
   extensions = builtins.filter (row: builtins.elem row.group groups
+    && (row.id != "1password.op-vscode" || withOnePassword)
     && !(builtins.elem row.id excluded) && (row.group != "CUDA" || acceleration == "cuda")) catalog;
   pinned = import ./pinned.nix { inherit pkgs; entries = extensions; };
   extensionDirectory = if extensionMode == "managed" then ".vscode/extensions"
@@ -84,6 +86,8 @@ let
 in
 assert builtins.elem extensionMode [ "catalog" "staged" "managed" ];
 assert extensionMode == "catalog" || workstation;
+assert builtins.isBool withOnePassword && (!withOnePassword || extensionMode != "catalog")
+  || throw "withOnePassword requires a staged or managed workstation extension set";
 assert builtins.isBool autoApproveTools && (!autoApproveTools || trusted);
 assert builtins.all (name: builtins.match "[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}" name != null
   && builtins.elem remotePlatforms.${name} [ "linux" "macOS" "windows" ]) (builtins.attrNames remotePlatforms);

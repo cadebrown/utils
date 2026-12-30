@@ -1,11 +1,12 @@
-# Fixed Marketplace releases missing from the pinned nixpkgs catalog.
+# Fixed Marketplace releases and aliases for the pinned nixpkgs catalog.
 { pkgs }:
 let
   inherit (pkgs) lib;
   marketplace = pkgs.vscode-utils.extensionFromVscodeMarketplace;
 in
 {
-  # The nixpkgs attribute has a different name from the Marketplace ID.
+  # The lookup normalizes IDs to lowercase. Preserve the upstream publisher.
+  "1password.op-vscode" = pkgs.vscode-extensions."1Password".op-vscode;
   "platformio.platformio-ide" = pkgs.vscode-extensions.platformio.platformio-vscode-ide;
   "tintinweb.graphviz-interactive-preview" = marketplace {
     publisher = "tintinweb";

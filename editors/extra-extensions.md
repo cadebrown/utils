@@ -4,6 +4,7 @@
 
 | ID | Version | VS Code engine | License | Release |
 | --- | --- | --- | --- | --- |
+| 1Password.op-vscode | 1.0.5 | ^1.66.0 | [MIT](https://github.com/1Password/op-vscode/blob/v1.0.5/LICENSE) | [Official release](https://github.com/1Password/op-vscode/releases/tag/v1.0.5) |
 | tintinweb.graphviz-interactive-preview | 0.3.5 | ^1.20.2 | GPL-3.0 | [Marketplace](https://marketplace.visualstudio.com/items?itemName=tintinweb.graphviz-interactive-preview) |
 | github.vscode-pull-request-github | 0.188.0 | ^1.151.0 | MIT | [Marketplace](https://marketplace.visualstudio.com/items?itemName=GitHub.vscode-pull-request-github) |
 | sumneko.lua | 3.19.4 | ^1.86.0 | MIT | [Marketplace](https://marketplace.visualstudio.com/items?itemName=sumneko.lua) |

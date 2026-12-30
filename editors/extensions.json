@@ -4,6 +4,7 @@
   {"id":"ms-vscode.remote-explorer","group":"Everyday","purpose":"Browse configured remote targets."},
   {"id":"github.vscode-pull-request-github","group":"Everyday","purpose":"Read a review beside its diff."},
   {"id":"anthropic.claude-code","group":"Everyday","purpose":"Use Claude Code in the editor with an independently authenticated account."},
+  {"id":"1password.op-vscode","group":"Everyday","purpose":"Work with 1Password secret references using the local desktop app and CLI."},
   {"id":"enkia.tokyo-night","group":"Everyday","purpose":"Provide the Tokyo Night color theme."},
   {"id":"mechatroner.rainbow-csv","group":"Data","purpose":"Color delimited columns in CSV and TSV source."},
   {"id":"tamasfe.even-better-toml","group":"Data","purpose":"TOML validation and completion with Taplo."},
