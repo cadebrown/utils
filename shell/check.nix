@@ -28,18 +28,23 @@ in pkgs.runCommand "workstation-shell-check" {
   bash -n "$HOME/.bashrc"
   zsh -n "$HOME/.zshrc"
   fish -n "$HOME/.config/fish/config.fish"
+  # Ignore host startup files that replace the build PATH on nix-darwin.
+  # Load the generated user files explicitly for Bash and Fish.
   # Require the hooked widgets and native completions, even if a later
   # successful statement would mask a failed source.
-  zsh -ic 'whence -w y && (( $+functions[_setup] && $+functions[_zsh_highlight] && $+functions[_zsh_autosuggest_start] && $+functions[enable-fzf-tab] ))'
-  ${pkgs.bashInteractive}/bin/bash --noprofile --rcfile "$HOME/.bashrc" -ic 'type y && complete -p setup && type _comp_initialize'
-  fish -ic 'functions -q y; and abbr -q gst; and complete -C "setup " | string match -q "agents*"'
+  zsh -dic 'whence -w y && (( $+functions[_setup] && $+functions[_zsh_highlight] && $+functions[_zsh_autosuggest_start] && $+functions[enable-fzf-tab] ))'
+  ${pkgs.bashInteractive}/bin/bash --noprofile --norc -ic '
+    source "$HOME/.bashrc" && [[ "$(type -P setup)" -ef "${setup}/bin/setup" ]] &&
+      type y && complete -p setup && type _comp_initialize
+  '
+  fish --no-config -ic 'source "$HOME/.config/fish/config.fish"; and functions -q y; and abbr -q gst; and complete -C "setup " | string match -q "agents*"'
   nu --config ${file nuConfig} -i -c 'if ((which y | is-empty) or (which z | is-empty) or ("setup agents list" not-in (scope commands | get name))) { error make {msg: "Missing Nushell integration"} }'
   ${pkgs.lib.optionalString (rexPackage != null) ''
     export REX_AUTOSTART=0
     ${rexPackage}/bin/rex version
-    zsh -ic 'whence -w _rex'
-    ${pkgs.bashInteractive}/bin/bash --noprofile --rcfile "$HOME/.bashrc" -ic 'complete -p rex'
-    fish -ic 'functions -q __rex_perform_completion'
+    zsh -dic 'whence -w _rex'
+    ${pkgs.bashInteractive}/bin/bash --noprofile --norc -ic 'source "$HOME/.bashrc" && complete -p rex'
+    fish --no-config -ic 'source "$HOME/.config/fish/config.fish"; and functions -q __rex_perform_completion'
   ''}
   ssh-resume --help
   touch "$out"
