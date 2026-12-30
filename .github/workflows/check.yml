@@ -23,6 +23,9 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - run: nix flake check --no-update-lock-file --no-build
+      - name: Exercise a private virtual display and document registrations
+        if: runner.os == 'Linux'
+        run: nix build --no-link --no-update-lock-file -L .#checks.x86_64-linux.clipboard .#checks.x86_64-linux.document-types
       - run: nix develop --no-update-lock-file -c just check
       - run: nix develop --no-update-lock-file -c just desktop-check
       - run: nix develop --no-update-lock-file -c just agents-check
@@ -32,9 +35,6 @@ jobs:
       - name: Validate niri with clipboard history off and on
         if: runner.os == 'Linux'
         run: nix build --no-link --no-update-lock-file .#checks.x86_64-linux.niri
-      - name: Exercise a private virtual display and document registrations
-        if: runner.os == 'Linux'
-        run: nix build --no-link --no-update-lock-file -L .#checks.x86_64-linux.clipboard .#checks.x86_64-linux.document-types
       - name: Check native utilities with synthetic inputs
         if: runner.os == 'macOS'
         run: bash desktop/macos/test-native

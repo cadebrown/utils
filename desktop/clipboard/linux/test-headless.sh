@@ -2,6 +2,8 @@
 # Invoke through the sandboxed derivation, never in a desktop session.
 set -euo pipefail
 [[ ${SETUP_VIRTUAL_DISPLAY:-} == 1 && $HOME == "$TMPDIR/home" && ${QT_QPA_PLATFORM:-} == xcb ]] || exit 2
+# Emit only synthetic test names and step numbers on failure.
+trap 'echo "Clipboard fixture failed at line $LINENO" >&2' ERR
 workstation-clipboard serve &
 server=$!
 q() { copyq --session=workstation "$@"; }

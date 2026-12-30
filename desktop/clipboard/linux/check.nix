@@ -11,6 +11,8 @@ in pkgs.runCommand "clipboard-fixture" {
   mkdir -m700 -p "$HOME" "$XDG_RUNTIME_DIR"
   unset WAYLAND_DISPLAY
   export SETUP_VIRTUAL_DISPLAY=1
-  xvfb-run -a dbus-run-session -- bash ${./test-headless.sh}
+  # NixOS installs /etc/dbus-1 at system activation. A Nix builder only
+  # has the package's own session configuration.
+  xvfb-run -a dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- bash ${./test-headless.sh}
   touch "$out"
 ''
