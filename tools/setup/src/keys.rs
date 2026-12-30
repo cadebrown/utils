@@ -9,6 +9,7 @@ use std::{
 
 const DEFAULTS: &str = include_str!("../../../desktop/bindings.json");
 const REX: &str = include_str!("../../../desktop/rex-bindings.json");
+const WORKSTATION: &str = include_str!("../../../desktop/workstation-bindings.json");
 const GUIDE: &str = include_str!("../../../desktop/guide.html");
 
 #[derive(Args)]
@@ -27,6 +28,9 @@ pub struct Options {
     /// Use the Rex-first Mac shortcut preset with a separate Ghostty shortcut
     #[arg(long, conflicts_with = "from")]
     rex: bool,
+    /// Show the workstation preset with fresh windows, quick terminal and clipboard history
+    #[arg(long, conflicts_with_all = ["from", "rex"])]
+    workstation: bool,
     /// Read a profile's rendered keys.json in place of the built-in catalog
     #[arg(long)]
     from: Option<PathBuf>,
@@ -160,7 +164,7 @@ pub fn run(opts: Options) -> io::Result<bool> {
         Guide::parse(&text, true)?
     } else {
         let mut guide = Guide::parse(DEFAULTS, false)?;
-        if opts.rex {
+        if opts.rex || opts.workstation {
             let index = guide
                 .bindings
                 .iter()
@@ -169,6 +173,15 @@ pub fn run(opts: Options) -> io::Result<bool> {
             guide
                 .bindings
                 .splice(index..=index, Guide::parse(REX, false)?.bindings);
+        }
+        if opts.workstation {
+            for row in Guide::parse(WORKSTATION, false)?.bindings {
+                if let Some(slot) = guide.bindings.iter_mut().find(|b| b.action == row.action) {
+                    *slot = row;
+                } else {
+                    guide.bindings.push(row);
+                }
+            }
         }
         guide
     };

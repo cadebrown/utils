@@ -9,6 +9,7 @@
 
 # Shared behavior
 - [Compose a workstation](profile.md)
+- [Desktop and editors](desktop.md)
 - [Keybindings](keys.md)
 - [Shells and remote sessions](sessions.md)
 - [Settings, versions and status](state.md)

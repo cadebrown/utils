@@ -35,7 +35,7 @@ assert custom.darwinDefaults == {
 assert mouse.schemes == [{
   "if".device.category = "mouse";
   pointer.disableAcceleration = true;
-  scrolling = { distance.vertical = "30px"; reverse.vertical = true; };
+  scrolling = { distance = { vertical = "24px"; horizontal = "24px"; }; reverse.vertical = true; };
 }];
 assert (profile { linearMouse = true; }).darwinDefaults == {
   NSGlobalDomain."com.apple.swipescrolldirection" = true;

@@ -1,0 +1,19 @@
+# Use subsecond capture names because niri writes the requested path asynchronously.
+case "${1:-}" in
+  display) action=screenshot-screen ;;
+  window) action=screenshot-window ;;
+  selection) action=screenshot ;;
+  *) echo 'Usage: workstation-capture display|window|selection' >&2; exit 2 ;;
+esac
+umask 077
+folder="$HOME/Pictures/Screenshots"
+mkdir -p -- "$folder"
+if [[ -L "$folder" || -L "$HOME/Pictures" ]]; then
+  echo "Refusing to save screenshots through a symbolic link" >&2
+  exit 1
+fi
+# The compositor writes asynchronously. A nanosecond suffix keeps a canceled
+# selection from leaving behind a placeholder or directory.
+file="$folder/shot_$(date +%Y%m%d_%H%M%S_%N).png"
+[[ ! -e "$file" && ! -L "$file" ]] || { echo 'Filename already in use' >&2; exit 1; }
+exec niri msg action "$action" --path "$file"

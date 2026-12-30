@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Build the real executables. Run only synthetic entrypoints, no recording,
+# system pasteboard access, app launches or settings writes.
+set -euo pipefail
+build=$(mktemp -d)
+trap 'rm -rf -- "$build"' EXIT
+swiftc -parse-as-library desktop/macos/capture/Capture.swift -o "$build/workstation-capture"
+swiftc -parse-as-library -D TESTING desktop/macos/capture/{Capture,Test}.swift -o "$build/capture-fixture"
+"$build/capture-fixture"
+swiftc -parse-as-library desktop/clipboard/mac/Clipboard.swift -o "$build/workstation-clipboard"
+swiftc -parse-as-library -D CLIPBOARD_TEST desktop/clipboard/mac/{Clipboard,Tests}.swift -o "$build/clipboard-fixture"
+"$build/clipboard-fixture"
+swiftc -parse-as-library editors/openers/Source.swift -o "$build/Source"
+swiftc -parse-as-library -D TESTING editors/openers/{Source,Test}.swift -o "$build/source-fixture"
+"$build/source-fixture"
+swiftc -typecheck editors/openers/Probe.swift
+for script in desktop/macos/automation/scripts/*; do sh -n "$script"; done

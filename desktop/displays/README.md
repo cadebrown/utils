@@ -1,0 +1,7 @@
+# Numbered niri workspaces by display
+
+This opt-in adapter targets niri 26.04. Define named workspaces `"1"` through `"9"` in niri first. Import `homeManager` from `default.nix`; pass `outputs = [ "main-output" "second-output" "third-output" ];` to rank known output names. Names are examples, not hardware defaults. Active unranked outputs follow in logical x/y order; rotation does not change an output's identity. With no ranking, logical x/y order determines the groups. Only the first three active outputs receive numbered workspaces.
+
+One output holds all nine workspaces; two hold 1–3 and 4–9; three hold 1–3, 4–6 and 7–9. Other workspaces are untouched. The service subscribes to niri's workspace event stream and rechecks active output names on workspace topology events. It moves the nine by their IPC IDs only at startup and when the active output set changes. Ordinary workspace movement does not trigger a rearrangement. A display layout change with the same output names also does not rearrange workspaces. To reapply after changing ranking or manually moving a workspace, restart the user service. Disable or stop the service to retain manual placement; niri's normal disconnect behavior then applies.
+
+The adapter fails visibly if IPC fails or any of the nine configured names is absent; systemd retries on failure. Run `python3 -m unittest discover -s desktop/displays` for synthetic transition and failure checks. This does not activate the module, and a real niri hotplug test is still needed.

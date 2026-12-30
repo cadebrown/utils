@@ -57,6 +57,65 @@ let
       ActivityMonitor = { OpenMainWindow = true; ShowCategory = 100; SortColumn = "CPUUsage"; SortDirection = 0; IconType = 5; };
       WindowManager = { EnableTilingByEdgeDrag = false; EnableTopTilingByEdgeDrag = false; EnableTilingOptionAccelerator = false; EnableTiledWindowMargins = false; EnableStandardClickToShowDesktop = false; GloballyEnabled = false; };
     };
+    # Keep cosmetic choices separate from login agents, accessibility grants,
+    # backup policy and destructive-action warnings.
+    navigation = {
+      NSGlobalDomain = {
+        "com.apple.springing.delay" = 0.2;
+        NSStatusItemSpacing = 8;
+        NSStatusItemSelectionPadding = 6;
+      };
+      menuExtraClock.ShowDate = 0;
+      CustomUserPreferences = {
+        NSGlobalDomain = {
+          NSToolbarTitleViewRolloverDelay = 0.0;
+          NSBrowserColumnAnimationSpeedMultiplier = 0.0;
+          NSDocumentRevisionsWindowTransformAnimation = false;
+          QLPanelAnimationDuration = 0.0;
+          NSAutomaticTextCompletionEnabled = false;
+          WebAutomaticSpellingCorrectionEnabled = false;
+        };
+        "com.apple.finder" = { DisableAllAnimations = true; ShowRecentTags = false; };
+        "com.apple.desktopservices" = { DSDontWriteNetworkStores = true; DSDontWriteUSBStores = true; };
+        "com.apple.ActivityMonitor".UpdatePeriod = 2;
+      };
+    };
+    editor-tools.CustomUserPreferences = {
+      "com.apple.TextEdit" = { RichText = false; PlainTextEncoding = 4; PlainTextEncodingForWrite = 4; };
+      "com.apple.dt.Xcode" = {
+        ShowBuildOperationDuration = true;
+        IDEIndexerActivityShowNumericProgress = true;
+        DVTTextEditorTrimWhitespaceOnlyLines = true;
+        DVTTextShowPageGuide = true;
+        DVTTextPageGuideLocation = 100;
+        IDEFileExtensionDisplayMode = 1;
+      };
+    };
+    menu-tools.CustomUserPreferences = {
+      "org.hammerspoon.Hammerspoon" = {
+        MJShowDockIconKey = false;
+        MJKeepConsoleOnTopKey = false;
+        HSUploadCrashData = false;
+      };
+      "eu.exelban.Stats" = {
+        CombinedModules = true;
+        dockIcon = false;
+        CPU_state = true;
+        CPU_widget = "mini";
+        GPU_state = true;
+        GPU_widget = "mini";
+        RAM_state = true;
+        RAM_widget = "mini";
+        Network_state = true;
+        Network_widget = "speed";
+        Sensors_state = false;
+        Disk_state = false;
+        Battery_state = false;
+        Bluetooth_state = false;
+        Clock_state = false;
+        Remote_state = false;
+      };
+    };
     finder-pathbar.finder.ShowPathbar = true;
     finder-navigation.finder = {
       NewWindowTarget = "Home";

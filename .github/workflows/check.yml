@@ -32,5 +32,11 @@ jobs:
       - name: Validate niri with clipboard history off and on
         if: runner.os == 'Linux'
         run: nix build --no-link --no-update-lock-file .#checks.x86_64-linux.niri
+      - name: Exercise a private virtual display and document registrations
+        if: runner.os == 'Linux'
+        run: nix build --no-link --no-update-lock-file -L .#checks.x86_64-linux.clipboard .#checks.x86_64-linux.document-types
+      - name: Check native utilities with synthetic inputs
+        if: runner.os == 'macOS'
+        run: bash desktop/macos/test-native
       - run: nix build --no-update-lock-file .#setup
       - run: ./result/bin/setup status --json | jq -e 'has("schemaVersion")'

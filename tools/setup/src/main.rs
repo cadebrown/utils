@@ -4,11 +4,14 @@ mod delegate;
 mod display;
 mod eval;
 mod events;
+mod extensions;
 mod harness;
 mod keys;
 mod merge;
+mod openers;
 mod ownership;
 mod review;
+mod settings;
 mod state;
 mod tui;
 
@@ -54,6 +57,12 @@ enum Command {
     },
     /// Look up desktop shortcuts or export a searchable offline guide
     Keys(keys::Options),
+    /// Review or restore the applications used to open local documents
+    Openers(openers::Options),
+    /// Compare and reconcile writable application settings
+    Settings(settings::Options),
+    /// Review local VS Code extensions and install missing selections
+    Extensions(extensions::Options),
     /// Check local inventory, system measurements and generation consistency
     Doctor,
     /// Inspect clients, discover capabilities, check evaluations or review preferences
@@ -222,6 +231,9 @@ fn run(command: Command) -> io::Result<bool> {
         Command::Tui => tui::run()?,
         Command::Review(args) => return review::run(args),
         Command::Keys(args) => return keys::run(args),
+        Command::Openers(args) => return openers::run(args),
+        Command::Settings(args) => return settings::run(args),
+        Command::Extensions(args) => return extensions::run(args),
         Command::Agents(AgentCommand::Doctor(o)) => {
             return harness::run(false, o.json, o.home, o.registry);
         }

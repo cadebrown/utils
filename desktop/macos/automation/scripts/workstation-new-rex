@@ -1,0 +1,6 @@
+#!/bin/sh
+# @raycast.schemaVersion 1
+# @raycast.title New Rex Window
+# @raycast.mode silent
+set -eu
+exec /usr/bin/osascript -e 'tell application "Rex" to perform "client.window.new"'

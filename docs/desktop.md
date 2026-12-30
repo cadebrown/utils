@@ -1,0 +1,119 @@
+# Desktop and editors
+
+Press **F12** to bring a shell over the current work. Press it again to return to the editor. Use **Mod + Return** for an independent window and **Mod + B** for a new Chrome window. Mod is right Option on macOS and Super on Linux. Firefox stays available.
+
+See the complete preset before installing anything.
+
+```sh
+just keys --workstation F12
+just keys --workstation --html > workstation.html
+```
+
+![The offline guide filtered to F12 on both desktops](review/workstation-quick.png)
+
+[Phone view](review/workstation-phone.png) · [Keybinding conventions](keys.md) · [Shells and remote sessions](sessions.md)
+
+## What stays together
+
+| Displays | Primary | Secondary | Third |
+| --- | --- | --- | --- |
+| One | 1–9 | | |
+| Two | 1–3 | 4–9 | |
+| Three | 1–3 | 4–6 | 7–9 |
+
+Use Mod plus a digit to follow a workspace. Add Shift to move a whole column. Left walks down a stack before crossing left. Right walks up before crossing right. Up and Down change workspaces. Control with Up or Down moves one window inside its stack. Brackets join or split a column. Page Up and Page Down change displays. Add Shift to move the column to that display's active workspace.
+
+The [niri session](https://niri-wm.github.io/niri/Configuration%3A-Named-Workspaces.html) gives each number a stable name. The display service uses the compositor's event stream and workspace IDs. Explicit output names rank first, followed by logical position. On macOS, [OmniWM](https://github.com/OmniNull/OmniWM/tree/v0.9.5) owns the three roles. The script reads the displays holding workspaces 1 and 4 and folds the last group onto the second display when the third is absent. Its commands are directional. Use **Arrange numbered workspaces** to retry after fullscreen or a display transition. A moved column may return at a different horizontal position.
+
+## Select the preset
+
+Use the [profile](profile.md) with a package policy that permits the chosen applications. This example selects the shared theme and a desktop with a local clipboard history. Omit `clipboardHistory` to leave persistent capture off. The desktop's launch commands assume the Rex selection for the Mac. Keep the same shell for ordinary terminals and the remote profile.
+
+```nix
+let
+  theme = { font = "Ubuntu"; mono = "Ubuntu Mono"; opacity = 0.90; };
+  profile = {
+    enable = [ "desktop" "editors" "remote" ];
+    options = {
+      remote = { rex.enable = true; interactiveShell = "zsh"; };
+      desktop = {
+        inherit theme;
+        workstation = true;
+        clipboardHistory = true;
+        clipboard = { maxItems = 1000; hours = 72; };
+        macos = {
+          linearMouse = true;
+          screenshotDirectory = "~/Pictures/Screenshots";
+        };
+      };
+      editors = { inherit theme; workstation = true; };
+    };
+  };
+  plan = utils.lib.mkProfile (profile // { inherit pkgs; });
+in {
+  imports = [ utils.homeManagerModules.default plan.desktopHome plan.remoteHome ];
+  workstation = { enable = true; inherit profile; };
+}
+```
+
+Import `plan.desktopSystem` in NixOS as well. On Darwin use `plan.darwinDefaults` for the selected system defaults. Keep the system session import separate from Home Manager. The workstation requires suitable unfree allowances for Chrome, VS Code and Rex. The Mac also uses Raycast and Firefox's binary release. Permission for one package should be scoped to that package.
+
+Override swatches in `theme` with `#rrggbb` strings. The editor keys `vscode`, `helix` and `zed` take native theme names. A system appearance change cannot install a missing editor theme. Set `linuxOptions.outputs` only after identifying your physical outputs. The optional `macos.rules` accepts a bundle ID and a layout or first workspace.
+
+## One owner for each shortcut
+
+| Action | macOS | Linux |
+| --- | --- | --- |
+| Fresh terminal and browser | Hammerspoon asks Rex and Chrome for a new window | niri starts standalone Foot or Chrome with a new window |
+| Quick terminal | Hammerspoon calls [Rex's toggle action](https://www.superlogical.com/rex/docs/reference/mac-actions) | niri calls [Ghostty's Wayland toggle](https://ghostty.org/docs/install/release-notes/1-4-0) |
+| Application search | Raycast on Command + Space, OmniWM palette on right Option + Space | Fuzzel on Super + Space |
+| Switch windows | AltTab on left Option + Tab, native Command + Tab for apps | niri focus and overview |
+| Screenshot | Command + Shift + 3 for the main screen, 4 for a selection or window | Super + Shift + S for a selection, Control + Print for a screen, Alt + Print for a window |
+
+The Apple shortcuts require releasing the corresponding system shortcuts before enabling the adapter. Command + Shift + 5 starts an interactive recording. Captures go under Pictures/Screenshots. A still is copied and saved in its requested format. A recording stays on disk. The commands never watch a folder. Closing the capture panel does not remove a screenshot already saved.
+
+On the Mac, set the [Rex Quick Terminal Window](https://www.superlogical.com/rex/docs/reference/mac-settings) to the active window's display, 100% width and height and 10% transparency. Keep its built-in shortcut clear and auto-hide off. Read `rex-interface.txt` in the template directory for the selected values. Linux places Ghostty on the pointer display and moves the pointer with focus. Test a second press, held keys, pointer position and shell continuity. F12 takes precedence over editor and browser actions. Use the editor's Go to Definition command or Command/Control-click.
+
+## Clipboard choices
+
+**Mod + P** opens history when selected. Select one or more entries, copy, then paste in the target app. Some destinations accept only the first selected item. macOS uses a local AppKit picker. Linux uses an isolated [CopyQ session](https://copyq.readthedocs.io/en/latest/sessions.html). Disable any other history collector, including a launcher's clipboard feature. Selection alone does not add terminal text.
+
+```sh
+workstation-clipboard pause
+workstation-clipboard resume
+workstation-clipboard purge
+```
+
+The policy caps history at 1,000 entries and targets 72 hours. The Mac also caps individual entries at 8 MiB and total stored content at 64 MiB. CopyQ prunes at startup, before opening through the shortcut and every five minutes while running. Expiry is a housekeeping rule. A powered-off machine, old snapshot, another app's history or a backup can retain copies longer.
+
+The Mac skips concealed, transient and autogenerated pasteboards and checks foreground app exclusions, including 1Password. An app can copy in the background. Linux relies on [CopyQ's secret marker handling](https://copyq.readthedocs.io/en/latest/security.html). Ordinary code, API tokens, private messages and screenshots may have no marker. Pause before handling sensitive material. History is local, readable by the same user and unencrypted at the application layer. Purge clears that history, leaving the active clipboard, saved screenshots and other stores alone. No SSH or device sync is configured.
+
+## Review an editor
+
+```sh
+setup extensions diff
+setup settings diff --app vscode
+setup openers diff --json
+```
+
+Review the extension publishers and licenses. `setup extensions apply` installs only missing local VS Code IDs. It does not remove, force updates or automatically install into remote hosts. Existing extensions and their dependencies can overlap. Keep one owner per task.
+
+| Task | Selection and trade-off |
+| --- | --- |
+| Proofs and notebooks | [Lean 4](https://github.com/leanprover/vscode-lean4), Jupyter, Quarto, LaTeX Workshop and Tinymist. Check the project toolchain or kernel before running anything. |
+| Python | [ty](https://docs.astral.sh/ty/editors/) owns navigation and types. [Ruff](https://docs.astral.sh/ruff/editors/settings/) owns formatting and linting. Check older Pylance and Flake8 settings for duplicate diagnostics. |
+| Rust, LLVM and GPU | rust-analyzer, CodeLLDB, [clangd](https://clangd.llvm.org/installation), CMake Tools and [MLIR](https://github.com/llvm/vscode-mlir). Nsight joins CUDA profiles. Keep Microsoft debugging tools if needed with their IntelliSense engine disabled. |
+| Data | Rainbow CSV and TOML/YAML support for source. Use Data Wrangler, SQLite Viewer and Hex Editor for explicit inspection. A native workbook or project bundle stays with its app. |
+| Web and tooling | Astro, MDX, Playwright, Markdown, Go, Lua, WGSL, nixd, GitHub reviews, Remote SSH and container tools. Prefer project pins and use [VS Code profiles](https://code.visualstudio.com/docs/configure/profiles) when a workspace requires different providers. |
+
+The catalog is selectable by `options.editors.groups` and individual IDs in `options.editors.exclude`. Choosing a group does not pin Marketplace releases. Check installed versions in `setup extensions diff --json`. Separate the local client, remote extension host and project language server.
+
+`setup settings diff` compares the previous accepted template, current file and proposed values. Review each conflict before running `setup settings apply --app vscode`. On a first conflict, choose the preferred value in the template or app. A subsequent diff must be clean of conflicts before applying. Close the editor first. The tool preserves local-only changes, refuses unknown symlinks, and treats Luau and Lua scripts as whole files. `setup settings rollback` restores the latest application if no one has edited its results. Recover an interrupted application with rollback before retrying. Home Manager files and nix-darwin defaults follow their native ownership model.
+
+The default for unfamiliar files is a separate restricted window. Set `options.editors.untrustedFiles = "open"` to use the current window. That choice lets an unfamiliar file share a trusted window. Check [Workspace Trust](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust) separately for new folders.
+
+`setup openers apply` is a separate action. It registers document types, never all binaries or folders. The Mac probe asks Launch Services about temporary sample URLs. On systems where Apple's transport type lists **only .ts**, TypeScript wins for that extension, including a real video named that way. Use Open With for such a video. A type shared with other movie extensions stays untouched. On Linux an extension-specific MIME rule gives `*.ts` priority. Inspect other files sharing the same registration. `setup openers rollback` preserves later manual changes. Mac recovery restores the sampled application as an explicit default and cannot reconstruct every old role or inheritance rule.
+
+## Acceptance and recovery
+
+Keep a working login and a known-good generation. Try the session in a disposable account first. Confirm login, lock after ten minutes, displays off after fifteen, lock before sleep and wake, then an authorization prompt, file picker, video call and audio. On a Mac review Accessibility, Automation, capture permissions and existing login items. Test new windows with the app closed and already running on another workspace. Move the middle column of a three-column layout away and back. Test docking, resolution, fullscreen and screen sharing. Disable new shortcut owners before restoring old ones. A successful parser or evaluation cannot verify these physical interactions.
