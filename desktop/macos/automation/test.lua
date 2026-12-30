@@ -26,9 +26,8 @@ assert(not callback(event(0x20,{},36))); assert(not callback(event(0x60,{},36)))
 assert(not callback(event(0x40,{cmd=true},36))); assert(callback(event(0x40,{},11)))
 eq(launches[2][1],'/tmp/bin/workstation-new-chrome')
 bindings['4'](); eq(launches[3][1],'/tmp/capture'); eq(launches[3][2][1],'selection')
-bindings.f12()
-eq(launches[4][1],"/usr/bin/osascript")
-assert(launches[4][2][2]:find("client.quick_terminal.toggle",1,true))
+assert(not bindings.f12, "F12 belongs to Rex")
+eq(#launches,3)
 module.stop()
 -- Exercise the complete IPC route with synthetic responses; no shell or app is run.
 local calls, alerts, current, changed = {}, {}, state(), false

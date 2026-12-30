@@ -135,15 +135,7 @@ function M.start(options)
     return false
   end):start()
   M.captureBindings = {}
-  -- Bind once here. Global shortcuts kept in Rex or another terminal would
-  -- compete with this binding. A normal Rex launch is an independent action.
-  M.quick = hs.hotkey.bind({}, "f12", function()
-    local task = hs.task.new("/usr/bin/osascript", function(code, _, err)
-      if code ~= 0 then warn("Rex quick terminal failed: " .. (err or "")) end
-    end, {"-e", 'tell application "Rex" to perform "client.quick_terminal.toggle"'})
-    if not task or not task:start() then warn("Cannot toggle Rex quick terminal") end
-  end)
-  if not M.quick then warn("Release F12 in other applications and reload") end
+  -- Rex receives F12 directly so it can give its quick panel keyboard focus.
   if options.captureCommand then
     for _, item in ipairs({{'3','display'}, {'4','selection'}, {'5','record'}}) do
       local mode = item[2]
@@ -159,7 +151,6 @@ function M.start(options)
 end
 function M.stop()
   if M.tap then M.tap:stop(); M.tap = nil end
-  if M.quick then M.quick:delete(); M.quick = nil end
   for _, binding in ipairs(M.captureBindings or {}) do binding:delete() end
   M.captureBindings = {}
 end

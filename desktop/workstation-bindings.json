@@ -1,7 +1,7 @@
 [
   {"group":"Launch","action":"Open terminal","macos":["Right Option+Return"],"owner":"automation","linux":["Super+Return"],"niri":"spawn \"foot\"","flags":"repeat=false","note":"Open a fresh Rex window on macOS or a standalone Foot window on Linux."},
   {"group":"Launch","action":"Open browser","macos":["Right Option+B"],"owner":"automation","linux":["Super+B"],"niri":"spawn \"google-chrome-stable\" \"--new-window\" \"chrome://newtab/\"","flags":"repeat=false","note":"Request a new Chrome window here. Switch apps to revisit an existing window."},
-  {"group":"Launch","action":"Toggle quick terminal","macos":["F12"],"owner":"automation","linux":["F12"],"flags":"repeat=false","niri":"spawn \"ghostty\" \"+toggle-quick-terminal\"","note":"Rex on macOS, Ghostty on Wayland. Press again to hide the same session. Release old F12 bindings first."},
+  {"group":"Launch","action":"Toggle quick terminal","macos":["F12"],"owner":"Rex","linux":["F12"],"flags":"repeat=false","niri":"spawn \"ghostty\" \"+toggle-quick-terminal\"","note":"Rex on macOS, Ghostty on Wayland. Press again to hide the same session. Release old F12 bindings first."},
   {"group":"Launch","action":"Search applications","macos":["Command+Space"],"owner":"Raycast","note":"Raycast. Release the Spotlight shortcut before assigning it."},
   {"group":"Launch","action":"Switch windows","macos":["Option+Tab"],"owner":"AltTab","note":"Use Left Option for AltTab. Command+Tab remains the native app switcher."},
   {"group":"Launch","action":"Search clipboard history","macos":["Right Option+P"],"owner":"automation","linux":["Super+P"],"niri":"spawn \"workstation-clipboard\" \"toggle\"","flags":"repeat=false","note":"Local history. Select an entry to copy it, then paste normally."},
