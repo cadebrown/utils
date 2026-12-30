@@ -21,7 +21,7 @@ just keys --workstation --html > workstation.html
 | Two | 1–3 | 4–9 | |
 | Three | 1–3 | 4–6 | 7–9 |
 
-Use Mod plus a digit to follow a workspace. Add Shift to move a whole column. Left walks down a stack before crossing left. Right walks up before crossing right. Up and Down change workspaces. Control with Up or Down moves one window inside its stack. Brackets join or split a column. Page Up and Page Down change displays. Add Shift to move the column to that display's active workspace.
+Use Mod plus a digit to follow a workspace. Add Shift to move a whole column. Left walks down a stack before crossing left. Right walks up before crossing right. Up and Down change workspaces. On Linux, Super + wheel changes workspaces with a 150 ms cooldown. Add Shift to move across columns. Control with Up or Down moves one window inside its stack. Brackets join or split a column. Page Up and Page Down change displays. Add Shift to move the column to that display's active workspace.
 
 The [niri session](https://niri-wm.github.io/niri/Configuration%3A-Named-Workspaces.html) gives each number a stable name. The display service uses the compositor's event stream and workspace IDs. Explicit output names rank first, followed by logical position. On macOS, [OmniWM](https://github.com/OmniNull/OmniWM/tree/v0.9.5) owns the three roles. The script reads the displays holding workspaces 1 and 4 and folds the last group onto the second display when the third is absent. Its commands are directional. Use **Arrange numbered workspaces** to retry after fullscreen or a display transition. A moved column may return at a different horizontal position.
 

@@ -13,6 +13,10 @@
   {"group":"Capture","action":"Capture entire screen","macos":["Command+Shift+3"],"owner":"automation","linux":["Ctrl+Print"],"flags":"repeat=false","niri":"spawn \"workstation-capture\" \"display\"","note":"Save and copy the main display on macOS or the focused display on Linux."},
   {"group":"Capture","action":"Capture window","linux":["Alt+Print"],"flags":"repeat=false","niri":"spawn \"workstation-capture\" \"window\"","note":"Save and copy the focused window."},
   {"group":"Capture","action":"Record screen","macos":["Command+Shift+5"],"owner":"automation","note":"Start an interactive recording. Stop from the menu bar. The result stays on disk."},
+  {"group":"Focus","action":"Scroll to previous workspace","linux":["Super+WheelScrollUp"],"flags":"cooldown-ms=150","niri":"focus-workspace-up","note":"Limit workspace changes to one per 150 ms."},
+  {"group":"Focus","action":"Scroll to next workspace","linux":["Super+WheelScrollDown"],"flags":"cooldown-ms=150","niri":"focus-workspace-down","note":"Limit workspace changes to one per 150 ms."},
+  {"group":"Focus","action":"Scroll to previous column","linux":["Super+Shift+WheelScrollUp"],"niri":"focus-column-left"},
+  {"group":"Focus","action":"Scroll to next column","linux":["Super+Shift+WheelScrollDown"],"niri":"focus-column-right"},
   {"group":"Layout","action":"Next height","linux":["Super+Ctrl+Shift+R"],"niri":"switch-preset-window-height"},
   {"group":"Layout","action":"Reset height","linux":["Super+Ctrl+R"],"niri":"reset-window-height"}
 ]

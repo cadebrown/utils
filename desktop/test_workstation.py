@@ -52,6 +52,9 @@ class Workstation(unittest.TestCase):
                          'focus-window-up-or-column-right','"ghostty" "+toggle-quick-terminal"',
                          '"google-chrome-stable" "--new-window"','"workstation-clipboard" "toggle"'):
             self.assertIn(expected,linux)
+        for wheel, vertical, horizontal in (("Up","up","left"),("Down","down","right")):
+            self.assertIn(f'Mod+WheelScroll{wheel} cooldown-ms=150 {{ focus-workspace-{vertical}; }}', linux)
+            self.assertIn(f'Mod+Shift+WheelScroll{wheel} {{ focus-column-{horizontal}; }}', linux)
         self.assertNotIn("cliphist",linux)
         self.assertNotIn('spawn-at-startup "mako"',linux)
         self.assertNotIn('workstation-clipboard',self.no_history["niri"])
