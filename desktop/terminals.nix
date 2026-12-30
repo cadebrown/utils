@@ -51,6 +51,15 @@ in
   # Rex's Lua settings API currently configures resume rules. Appearance and
   # global shortcuts have a separate native UI. Keep this as a review sheet.
   rex = ''
+    Settings → Interface
+    Toolbar layout    Left (vertical tabs)
+    Toolbar behavior    Always show
+    Preserve width when resizing sidebar    On
+    Pane style    Compact
+    Pane header behavior    Always show
+    Inactive content opacity    100%
+    Active pane highlight    On, animation off
+
     Settings → Interface → Quick Terminal
     Shortcut    F12 in Rex. Release any other F12 bindings first.
     Host        This Mac

@@ -39,6 +39,7 @@ let
       desktop = {
         inherit theme;
         workstation = true;
+        rexFirst = true;
         clipboardHistory = true;
         clipboard = { maxItems = 1000; hours = 72; };
         macos = {
@@ -77,6 +78,12 @@ Select `alt-tab-windows` in `desktop.sections` to tune the primary AltTab shortc
 The preset uses [AltTab 11.10.2 preference values](https://github.com/lwouis/alt-tab-macos/blob/v11.10.2/src/preferences/MacroPreferences.swift). Medium thumbnails, dark styling and release-to-focus work without the trial. Background capture can show the recording indicator and reveal private windows. Prefer a single login launcher. Use `managed-login` when Home Manager starts the app. Keep shortcut archives and app exceptions local.
 
 Grant Device Control and Screen Recording to the exact installed bundle. Check the app after relaunch. If a prior copy has the same bundle ID and the app still asks, re-register only that app in the affected permission panel. To roll back, restore the previous settings receipt before removing the section. Review permissions separately.
+
+### Rex tabs on macOS
+
+With `desktop.rexFirst = true`, Rex shows vertical tabs on the left. The sidebar stays visible and toggling it keeps the window width. Compact panes have visible headers, full text opacity and an active border. Remote control and developer mode require the separate `nativeRex` opt-in. Linux terminal settings are independent.
+
+Check **Rex → Settings → Interface** after applying the profile. Look for **Left**, **Always show** and **Compact**. A running client may still display old values after an update to macOS preferences. Compare the visible settings with `~/.config/setup/templates/rex-interface.txt`. If they differ, update those controls in Rex or reopen the app when sessions can be safely interrupted.
 
 ### Launcher and input
 

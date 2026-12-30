@@ -83,7 +83,11 @@ assert !workstation || interactiveShell != null;
     base = import ./darwin.nix { inherit sections finderList; };
     selected = (lib.optionalAttrs (releaseShortcuts != []) {
       "com.apple.symbolichotkeys".AppleSymbolicHotKeys = import ./macos/symbolic.nix releaseShortcuts;
-    }) // lib.optionalAttrs nativeRex (import ./macos/rex-preferences.nix { inherit pkgs; theme = style; }).domains;
+    }) // lib.optionalAttrs (rexFirst || nativeRex) (import ./macos/rex-preferences.nix {
+      inherit pkgs;
+      theme = style;
+      layoutOnly = !nativeRex;
+    }).domains;
   in if linux then base else lib.recursiveUpdate (lib.recursiveUpdate base apps.darwinDefaults)
     { CustomUserPreferences = selected; };
 }
