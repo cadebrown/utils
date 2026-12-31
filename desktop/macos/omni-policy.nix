@@ -1,5 +1,6 @@
-# Portable workstation behavior for OmniWM 0.9.5. The caller supplies its color.
-{ accent, displayArrangements ? [] }:
+# Portable workstation behavior for OmniWM 0.9.7.
+{ accent, displayArrangements ? [], barHeight ? 28 }:
+assert builtins.isInt barHeight && barHeight > 0;
 ''
   general = { defaultLayoutType = "niri", hotkeysEnabled = true, ipcEnabled = true,
     animationsEnabled = false, animationSpeed = 1.0, updateChecksEnabled = false,
@@ -38,7 +39,7 @@
   statusBar = { showIcon = true, showAppNames = false, showWorkspaceName = false, useWorkspaceId = false },
   statusMenu = { showControlHelp = true, showControls = true, showMenuItems = true,
     hiddenControls = {}, hiddenMenuItems = {} },
-  workspaceBar = { enabled = true, position = "belowMenuBar", reserveLayoutSpace = true, height = 24.0,
+  workspaceBar = { enabled = true, position = "belowMenuBar", reserveLayoutSpace = true, height = ${toString barHeight}.0,
     showLabels = true, hoverPreviewsEnabled = true, notificationBadges = "off", accentColor = ${accent},
     autoHide = false, autoHideHideDelayMilliseconds = 0.0, autoHideRevealDelayMilliseconds = 0.0,
     backgroundOpacity = 0.1, deduplicateAppIcons = false, fullWidth = false,

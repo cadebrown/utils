@@ -2,7 +2,9 @@
 
 The workstation renderer targets [OmniWM 0.9.7](https://github.com/OmniNull/OmniWM/blob/v0.9.7/website/src/content/docs/config/settings-reference.md). It uses the theme accent for the focus border and workspace bar, shows app icons in tab rails, and keeps a two-column Niri view with eight-point gaps. Dwindle is available as the alternative layout.
 
-The native menu bar shows system status. The separate workspace strip reserves 24 points below it for workspace numbers and window icons. In the [user shell file](https://omniwm.app/omnishell/configuration/profiles-palettes/), the widget lists and bar presentation belong under `profiles.default`. Top-level lists cause OmniWM to fall back to the bundled layout, which can overlap the menu bar even when the workspace bar reports that it is visible.
+The native menu bar shows system status. The 28-point strip below it underlines the active workspace and keeps all workspace numbers visible. Each tiled window gets an icon, including on inactive workspaces. [Column groups](https://omniwm.app/features/workspace-bar/) outline windows that share a stacked or tabbed column.
+
+In the [user shell file](https://omniwm.app/omnishell/configuration/profiles-palettes/), the widget lists, `widgets.workspaces` and bar presentation belong under `profiles.default`. Top-level lists cause OmniWM to fall back to the bundled layout, which can overlap the menu bar even when the workspace bar reports that it is visible.
 
 Run `omniwmctl query shell-widgets --format json` and check for an empty problems list and the workspaces widget in the leading section. Then run `omniwmctl query workspace-bar --format json` and check the height and window list on each display. The query can include private window details, so keep its output local.
 

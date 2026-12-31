@@ -37,7 +37,12 @@ local profile = shell.profiles[shell.profile]
 assert(table.concat(profile.leading, ",") == "workspaces,scratchpads")
 assert(next(profile.center) == nil and next(profile.trailing) == nil)
 local bar = profile.workspaceBar
-assert(bar.position == "belowMenuBar" and bar.reserveLayoutSpace and bar.height == 24)
+assert(bar.position == "belowMenuBar" and bar.reserveLayoutSpace and bar.height == 28)
+local widget = profile.widgets.workspaces
+assert(widget.indicator == "underline" and widget.showColumnGroups == true)
+assert(widget.compact == false and widget.hideInactiveIcons == false)
+assert(wm.workspaceBar.showLabels and not wm.workspaceBar.hideEmptyWorkspaces)
+assert(wm.workspaceBar.deduplicateAppIcons == false)
 for key, value in pairs(bar) do
     assert(value == wm.workspaceBar[key], key)
 end
