@@ -102,6 +102,11 @@ def check_render():
     clients = json.loads(files[registry_path])
     assert set(clients) == set(json.loads((ROOT.parent / "harnesses/registry.json").read_text()))
     instructions = INSTRUCTIONS | {row["guidance"] for row in clients.values()}
+    for path in instructions:
+        for variant in (files, trusted["files"]):
+            assert "Keep ordinary work in the current conversation and checkout" in variant[path], path
+            assert "persistent tracking goal only when the user explicitly requests that action" in variant[path], path
+            assert "Use internal subagents for parallel work" in variant[path], path
     previews = {row["mcp"] for row in clients.values()}
     catalog = json.loads(trusted["files"][catalog_path])
     assert catalog["schemaVersion"] == 1

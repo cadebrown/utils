@@ -54,6 +54,12 @@ just keys --rex --html > terminal-keys.html
 
 [View the phone layout](review/rex-phone.png) or [review the keymap](keys.md). The preset produces a writable-app settings template for OmniWM. Review and adopt it deliberately. Revert to the previous shortcut file or leave `rexFirst` off to restore the normal Ghostty selection.
 
+## Group interactive work
+
+Use the [Rex CLI](https://www.superlogical.com/rex/docs/automate/shell-scripting) for a visible shell. Check `rex --autostart=false whoami --json`, `rex client list --json` and `rex session ls --json` before starting another process. Select a specific connected client and session. Keep the quick terminal for F12.
+
+Create a named session once with `rex new project --window work --json`. Keep its `session_id`. Use `rex window new -s "$session_id" logs --focus=false --json -- /absolute/path/to/log-reader` for a related process. Raise a requested window with `rex -C "$client_id" do session.select session_id="$session_id" window_id="$window_id"`. Inspect the exact active window and verify the visible result. Use a fresh terminal for user approval and keep the approved operation on that TTY. Leave existing shells and unrelated jobs alone.
+
 ## Check before applying
 
 Run `just sessions-check` and `python3 remote/test.py` from the repository root. The tests inspect generated SSH configuration and exercise detached tmux sessions without contacting a real host. See `remote/tests/` for isolated Rex and Zellij continuity checks. Review shell startup file collisions and retain an independent working login until remote commands, clipboard behavior and reconnects have passed.
