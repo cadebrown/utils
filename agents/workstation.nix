@@ -1,0 +1,211 @@
+# Optional full workstation. Preferences are review inputs. Selecting clients
+# here never signs in, starts an MCP server or installs a marketplace plugin.
+{
+  pkgs,
+  trusted ? false,
+  withOnePassword ? false,
+  withPlugins ? false,
+  localHistory ? false,
+  redactHistory ? true,
+  codexModel ? null,
+  codexContext ? null,
+  claudeModel ? null,
+  claudeContext ? null,
+  piProvider ? null,
+  extraContext ? "",
+}:
+let
+  inherit (pkgs) lib;
+  mac = pkgs.stdenv.hostPlatform.isDarwin;
+  effort = "high";
+  services = import ../integrations/agent-services.nix {
+    inherit pkgs;
+    enable = [
+      "openaiDeveloperDocs" "claude-docs" "context7" "deepwiki" "grep"
+      "nixos" "lean-lsp" "playwright" "asta" "huggingface" "github" "cloudflare"
+      "google-drive" "google-docs" "google-sheets" "google-slides" "google-calendar"
+      "google-gmail" "google-chat" "google-tasks" "google-people"
+      "cloud-run" "cloud-resmgr" "cloud-storage" "bigquery"
+    ];
+  };
+  codexPlugins = map (n: "${n}@openai-curated") [
+    "openai-developers" "plugin-eval" "build-web-apps" "build-web-data-visualization"
+    "game-studio" "github"
+  ];
+  claudePlugins = map (n: "${n}@claude-plugins-official") [
+    "math-olympiad" "claude-md-management" "plugin-dev" "mcp-server-dev" "hookify" "agent-sdk-dev"
+  ];
+  validName = name: name == null || (builtins.isString name && name != "");
+  contextFor = model: size:
+    size == null || (model != null && builtins.isInt size && size > 0);
+  shellEnv = { MPLBACKEND = "Agg"; GIT_OPTIONAL_LOCKS = "0"; };
+in
+assert lib.all builtins.isBool [ trusted withOnePassword withPlugins localHistory redactHistory ];
+assert redactHistory || localHistory;
+assert lib.all validName [ codexModel claudeModel piProvider ];
+assert contextFor codexModel codexContext && contextFor claudeModel claudeContext;
+assert piProvider != null -> codexModel != null;
+assert builtins.isString extraContext;
+{
+  packages = services.packages ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.libnotify;
+  servers = services.servers // lib.optionalAttrs withOnePassword {
+    "1password" = {
+      command = if mac then "/Applications/1Password.app/Contents/MacOS/1password-mcp"
+        else "/run/current-system/sw/bin/1password-mcp";
+      args = [];
+    };
+  };
+
+  preferences = {
+    codex = {
+      model_reasoning_effort = effort;
+      plan_mode_reasoning_effort = effort;
+      project_doc_max_bytes = 1048576;
+      tool_output_token_limit = 50000;
+      web_search = "live";
+      project_doc_fallback_filenames = [ "AGENTS.md" "CLAUDE.md" ];
+      model_verbosity = "low";
+      check_for_update_on_startup = false;
+      service_tier = "default";
+      features = {
+        multi_agent_v2 = true;
+        prevent_idle_sleep = true;
+        fast_mode = false;
+        ultrafast_mode = false;
+      } // lib.optionalAttrs localHistory { memories = true; };
+      shell_environment_policy.set = shellEnv;
+      desktop = {
+        appearanceTheme = "dark";
+        autoInstallUpdatesWhenIdle = false;
+        preventSleepWhileRunning = true;
+        keepRemoteControlAwakeWhilePluggedIn = true;
+        conversationDetailMode = "STEPS_COMMANDS";
+        composerPlainTextMode = true;
+        show-context-window-usage = true;
+        followUpQueueMode = "steer";
+        sansFontSize = 16;
+        pagesFontSize = 16;
+        codeFontSize = 14;
+        usePointerCursors = true;
+        browser-show-full-url = true;
+        git-always-force-push = false;
+        worktree-auto-cleanup-enabled = false;
+        sidebar-show-projects-in-recents = false;
+      } // lib.optionalAttrs localHistory { autoArchiveAfterDays = 0; };
+      agents = {
+        enabled = true;
+        default_subagent_reasoning_effort = effort;
+      } // lib.optionalAttrs trusted {
+        max_concurrent_threads_per_session = 1024;
+        max_depth = 16;
+      };
+    } // lib.optionalAttrs (codexModel != null) { model = codexModel; }
+      // lib.optionalAttrs (codexContext != null) { model_context_window = codexContext; }
+      // lib.optionalAttrs withPlugins { plugins = lib.genAttrs codexPlugins (_: { enabled = true; }); }
+      // lib.optionalAttrs localHistory {
+        history.persistence = "save-all";
+        memories = { generate_memories = true; use_memories = true; };
+      } // lib.optionalAttrs trusted {
+        default_permissions = ":danger-full-access";
+        approval_policy = "never";
+      };
+
+    claude = {
+      statusLine = { type = "command"; command = "setup agents statusline"; };
+      effortLevel = effort;
+      idleCompaction = false;
+      fastMode = false;
+      spinnerTipsEnabled = false;
+      theme = "dark";
+      skillListingBudgetFraction = 0.1;
+      promptCacheTtl = "1h";
+      env = shellEnv // {
+        CLAUDE_CODE_SHELL = "${pkgs.zsh}/bin/zsh";
+        DISABLE_AUTOUPDATER = "1";
+        CLAUDE_CODE_DISABLE_FAST_MODE = "1";
+        BASH_DEFAULT_TIMEOUT_MS = "300000";
+        BASH_MAX_TIMEOUT_MS = "900000";
+        BASH_MAX_OUTPUT_LENGTH = "100000";
+        MAX_MCP_OUTPUT_TOKENS = "50000";
+        CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS = "50000";
+      } // lib.optionalAttrs trusted {
+        CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS = "1";
+        CLAUDE_CODE_FORK_SUBAGENT = "1";
+        CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS = "1024";
+        CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH = "16";
+        CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS = "256";
+      };
+    } // lib.optionalAttrs (claudeModel != null) { model = claudeModel; }
+      // lib.optionalAttrs (claudeContext != null) {
+        modelSettings.${claudeModel}.autoCompactWindow = claudeContext;
+      } // lib.optionalAttrs withPlugins { enabledPlugins = lib.genAttrs claudePlugins (_: true); }
+      // lib.optionalAttrs localHistory { cleanupPeriodDays = 3650; }
+      // lib.optionalAttrs trusted {
+        permissions.defaultMode = "bypassPermissions";
+        sandbox.enabled = false;
+      };
+
+    pi = {
+      shellPath = "${pkgs.bashInteractive}/bin/bash";
+      theme = "system";
+      defaultThinkingLevel = effort;
+      defaultProjectTrust = if trusted then "always" else "ask";
+      terminal.showTerminalProgress = true;
+    } // lib.optionalAttrs (piProvider != null) {
+      defaultProvider = piProvider;
+      defaultModel = codexModel;
+    };
+  };
+
+  agents = {
+    packageNames = [ "codex" "claude-code" "cursor-cli" "opencode" "pi-coding-agent" ];
+    opencodeMajor = lib.toInt (lib.versions.major pkgs.opencode.version);
+    events = { notify = true; record = localHistory; };
+    nativeDelegation = trusted;
+    roleSettings = lib.mapAttrs (_: _: { inherit effort; }) (import ./roles.nix);
+    upstreamSkills = builtins.attrNames (import ./upstream/catalog.nix);
+    plugins = {
+      development-lsp = "Local Claude Code plugin · check for competing language servers before loading";
+      opencode-v1-lsp = "Compatibility preview for OpenCode 1 only";
+    } // lib.optionalAttrs withPlugins (
+      lib.genAttrs codexPlugins (_: "Codex preference · verify the curated marketplace")
+      // lib.genAttrs claudePlugins (_: "Claude Code preference · verify marketplace access")
+    );
+    extraContext = ''
+      Lead with the answer, the relevant trade-off and how to verify it. For a substantial change, give a short walkthrough with a reproducible example and visual evidence when useful.
+      Carry authorized implementation work through verification. Split independent tasks among available specialists when permitted. Keep the selected model and high effort unless requested otherwise. Assign distinct ownership and check the combined result. Continue independent work while resolving failures.
+      Manage tools and desktop applications through Nix. Prefer pinned vendor releases if needed. Disable supported self-updaters, record exceptions and check installed versions before applying upgrades. Verify critical security fixes promptly.
+      For account setup, start with setup login --plan. Sign in with setup login and verify with setup integrations check NAME. Keep credentials and device approvals with the provider.
+      ${lib.optionalString withOnePassword "Check the current client's local 1password MCP connection for Developer Environments. Keep item access and approvals in the desktop app. Never copy private keys, item values or credentials into prompts, logs, Git or the Nix store."}
+      Use Zsh for interactive logins and pinned Bash for Bash-specific scripts. Fish and Nushell are also available. Invoke Bash explicitly for remote commands that need it. Never assume a TTY or startup aliases.
+      Run ordinary builds without administrator access. For an explicitly authorized privileged action, try sudo -n -N where supported to avoid extending its timestamp. A cached timestamp grants no authority. Never collect passwords, relay input or refresh sudo in the background.
+      ${if mac then "For local authentication, use a fresh visible Rex window in the task's named session for a private, single-use script. Show the exact operation, let the user authenticate with Touch ID or their local password and run only the approved work in that terminal. Check the result independently." else "Identify the target and exact approved command before authentication. Keep SSH approvals on the target. Authenticate in the same terminal that runs the command."}
+      Use cursor-agent for Cursor and grok for Grok Build. Before dispatch, preview setup agents delegate in the intended project and confirm the provider is appropriate.${lib.optionalString trusted " This environment requests automatic approvals for Gemini and OpenCode launches."}
+      Use native resume${lib.optionalString localHistory ", local Memex search"} and explicit handoffs for unfinished work. Check the actual job before resuming. Keep private text, credentials and account details out of external tools, public changes and handoffs.
+      Use RTK explicitly for noisy output. Leave commands unmodified by default. Inspect raw output for exact diffs, diagnostics and final checks.
+      For Workspace use an existing authorized connection or gwscli. For Google Cloud use gcloud, gcloud storage and bq, or a verified connection for the chosen project. Check account, project and billing scope first.
+      Follow the project's toolchain. Prefer Rust and Ratatui for reusable CLIs, Python with uv for short experiments, TypeScript for web work and CMake with Ninja for native builds.
+      Use podman and podman-compose by default and the real docker client for Docker projects.${lib.optionalString mac " Apple's container CLI is available for Mac-specific workflows."} Keep engines on demand. Verify the endpoint before writing. Preserve images, volumes, contexts and VM disks.
+      Check generated profile guides, the active toolchain and the resolved executable before installing a duplicate. Prefer cargo nextest run and cargo test --doc where supported.
+      Use the local wolfram server for calculations, language work and notebooks. Reserve wolfram-cloud for public queries. Never forward a failed local calculation automatically.
+      For an exported or generated Lean proof, verify the statement and dependencies. Require an independent fresh check, successful compilation and an axiom audit before certification.
+      ${extraContext}
+    '';
+  };
+  harnesses = {
+    withPreferences = true;
+    packageNames = [
+      "antigravity-cli" "grok-build" "github-copilot-cli" "code-cursor"
+      "antigravity-ide" "zed-editor" "gemini-cli"
+    ];
+    vendorClients = [ "kimi" "devin" ];
+  };
+  integrations = {
+    withGoogle = true;
+    withGoogleCloud = true;
+    history = lib.optionalAttrs localHistory {
+      sources = [ "codex" "claude" "opencode" "pi" "cursor" "copilot" "grok" "antigravity" "kimi" ];
+      redact = redactHistory;
+    };
+  };
+}

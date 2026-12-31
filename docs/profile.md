@@ -25,6 +25,31 @@ A small Home Manager selection looks like this, with the module imported separat
 
 Add one capability at a time when migrating an existing home. Home Manager does not force replacement of existing files. Check for parent directory symlinks and earlier managers before activation. Never link mutable application settings directly to an immutable store file. Review desired fields using `setup agents diff`. Only an explicit `setup agents apply` merges those values. The merge operates on user settings, independently of the system switch.
 
+## Share defaults and override one value
+
+Use the full preset on a reviewed package set with an explicit license policy. For Apple silicon, include `utils.overlays.workstation-darwin` when importing Nixpkgs so the desktop app and its control clients use the same release. Keep accounts, device identifiers and service addresses in the consumer.
+
+```nix
+let
+  base = utils.lib.workstationDefaults {
+    inherit pkgs;
+    full = true;
+    buildCache = { homeDirectory = "/home/example"; limitGiB = 20; };
+  };
+  selection = pkgs.lib.recursiveUpdate base {
+    packageSettings.less.environment.LESS = "-R";
+    options.editors.settingsByEditor.vscode."editor.fontSize" = 16;
+    options.development.cacheNativeBuilds = false;
+  };
+in utils.lib.mkProfile (selection // { inherit pkgs; host = "example"; })
+```
+
+Nested overrides retain adjacent fields. Lists replace the prior list. The full preset selects broad tool groups. The separate `trusted` option defaults to false. Enabling it expands agent permissions and automatic approvals, allows applications inside tmux panes to copy, and selects native Rex controls on macOS. It also proposes suppressing Finder Trash and iCloud removal warnings and new Time Machine disk prompts. Review these choices separately from software installation. A template grants no macOS privacy permissions.
+
+For a selected package, use `packageSettings.<package>.files` for home-relative text files, `environment` for session variables and `manual` for first-use instructions. For example, `packageSettings.bat.files.".config/bat/config" = "--paging=auto\n";` changes a file, while `packageSettings.less.environment.PAGER = "less";` sets an environment variable. Use `setup tools --settings` to find the package key. Keep secrets out of every field. The Nix store can be locally readable.
+
+The module rejects an unselected package, an invalid path or duplicate ownership. Existing app-owned files and enrollment records need their dedicated adapters. Use `setup settings audit --app vscode` to count differences before considering a merge. The CLI serializes cooperating writers for a given home. Close editors that can write the same preferences during adoption. They do not participate in that lock.
+
 ## What the profile records
 
 The [environment index](environment.md) maps packaged commands, manuals and workflow skills back to the selected groups.
