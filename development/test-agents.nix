@@ -1,6 +1,7 @@
 { pkgs }:
 let
   develop = import ./. { inherit pkgs; };
+  native = import ./llvm.nix { inherit pkgs; };
   render = enable: import ./agents.nix { inherit pkgs enable; };
   extra = [ "languageTools" "ruby" "systemverilog" "languageExtras" "publishing" ];
   all = render (develop.enable ++ extra);
@@ -23,6 +24,10 @@ assert (render [ "webExtras" "rustExtras" ]).languages == { };
 assert !(builtins.tryEval (builtins.deepSeq (render [ "unknown" ]).files true)).success;
 assert subset == render [ "python" ];
 assert builtins.attrNames subset.languages == [ "ruff" "ty" ];
+assert all.languages.clangd.command == "${native.clangTools}/bin/clangd";
+assert all.languages.mlir.command == "${native.llvm.mlir}/bin/mlir-lsp-server";
+assert all.languages.pdll.command == "${native.llvm.mlir}/bin/mlir-pdll-lsp-server";
+assert all.languages.tablegen.command == "${native.llvm.mlir}/bin/tblgen-lsp-server";
 assert legacyWeb.languages.typescript.command == "typescript-language-server";
 assert legacyWeb.languages.typescript.args == [ "--stdio" ];
 assert pkgs.lib.all (name: !(builtins.hasAttr name (render develop.enable).languages))

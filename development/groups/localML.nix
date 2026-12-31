@@ -12,7 +12,8 @@ in {
   packages = with pkgs; [
     (llama-cpp.override { cudaSupport = cuda; })
     (whisper-cpp.override { cudaSupport = cuda; })
-    (if cuda then ollama-cuda else ollama)
+    (if apple then import ../../desktop/macos/managed-apps/ollama.nix { inherit pkgs; }
+     else if cuda then ollama-cuda else ollama)
     whisperx
     (python3Packages.toPythonApplication python3Packages.huggingface-hub)
   ] ++ lib.optional apple mlx;

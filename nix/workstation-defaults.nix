@@ -79,15 +79,13 @@ if !full then base else lib.recursiveUpdate base {
   extraPackages = clients.packages ++ (with pkgs; [
     sops age restic rclone hyperfine dust duf bottom procs lsof tree-sitter watchexec shellcheck
   ]);
-  packageSettings = {
+  packageSettings = (import ../development/llvm.nix { inherit pkgs; }).packageSettings // {
     sccache = lib.recursiveUpdate (if buildCache == null then {} else import ../development/cache.nix buildCache)
       (lib.optionalAttrs mac { environment.RUSTC_WRAPPER = "${pkgs.sccache}/bin/sccache"; });
     uv.files.".config/uv/uv.toml" = ''
       # Prefer a compatible interpreter from the profile on a clean machine.
       python-preference = "system"
     '';
-  } // lib.optionalAttrs mac {
-    rustup.environment.CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER = "/usr/bin/cc";
   } // lib.optionalAttrs trusted {
     # The dispatcher still requires an explicit run.
     setup.environment.SETUP_DELEGATE_AUTONOMOUS = "1";
@@ -100,7 +98,10 @@ if !full then base else lib.recursiveUpdate base {
       workstation = true;
       rexFirst = true;
       clipboard = { maxItems = 1000; hours = 72; };
-      linuxOptions.firefoxVendorExtensions = true;
+      linuxOptions = {
+        firefoxVendorExtensions = true;
+        codeDefaults = true;
+      };
     };
     remote = {
       inherit interactiveShell;
@@ -117,6 +118,18 @@ if !full then base else lib.recursiveUpdate base {
       autoApproveTools = trusted;
       extensionMode = if mac then "managed" else "staged";
       untrustedFiles = if trusted then "open" else "newWindow";
+      # Requirements for separate extension stores. Installing a Code
+      # extension never grants a fork access to Microsoft's Marketplace.
+      forkExtensions = let
+        common = [ "llvm-vs-code-extensions.vscode-clangd" "astral-sh.ty" "charliermarsh.ruff" ];
+      in {
+        cursor = common ++ [
+          "enkia.tokyo-night" "ms-vscode.cmake-tools" "ms-python.vscode-python-envs"
+          "astro-build.astro-vscode" "anthropic.claude-code" "redhat.vscode-yaml"
+          "unifiedjs.vscode-mdx"
+        ];
+        antigravity = common;
+      };
     };
     media = { withReaper = true; withTeXLive = true; withSpotify = true; };
     data.withSurrealDB = true;

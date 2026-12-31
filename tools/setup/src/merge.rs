@@ -320,14 +320,27 @@ fn read(file: File) -> io::Result<String> {
 }
 
 fn desired(directory: &Path, agent: Agent) -> io::Result<Option<String>> {
+    profile_file(directory, agent.file())
+}
+
+fn profile_file(directory: &Path, name: &str) -> io::Result<Option<String>> {
     // Read-only input may be a link to a managed generation.
-    let path = directory.join(agent.file());
+    let path = directory.join(name);
     let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC;
     match rustix::fs::open(&path, flags, Mode::empty()) {
         Ok(fd) => read(fd.into()).map(Some),
         Err(rustix::io::Errno::NOENT) if !path.is_symlink() => Ok(None),
         Err(e) => Err(e.into()),
     }
+}
+
+// The profile supplies the selected package major. Never launch a client
+// during a diff or silently write a second config next to a JSONC file.
+fn opencode_v2(home: &Path, input: &Path) -> io::Result<bool> {
+    Ok(
+        profile_file(input, "opencode-major.json")?.is_some_and(|version| version.trim() == "2")
+            && snapshot(home, ".config/opencode/opencode.jsonc")?.is_none(),
+    )
 }
 
 // Each component below HOME is a fixed literal. Anchor both reads and rename
@@ -421,6 +434,15 @@ impl Plan {
     fn build(home: &Path, agent: Agent, wanted: String) -> io::Result<Self> {
         let baseline = format!(".local/state/setup/agents/{}", agent.file());
         let base = snapshot(home, &baseline)?;
+        if matches!(agent, Agent::OpenCode) {
+            // No ownership of legacy model, permission, agent or server maps.
+            let policy = Node::from(serde_json::json!({"update": "disable"}));
+            for s in base.iter().chain(std::iter::once(&wanted)) {
+                if agent.parse(s)? != policy {
+                    return Err(io::Error::other("unexpected OpenCode update policy"));
+                }
+            }
+        }
         let live = snapshot(home, agent.target())?;
         let empty = match agent {
             Agent::Codex | Agent::Kimi | Agent::KimiTui | Agent::Grok => "",
@@ -465,7 +487,9 @@ impl Plan {
     }
 
     fn check(&self, home: &Path) -> io::Result<()> {
-        if desired(&home.join(".config/setup/desired"), self.agent)?.as_ref() != Some(&self.wanted)
+        let input = home.join(".config/setup/desired");
+        if (matches!(self.agent, Agent::OpenCode) && !opencode_v2(home, &input)?)
+            || desired(&input, self.agent)?.as_ref() != Some(&self.wanted)
             || snapshot(home, &self.baseline)? != self.base
             || snapshot(home, self.agent.target())? != self.live
         {
@@ -530,7 +554,7 @@ fn execute(
         let Some(wanted) = desired(input, agent)? else {
             continue;
         };
-        if matches!(agent, Agent::OpenCode) {
+        if matches!(agent, Agent::OpenCode) && !opencode_v2(home, input)? {
             agent
                 .parse(&wanted)
                 .map_err(|e| io::Error::other(format!("{}: desired: {e}", agent.file())))?;
@@ -885,6 +909,7 @@ mod tests {
             r#"{"update":"disable"}"#,
         );
         write(home, ".config/opencode/opencode.jsonc", "{ // v1\n}\n");
+        write(home, ".config/setup/desired/opencode-major.json", "2\n");
         assert!(attempt(home, false, true).contains("preview only"));
         assert!(execute(home, None, true, &mut Vec::new()).is_err());
         assert!(!home.join(".config/opencode/opencode.json").exists());
@@ -900,6 +925,64 @@ mod tests {
         );
         assert!(attempt(home, true, true).contains("preview only"));
         assert!(!home.join(".config/opencode/opencode.json").exists());
+    }
+
+    const OC: &str = ".config/setup/desired/opencode-settings.json";
+    const MAJOR: &str = ".config/setup/desired/opencode-major.json";
+    const UPDATE: &str = r#"{"update":"disable"}"#;
+
+    #[test]
+    fn opencode_v2_preserves_other_fields_and_respects_changed_preferences() {
+        let tmp = TempDir::new().unwrap();
+        let h = tmp.path();
+        let target = Agent::OpenCode.target();
+        write(h, OC, UPDATE);
+        write(h, target, r#"{"agent":{"demo":true},"mcp":{"servers":{}}}"#);
+        assert!(attempt(h, false, true).contains("preview only"));
+        write(h, MAJOR, "1");
+        assert!(attempt(h, false, true).contains("preview only"));
+        write(h, MAJOR, "2");
+        assert!(attempt(h, false, true).contains("set update"));
+        attempt(h, true, true);
+        let actual: Json =
+            serde_json::from_str(&fs::read_to_string(h.join(target)).unwrap()).unwrap();
+        assert_eq!(
+            actual,
+            serde_json::json!({"agent":{"demo":true},"mcp":{"servers":{}},"update":"disable"})
+        );
+        assert!(attempt(h, true, true).contains("unchanged"));
+        write(h, target, r#"{"update":"notify"}"#);
+        assert!(attempt(h, true, true).contains("keep local update"));
+        assert_eq!(
+            fs::read_to_string(h.join(target)).unwrap(),
+            r#"{"update":"notify"}"#
+        );
+    }
+
+    #[test]
+    fn opencode_v2_checks_before_any_write_and_refuses_ambiguous_settings() {
+        let tmp = TempDir::new().unwrap();
+        let h = tmp.path();
+        let target = Agent::OpenCode.target();
+        write(h, MAJOR, "2");
+        write(h, OC, UPDATE);
+        write(h, CLAUDE, r#"{"theme":"dark"}"#);
+        write(h, target, r#"{"update":"auto"}"#);
+        assert!(attempt(h, true, false).contains("conflict update"));
+        assert!(!h.join(Agent::Claude.target()).exists());
+        for invalid in [r#"{"key":1,"key":2}"#, "{"] {
+            write(h, target, invalid);
+            assert!(execute(h, None, true, &mut Vec::new()).is_err());
+            assert_eq!(fs::read_to_string(h.join(target)).unwrap(), invalid);
+        }
+        write(h, target, "{}");
+        write(h, OC, r#"{"permissions":[]}"#);
+        assert!(execute(h, None, true, &mut Vec::new()).is_err());
+        write(h, OC, UPDATE);
+        let plan = Plan::build(h, Agent::OpenCode, UPDATE.into()).unwrap();
+        write(h, ".config/opencode/opencode.jsonc", "{}");
+        assert!(plan.apply(h).is_err());
+        assert_eq!(fs::read_to_string(h.join(target)).unwrap(), "{}");
     }
 
     #[test]

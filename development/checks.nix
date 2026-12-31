@@ -1,6 +1,8 @@
 { pkgs, acceleration ? "cpu" }:
 let
   profile = import ./. { inherit pkgs acceleration; };
+  native = import ./llvm.nix { inherit pkgs; };
+  cmake = profile.files.".config/setup/toolchains/llvm.cmake";
   subset = enable: import ./. { inherit pkgs enable; };
   fails = attrs: !(builtins.tryEval (import ./. ({ inherit pkgs; } // attrs))).success;
   binaries = pkgs.buildEnv {
@@ -23,6 +25,13 @@ assert !((import ./. { inherit pkgs; enable = [ "rust" ]; rustNightly = null; })
 assert (subset [ "lean" "lean" ]).packages == (subset [ "lean" ]).packages;
 assert (subset [ "native" ]).files ? ".config/setup/toolchains/llvm.cmake";
 assert ((subset [ "native" ]).files ? ".config/setup/toolchains/apple.cmake") == pkgs.stdenv.hostPlatform.isDarwin;
+assert builtins.elem native.clangTools profile.groups.native;
+assert pkgs.lib.getName native.clangTools == "clang-tools";
+assert builtins.all (driver: pkgs.lib.hasPrefix "/" driver && !(pkgs.lib.hasInfix "*" driver))
+  native.drivers;
+assert builtins.all (p: pkgs.lib.hasInfix (builtins.unsafeDiscardStringContext p) cmake)
+  (with native.paths; [ CC CXX linker LLVM_DIR MLIR_DIR ]);
+assert pkgs.stdenv.hostPlatform.isDarwin || native.clangTools == native.llvm.clang-tools;
 {
   # For evaluation-only CI, force complete derivations without building them.
   manifest = map (p: p.drvPath) (
@@ -36,7 +45,7 @@ assert ((subset [ "native" ]).files ? ".config/setup/toolchains/apple.cmake") ==
     cd "$HOME"
     export PATH=${binaries}/bin:"$PATH"
     for command in python uv ruff ty rustup rust-analyzer lake lean-pad lean-workstation node pnpm \
-      tsc vite wrangler clangd lldb llvm-config mlir-opt native-libs go gopls zig zls java \
+      tsc vite wrangler clang clang++ clangd clang-format clang-tidy lldb lldb-dap llvm-config mlir-opt native-libs go gopls zig zls java \
       julia julia-language-server Rscript lua lua-language-server \
       ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux "swift swift-build sourcekit-lsp"} \
       ${pkgs.lib.optionalString (acceleration == "cuda") "nvcc cuda-gdb"}; do

@@ -7,6 +7,7 @@ setup tools --groups
 setup tools --groups waveform
 setup tools --group hdl --commands
 setup tools --commands rg
+setup tools --docs 'rg(1)'
 setup tools --docs jq
 setup tools --settings bat
 setup tools --settings --group shell --json
@@ -17,11 +18,27 @@ For example, `rg` is an executable supplied by `ripgrep`. The command lookup rep
 
 Exact package and command matches sort first. Other matches remain visible. Package JSON also identifies commands and their groups. Two versions or builds with the same package name get distinct identifiers. Separate outputs such as `llvm.dev` retain their own owners. A package can be shared across several groups without duplicating its guide.
 
+## Read the installed manual
+
+The package guide lists examples for selected commands and labels each reference by purpose. A manual page such as `rg(1)` names a specific document. The first section of the manual covers commands. Section 5 often covers configuration files and formats. A package can own manual pages whose names differ from every executable it installs.
+
+For a trusted local build, start with the command and open the manual from the same package. This avoids another version earlier on the manual search path.
+
+```sh
+setup tools --docs 'rg(1)'
+manuals=$(setup tools --docs ripgrep --json |
+  jq -er 'first(.docs[] | select(.name == "ripgrep") | .docs[] | select(endswith("/share/man")))')
+if test -n "$manuals"; then man -M "$manuals" 1 rg; fi
+printf 'red\nblue\n' | rg -n blue
+```
+
+The example prints `2:blue`. Tool descriptions and help text can come from other sources. Use `--json` to see the complete `manualPages` array, offline `examples` and all `docs` paths. Human-readable results show at most eight page names per package. The build checks standard manual directories for actual files, including compressed ones. A missing entry can mean the manual is stored elsewhere or was omitted from the build.
+
 Use a local text search to look inside the listed documents. For example, in a trusted installed profile, this finds the first few matching lines in ripgrep's manuals without fetching anything.
 
 ```sh
 setup tools --docs ripgrep --json |
-  jq -rj '.docs[] | select(.name == "ripgrep") | .docs[] | ., "\u0000"' |
+  jq -rj '.docs[] | select(.name == "ripgrep") | .docs[] | select(endswith("/share/man")) | ., "\u0000"' |
   xargs -0 -r rg -z -n -m 3 -- 'line number'
 ```
 
@@ -55,9 +72,22 @@ Each group contains its own packages, short description, practical guidance and 
 
 Full documentation is on by default. It includes split documentation outputs when the package provides them. This can add downloads and build dependencies. Set `fullDocs = false;` to keep guides and references without requesting extra documentation outputs. A program with no packaged manuals still has a guide. Upstream websites remain online resources. A Nix recipe identifies how a package was produced and may point to its source archive.
 
+For the selected Clang, LLVM and LLDB packages, full builds also include the separate manual packages from the matching LLVM release where available. Find pages with `setup tools --docs 'clang(1)'`, `setup tools --docs 'llvm-config(1)'` or `setup tools --docs 'lldb(1)'`. Only the documentation library needs these references. It leaves the compiler selection and global manual search path alone.
+
 ## Find a pinned source or release
 
 The profile exposes `packageInputs` for packages with a fixed-output source. The [setup template](../templates/setup/README.md) and its catalog use the same package identifiers. A `hasInput` value of `true` in `setup tools --docs --json` means that the matching flake export can retrieve the pinned input. This avoids downloading every source tree when building the catalog. The input can be a binary release. It is the original input, before any distribution-specific patches.
+
+| Evidence | How to use it |
+| --- | --- |
+| Local guide | Start with the installed version, owning profiles, commands and a small example when provided. |
+| Manual, Info or documentation directory | Read the local files shipped with the package. |
+| Nix recipe | Review build choices and patches. A recipe alone supplies no upstream manual. |
+| Pinned input | `inputKind` distinguishes a repository snapshot, named archive, fixed file or unknown shape. The shape comes from fetch metadata. Inspect contents before assuming source is present. |
+| Prebuilt components | `hasBinary` records an explicit upstream packaging declaration. A false value leaves the package's provenance unconfirmed. |
+| Upstream reference | Check the release-specific documentation when the local outputs do not cover the task. |
+
+Older version 1 catalogs still work. They lack the new page index and examples, and may only identify that an input exists.
 
 The Go analysis group exposes `go-play` and `go-bundle` so that Ruby’s `bundle` and the SoX player keep their names. `go-play` starts a local service, including when passed `-h`. Do not use it for discovery.
 

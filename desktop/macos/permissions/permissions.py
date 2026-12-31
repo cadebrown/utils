@@ -1,19 +1,27 @@
-"""Read a fixed list of app metadata and the selected Stats modules, without launching apps."""
+"""Read-only application inventory. Consent and successful feature use are separate checks."""
 
 import argparse
 import json
-from pathlib import Path
 import plistlib
 import re
+import signal
+import subprocess
+from pathlib import Path
 from xml.parsers.expat import ExpatError
 
-
 MANIFEST = Path(__file__).with_name("manifest.json")
+REFERENCE = MANIFEST.with_name("update-reference.json")
+# Only the installed build can invoke the pinned inventory helper. Never use PATH.
+ORIGINS = None
 USAGE = {
     "location": ("NSLocationUsageDescription", "NSLocationWhenInUseUsageDescription",
                  "NSLocationAlwaysAndWhenInUseUsageDescription", "NSLocationAlwaysUsageDescription"),
     "bluetooth": ("NSBluetoothAlwaysUsageDescription", "NSBluetoothPeripheralUsageDescription"),
     "screen": ("NSScreenCaptureUsageDescription",),
+}
+ORIGIN_ISSUES = {
+    "duplicate", "missing", "version-mismatch", "signature-unverified",
+    "unexpected-managed-app", "running-unmatched", "running-elsewhere",
 }
 
 
@@ -32,34 +40,144 @@ def load(path, decode):
         return None
 
 
-def inspect_copy(root, folder, app):
-    path = root / (app["name"] + ".app")
-    if not path.is_dir():
+def execute(args, timeout=15):
+    """Never relay a native tool's output or exceptions to a public-facing report."""
+    try:
+        return subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, check=False,
+                              env={"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"})
+    except (OSError, subprocess.TimeoutExpired):
         return None
-    info = load(path / "Contents" / "Info.plist", plistlib.loads)
+
+
+def origins():
+    if not ORIGINS:
+        return None
+    result = execute([ORIGINS, "--json"], timeout=60)
+    if not result or result.returncode not in (0, 1):
+        return None
+    try:
+        report = json.loads(result.stdout)
+        if report.get("schemaVersion") != 1:
+            return None
+        return {item["id"]: item for item in report["apps"]}
+    except (KeyError, AttributeError, TypeError, ValueError):
+        return None
+
+
+def signing(path, app):
+    teams = app.get("teams", [app["team"]] if "team" in app else [])
+    args = ["/usr/bin/codesign", "--verify", "--all-architectures", "--strict"]
+    if teams:
+        # Only fixed manifest values enter this requirement. Never derive an expected
+        # identity from the bundle being checked.
+        rules = " or ".join(f'certificate leaf[subject.OU] = "{team}"' for team in teams)
+        args.append(f'-R=anchor apple generic and identifier "{app["bundleId"]}" and ({rules})')
+    result = execute([*args, str(path)], timeout=75)
+    if result is None:
+        return "unavailable"
+    if result.returncode != 0:
+        return "verification-failed"
+    return "team-matches" if teams else "integrity-only"
+
+
+def candidates(root, app):
+    """Only inspect fixed bundle paths and known versioned installation formats."""
+    name = app["name"] + ".app"
+    if "relativeParent" in app:
+        yield root / app["relativeParent"] / name
+        return
+    for previous in app.get("alternateNames", []):
+        yield root / (previous + ".app")
+    yield root / name
+    try:
+        if app.get("versionedNames"):
+            for path in sorted(root.glob(app["name"] + " *.app")):
+                if re.fullmatch(re.escape(app["name"]) + r" [0-9.]+\.app", path.name):
+                    yield path
+        if prefix := app.get("versionedFolders"):
+            for folder in sorted(root.glob(prefix + "*")):
+                version = str(folder.relative_to(root))[len(prefix):].strip()
+                if re.fullmatch(r"[0-9][0-9a-z.]*", version):
+                    yield folder / name
+    except OSError:
+        return
+
+
+def inspect_copy(root, folder, path, app, verify, origin):
+    relative = path.relative_to(root)
+    try:
+        if not path.is_dir():
+            return None
+        if path.resolve() != root.resolve() / relative:
+            return {"folder": folder, "status": "unexpected-link"}
+        plist = path / "Contents" / "Info.plist"
+        if plist.resolve() != path.resolve() / "Contents" / "Info.plist":
+            return {"folder": folder, "status": "unexpected-link"}
+    except (OSError, RuntimeError):
+        return {"folder": folder, "status": "unreadable"}
+    info = load(plist, plistlib.loads)
     result = {"folder": folder, "status": "unreadable"}
     if not info:
         return result
     if info.get("CFBundleIdentifier") != app["bundleId"]:
         return {**result, "status": "unexpected-identifier"}
-    version = str(info.get("CFBundleShortVersionString", ""))
-    if not re.fullmatch(r"[0-9]+(?:[.][0-9]+){0,4}", version):
+    version = str(info.get("CFBundleShortVersionString", "")).removeprefix("Unity version ")
+    if not re.fullmatch(r"[0-9]+(?:[.][0-9]+){0,4}(?:[fub][0-9]+| R[0-9]+|_[0-9a-f]+u)?", version):
         version = None
     declared = {}
     for key in sorted({item["usage"] for item in app["checks"] if "usage" in item}):
         declared[key] = any(isinstance(info.get(k), str) and info[k].strip() for k in USAGE[key])
-    # The app calls its Network framework Net. A bundled module can still be
-    # disabled, have no supported hardware, or report no sample.
     for module in sorted({item["module"] for item in app["checks"] if "module" in item}):
         framework = "Net" if module == "Network" else module
         resource = path / "Contents/Frameworks" / (framework + ".framework/Resources/config.plist")
         result.setdefault("moduleResources", {})[module] = resource.is_file()
+    if verify:
+        result["signature"] = signing(path, app)
+        label = f"{folder}/{relative.as_posix()}"
+        copy = next((c for c in origin.get("copies", []) if c.get("path") == label), {})
+        result["running"] = copy.get("running")
+        target = origin.get("expected", {})
+        expected = target.get("path")
+        result["matchesPin"] = (version == target["info"]["version"]
+                                if version and target.get("info", {}).get("version") else None)
+        result["expectedLocation"] = label == expected if expected else None
+    reference = app.get("referenceVersion")
     return {**result, "status": "identifier-matches", "version": version,
-            "matchesReference": version == app["referenceVersion"] if version else None,
+            "matchesReference": version == reference if version and reference else None,
             "declaresUsage": declared}
 
 
-def report(manifest, home, system, selected=None):
+def preference(domain, key, target):
+    # Query only narrow, documented updater keys in the immutable reference.
+    # A missing value, a failed read and an unsupported domain all remain unknown.
+    kind = execute(["/usr/bin/defaults", "read-type", domain, key])
+    value = execute(["/usr/bin/defaults", "read", domain, key])
+    if not kind or not value or kind.returncode or value.returncode:
+        return "unknown"
+    expected_type, expected = (b"boolean", b"1" if target else b"0") if type(target) is bool else (
+        b"string", target.encode("utf-8"))
+    if not kind.stdout.strip().endswith(b" " + expected_type):
+        return "different-type"
+    return "matches" if value.stdout.strip() == expected else "different"
+
+
+def updates(app, reference, verify):
+    mode = app["updateMode"]
+    domain = app["bundleId"]
+    if mode == "system-policy":
+        domain = "/Library/Preferences/" + domain
+        keys = reference.get("systemPreferences", {}).get(domain, {})
+    elif mode == "native":
+        keys = reference.get("preferences", {}).get(domain, {})
+        if domain == "eu.exelban.Stats":
+            keys = {"update-interval": "Never"}
+    else:
+        keys = {}
+    return {key: preference(domain, key, target) if verify else "not-probed"
+            for key, target in keys.items()}
+
+
+def report(manifest, home, system, selected=None, verify=False):
     roots = (
         (home / "Applications/Home Manager Apps", "~/Applications/Home Manager Apps"),
         (system, "/Applications"),
@@ -68,11 +186,15 @@ def report(manifest, home, system, selected=None):
     profile = {}
     if selected in (None, "stats"):
         profile = load(home / ".config/setup/templates/macos-defaults.json", json.loads) or {}
+    inventory = origins() if verify else None
+    reference = load(REFERENCE, json.loads) or {}
     apps = {}
     for key, app in manifest["apps"].items():
         if selected and key != selected:
             continue
-        copies = [row for root, label in roots if (row := inspect_copy(root, label, app))]
+        origin = (inventory or {}).get(app["bundleId"], {})
+        copies = [row for root, label in roots for path in candidates(root, app)
+                  if (row := inspect_copy(root, label, path, app, verify, origin))]
         checks = []
         for item in app["checks"]:
             check = dict(item)
@@ -81,17 +203,39 @@ def report(manifest, home, system, selected=None):
                 flag = prefs.get(item["module"] + "_state") if isinstance(prefs, dict) else None
                 check["selected"] = flag if isinstance(flag, bool) else None
             checks.append(check)
-        apps[key] = {**app, "copies": copies, "checks": checks}
-    return {"schemaVersion": 1, "permissionStatus": "unknown", "readings": "not-probed", "apps": apps}
+        issues = sorted(ORIGIN_ISSUES.intersection(origin.get("issues", [])))
+        availability = "unavailable" if not copies else "unverified"
+        if copies and (issues or len(copies) > 1 or any(
+            c["status"] != "identifier-matches" or c.get("signature") == "verification-failed"
+            for c in copies
+        )):
+            availability = "review-identity"
+        apps[key] = {**app, "copies": copies, "checks": checks, "availability": availability,
+                     "originIssues": issues, "updateChecks": updates(app, reference, verify and bool(copies))}
+    status = ("checked" if inventory is not None else "unavailable") if verify else "not-probed"
+    known = {app["bundleId"] for app in manifest["apps"].values()}
+    unmatched = None if inventory is None else sum(
+        item.get("expected") is not None and key not in known for key, item in inventory.items()
+    )
+    return {"schemaVersion": 1, "permissionStatus": "unknown", "readings": "not-probed",
+            "originStatus": status, "selectedWithoutChecklist": unmatched, "apps": apps}
 
 
 def display(data):
     print("Manual review required. Permissions unknown. No hardware or widget readings collected.")
     print("Accessibility may appear as Device Control and Data Access.")
     print("Screen Recording may appear as Screen & System Audio Recording.")
+    print("Application origins · " + data["originStatus"])
+    if data["selectedWithoutChecklist"]:
+        print(f'{data["selectedWithoutChecklist"]} selected apps have no checklist. Review workstation-app-origins --all.')
     for app in data["apps"].values():
         print()
-        print(f'{app["name"]} · {app["bundleId"]} · reference {app["referenceVersion"]}')
+        print(f'{app["name"]} · {app["bundleId"]} · {app["availability"]}')
+        print(f'  Updates · {app["updateMode"]} · {app["updateCheck"]}')
+        for name, value in app["updateChecks"].items():
+            print(f"    {name} · {value}")
+        if app["originIssues"]:
+            print("  Origin review · " + ", ".join(app["originIssues"]))
         if not app["copies"]:
             print("  No copy found in the standard app folders.")
         if len(app["copies"]) > 1:
@@ -104,6 +248,11 @@ def display(data):
                     detail += " (different version)"
                 for name, present in copy["declaresUsage"].items():
                     detail += f' · {name} usage text {"present" if present else "absent"}'
+            if "signature" in copy:
+                if copy.get("matchesPin") is False:
+                    detail += " · different from selected pin"
+                detail += " · " + copy["signature"]
+                detail += " · running " + {True: "yes", False: "no", None: "unknown"}[copy["running"]]
             print(f'  {copy["folder"]} · {detail}')
             if "moduleResources" in copy:
                 found = [k for k, present in copy["moduleResources"].items() if present]
@@ -121,12 +270,14 @@ def display(data):
 def main(argv=None, *, home=None, system=Path("/Applications")):
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     parser = argparse.ArgumentParser(prog="workstation-permissions",
-        description="Review app metadata and setup prerequisites. Never reads or changes permission grants.")
-    parser.add_argument("--version", action="version", version="%(prog)s 1.0.0")
+        description="Review signed apps and setup prerequisites without changing permissions.")
+    parser.add_argument("--version", action="version", version="%(prog)s 1.1.0")
     parser.add_argument("--app", choices=manifest["apps"], help="Limit the checklist to one application.")
+    parser.add_argument("--verify", action="store_true",
+                        help="Verify local signatures, active copies and selected updater keys. May take time.")
     parser.add_argument("--json", action="store_true", help="Emit a versioned report with reference URLs.")
     args = parser.parse_args(argv)
-    data = report(manifest, home or Path.home(), system, args.app)
+    data = report(manifest, home or Path.home(), system, args.app, args.verify)
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))
     else:
@@ -134,4 +285,5 @@ def main(argv=None, *, home=None, system=Path("/Applications")):
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     main()

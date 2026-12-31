@@ -17,6 +17,11 @@ color-only mode to preserve patch lines. For a narrow terminal, use
 `git -c delta.side-by-side=false diff` for a single-column diff, or set
 `delta.side-by-side` to `false` in a local override.
 
+`git branches` shows tracking details in recent-commit order. `git ahead`
+lists local commits missing upstream and `git behind` lists incoming
+commits. The shell equivalents are `gb`, `gahead` and `gbehind`. Both log
+queries use the last fetched state and require a configured upstream.
+
 Fetching prunes remote-tracking branches. Pushing can set the upstream on the
 first push and adds the force-if-includes safety check to force-with-lease.
 Pull rebases local commits onto the fetched upstream. Rebase and merge can

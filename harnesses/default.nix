@@ -1,4 +1,4 @@
-{ pkgs, packageNames ? [ ], vendorClients ? [ ], trusted ? false, withPreferences ? false, registry ? builtins.fromJSON (builtins.readFile ./registry.json), ... }:
+{ pkgs, packageNames ? [ ], vendorClients ? [ ], trusted ? false, withPreferences ? false, pluginManifest ? null, registry ? builtins.fromJSON (builtins.readFile ./registry.json), ... }:
 let
   extra = import ../agents/power-clients.nix { inherit pkgs trusted; };
   macApps = pkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "aarch64-darwin") {
@@ -30,6 +30,13 @@ in
     ++ import ./packages { inherit pkgs; enable = vendorClients; };
   sessionVariables = if withPreferences then extra.sessionVariables else {};
   files = { ".config/agents/harnesses.json" = builtins.toJSON registry; }
+    // pkgs.lib.optionalAttrs (pluginManifest != null) {
+      ".config/agents/plugin-policy.json" = builtins.toJSON pluginManifest + "\n";
+    }
+    // pkgs.lib.optionalAttrs (withPreferences && pkgs ? opencode) {
+      ".config/setup/desired/opencode-major.json" =
+        builtins.toJSON (pkgs.lib.toInt (pkgs.lib.versions.major pkgs.opencode.version)) + "\n";
+    }
     // (if withPreferences then extra.files else pkgs.lib.optionalAttrs (builtins.elem "devin" vendorClients) {
       ".config/setup/desired/devin-settings.json" = builtins.toJSON { auto_update = false; } + "\n";
     });

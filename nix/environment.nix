@@ -35,6 +35,31 @@ let
     let source = (package.workstationReference or package).src or null;
     in if lib.isDerivation source && (source.outputHash or "") != ""
       && builtins.isString source.outputHash then source else null;
+  # Classify the retrievable artifact using evaluation metadata. Never put
+  # its outPath or fetch URL into the library's build inputs.
+  inputKind = src:
+    if src == null then null
+    else if src ? repo && src ? rev && (src.outputHashMode or "") == "recursive"
+      then "repository"
+    else if (src.outputHashMode or "") != "flat" then "unknown"
+    else if builtins.match ".*[.](tar([.](gz|xz|bz2|zst))?|tgz|zip|7z)" (src.name or "")
+      != null then "archive"
+    else "file";
+  # These small manuals are separate derivations in the selected LLVM set,
+  # rather than outputs of the compiler packages. Avoid attaching them to
+  # cross-version tools, extra outputs or unrelated packages with similar names.
+  nativeManuals = package:
+    let
+      llvm = pkgs.llvmPackages;
+      owner = {
+        clang-wrapper = "clang";
+        llvm = "llvm";
+        lldb = "lldb";
+      }.${lib.getName package} or null;
+      manual = llvm."${owner}-manpages" or null;
+    in lib.optional (owner != null && package.outPath == llvm.${owner}.outPath
+      && manual != null && lib.getVersion manual == lib.getVersion package
+      && lib.meta.availableOn pkgs.stdenv.hostPlatform manual) manual;
   packageInputs = lib.filterAttrs (_: value: value != null) (builtins.listToAttrs
     (map (package: lib.nameValuePair (packageKey package) (input package)) packages));
   metadata = lib.mapAttrs (name: group: {
@@ -58,7 +83,7 @@ let
         [ "doc" "man" "info" "devdoc" "devman" "devinfo" "html" ];
     in {
       name = packageKey package;
-      hasInput = input package != null;
+      inputKind = inputKind (input package);
       hasBinary = lib.any (type: !(type.isSource or true))
         (lib.toList (reference.meta.sourceProvenance or []));
       version = toString (lib.getVersion package);
@@ -68,7 +93,7 @@ let
       bins = lib.unique [ (toString package) (toString (lib.getBin package)) ];
       docs = lib.unique ([ (toString package) (toString reference) ] ++ lib.optionals fullDocs
         (map (output: toString reference.${output}) extra
-          ++ map toString (package.workstationDocs or [])));
+          ++ map toString (nativeManuals reference ++ (package.workstationDocs or []))));
     };
   library = pkgs.runCommandLocal "workstation-environment" {
     nativeBuildInputs = [ pkgs.python3 ];

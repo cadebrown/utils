@@ -63,6 +63,8 @@ This example generates a hook preview. It leaves executable client configuration
 
 ## Preferences and MCP
 
+The [workstation policy](workstation.nix) separates personal model, fallback and desktop selections from shared behavior. Only explicitly selected trusted profiles request high concurrency and broad tools. The [plugin policy](../harnesses/README.md#rebuild-a-plugin-selection) records source and intended ownership. Use `harness-inspect --plugin-plan` to compare its declarations with local evidence. [Client settings](power-clients.md) explain the OpenCode v2 gate, Pi defaults and the distinction between concurrency, depth and a web search budget.
+
 The `preferences` and `servers` inputs produce previews under `~/.config/setup/desired/`. They never read live settings. Use only nonsecret inputs. Environment variable references are resolved by the client, outside Nix.
 
 ```nix

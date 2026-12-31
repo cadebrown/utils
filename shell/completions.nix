@@ -1,78 +1,80 @@
-# Native files take precedence. Keep suggestions for uncovered commands
-# local and bounded to the first word. In particular, never invoke Elan or
-# request service-specific help from a provider while completing a line.
-{ pkgs, tools }:
+# Build a static command index from the locked package set. Command-specific
+# completion scripts supplied by the shell or profile take precedence.
+{ pkgs, tools, offlineCompletions ? true }:
 let
   inherit (pkgs) lib;
   selected = name: builtins.elem name tools;
-  available = lib.filterAttrs (cmd: _:
-    selected ({ lake = "elan"; claude = "claude-code"; }.${cmd} or cmd));
-  common = available {
-    lake = [ "build" "cache" "check-build" "check-lint" "check-test" "clean" "env" "exe" "init"
-      "lean" "lint" "new" "pack" "query" "run" "script" "scripts" "serve" "test" "unpack" "update" ];
-    wrangler = [ "build" "complete" "d1" "deploy" "deployments" "dev" "docs" "hyperdrive"
-      "init" "kv" "pages" "queues" "r2" "secret" "tail" "types" "versions" "whoami" "workflows" ];
-    gwscli = [ "auth" "calendar" "chat" "commands" "docs" "drive" "gmail" "help" "logging"
-      "people" "privacy" "sheets" "skills" "slides" "tasks" "terms" "version" ];
-    ccache = [ "--config-path" "--dir" "--dry-run" "--help" "--show-compression" "--show-config"
-      "--show-log-stats" "--show-stats" "--version" ];
-    sccache = [ "--dist-status" "--help" "--show-adv-stats" "--show-stats" "--start-server"
-      "--stats-format" "--stop-server" "--version" ];
-    claude = [ "auth" "doctor" "mcp" "plugin" "--continue" "--help" "--model" "--print"
-      "--resume" "--version" ];
-  };
-  # These commands already ship files for the other three shells.
-  nuWords = common // available {
-    codex = [ "agents" "app" "exec" "features" "fork" "help" "mcp" "resume" "review" ];
-    opencode = [ "acp" "auth" "mcp" "models" "plugin" "run" "session" "stats" ];
-    git = [ "add" "branch" "commit" "diff" "fetch" "log" "pull" "push" "rebase" "restore"
-      "show" "stash" "status" "switch" "worktree" ];
-  };
-  each = render: lib.concatStringsSep "\n" (lib.mapAttrsToList
-    (cmd: words: render cmd (lib.concatStringsSep " " words)) common);
-  # Nu resolves source paths at parse time. Only name providers from the
-  # selected package set. Each script is an immutable package output.
+  enabled = offlineCompletions && tools != [];
+  packages = pkgs.writeText "completion-packages.json" (builtins.toJSON tools);
+  python = pkgs.python3.withPackages (p: [ p.pyyaml ]);
+  index = pkgs.runCommandCC "workstation-completions" {
+    nativeBuildInputs = [ pkgs.rustc python ];
+  } ''
+    export HOME="$TMPDIR" ROUTES="$out/routes"
+    mkdir -p "$out"
+    python3 -IB ${./completion/generate.py} "$out" ${packages} ${pkgs.carapace}/bin/carapace ${./completion/routes.json}
+    rustc --edition=2021 --test ${./completion/choices.rs} -o test-choices
+    ./test-choices
+    rustc --edition=2021 -C opt-level=2 ${./completion/choices.rs} -o "$out/choices"
+  '';
+  # Nu resolves source paths while parsing. Only name installed providers.
   vendor = [ "atuin" "starship" "zoxide" "yazi" "ya" ] ++
     builtins.filter selected [ "just" "ruff" "ty" "uv" "tinymist" "tree-sitter" "zizmor" ];
 in {
-  zsh = lib.optionalString (common != {}) ''
-    _setup_first_word() {
-      if (( CURRENT != 2 )); then _default; return; fi
-      case $words[1] in
-        ${each (cmd: choices: "${cmd}) compadd -- ${choices} ;;")}
-      esac
+  inherit index;
+  zsh = lib.optionalString enabled ''
+    _setup_offline_choices() {
+      local -a matches
+      matches=("''${(@f)$(printf '%s\0' "''${words[@]:0:$CURRENT}" | ${index}/choices)}")
+      if [[ -n $matches[1] ]]; then compadd -- "''${matches[@]}"; else _default; fi
     }
-    compdef -n _setup_first_word ${lib.concatStringsSep " " (builtins.attrNames common)}
+    while IFS= read -r _setup_cmd; do
+      [[ -z $_setup_cmd ]] || compdef -n _setup_offline_choices "$_setup_cmd"
+    done < ${index}/commands
+    unset _setup_cmd
   '';
-  bash = lib.optionalString (common != {}) ''
-    _setup_first_word() {
-      local choices word
+  bash = lib.optionalString enabled ''
+    _setup_offline_choices() {
+      local candidate
       COMPREPLY=()
-      (( COMP_CWORD == 1 )) || return 0
-      case $1 in
-        ${each (cmd: choices: "${cmd}) choices='${choices}' ;;")}
-      esac
-      while IFS= read -r word; do COMPREPLY+=("$word"); done < <(compgen -W "$choices" -- "$2")
+      while IFS= read -r candidate; do COMPREPLY+=("$candidate"); done < <(
+        printf '%s\0' "''${COMP_WORDS[@]:0:COMP_CWORD+1}" | ${index}/choices
+      )
     }
-    ${each (cmd: _: ''
-      complete -p ${cmd} >/dev/null 2>&1 || complete -o default -F _setup_first_word ${cmd}
-    '')}
+    if (( BASH_VERSINFO[0] >= 4 )); then
+      BASH_COMPLETION_USER_DIR="''${BASH_COMPLETION_USER_DIR:-''${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion}:${index}/bash"
+    else
+      while IFS= read -r _setup_cmd; do
+        [[ -z $_setup_cmd ]] || complete -p "$_setup_cmd" >/dev/null 2>&1 ||
+          complete -o default -F _setup_offline_choices "$_setup_cmd"
+      done < ${index}/commands
+      unset _setup_cmd
+    fi
   '';
-  fish = each (cmd: choices: ''
-    complete -c ${cmd} -n '__fish_is_first_token' -xa '${choices}'
-  '');
+  fish = lib.optionalString enabled ''
+    function __setup_offline_choices
+        printf '%s\0' (commandline -opc) (commandline -ct | string collect --allow-empty) | ${index}/choices
+    end
+    contains -- ${index}/fish $fish_complete_path; or set -ga fish_complete_path ${index}/fish
+    # Fish's set preserves the previous status. Check the final path so the
+    # first load reports success and a failed registration is observable.
+    contains -- ${index}/fish $fish_complete_path
+  '';
   nu = lib.concatMapStrings (name:
     let package = if name == "ya" then pkgs.yazi else pkgs.${name};
     in "source ${package}/share/nushell/vendor/autoload/${name}.nu\n"
-  ) vendor + lib.optionalString (nuWords != {}) ''
-    # Rex provides its own completer. Delegate other commands unchanged.
+  ) vendor + lib.optionalString enabled ''
+    # Preserve Rex and external completions outside of the selected index.
     let original = $env.config.completions.external.completer?
-    let first_words = ('${builtins.toJSON nuWords}' | from json)
+    let commands = (open --raw ${index}/commands | lines)
     $env.config.completions.external.enable = true
     $env.config.completions.external.completer = {|place|
       let words = $place.command
-      if (($words | length) == 2) and ($words.0 in $first_words) {
-        $first_words | get $words.0 | where {|choice| $choice | str starts-with $words.1 }
+      let matches = if (($words | length) > 1) and ($words.0 in $commands) {
+        $words | append "" | str join (char nul) | encode utf-8 | ^${index}/choices | lines
+      } else { [] }
+      if ($matches | is-not-empty) {
+        $matches
       } else if $original != null {
         do $original $place
       } else {

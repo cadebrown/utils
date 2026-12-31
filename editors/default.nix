@@ -5,6 +5,11 @@
 }@args:
 let
   inherit (pkgs) lib;
+  native = import ../development/llvm.nix { inherit pkgs; };
+  inherit (native) llvm;
+  clangdPath = "${native.clangTools}/bin/clangd";
+  clangdFlags = [ "--background-index" "--clang-tidy" ];
+  lldbLibrary = "${llvm.lldb}/lib/liblldb${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}";
   untrustedFiles = args.untrustedFiles or "newWindow";
   style = import ../desktop/theme.nix theme;
   catalog = builtins.fromJSON (builtins.readFile ./extensions.json);
@@ -75,6 +80,31 @@ let
     "terminal.integrated.fontFamily" = style.mono;
     "terminal.integrated.defaultProfile.osx" = "zsh";
     "terminal.integrated.defaultProfile.linux" = "zsh";
+  } // lib.optionalAttrs workstation {
+    "editor.accessibilitySupport" = "auto";
+    "editor.bracketPairColorization.enabled" = true;
+    "editor.guides.bracketPairs" = "active";
+    "editor.stickyScroll.enabled" = true;
+    "editor.linkedEditing" = true;
+    "editor.renderWhitespace" = "selection";
+    "editor.formatOnPaste" = false;
+    "editor.formatOnSave" = false;
+    "editor.gotoLocation.multipleDefinitions" = "gotoAndPeek";
+    "editor.minimap.enabled" = false;
+    "editor.unicodeHighlight.invisibleCharacters" = true;
+    "editor.showUnused" = true;
+    "breadcrumbs.enabled" = true;
+    "explorer.confirmDragAndDrop" = false;
+    "explorer.confirmDelete" = true;
+    "files.enableTrash" = true;
+    "files.trimFinalNewlines" = true;
+    "git.autofetch" = false;
+    "git.openRepositoryInParentFolders" = "prompt";
+    "diffEditor.renderSideBySide" = true;
+    "diffEditor.ignoreTrimWhitespace" = false;
+    "terminal.integrated.scrollback" = 50000;
+    "terminal.integrated.shellIntegration.enabled" = true;
+    "workbench.localHistory.enabled" = true;
   };
   # Cursor uses its own composer instead of the upstream chat widget.
   builtInChat = {
@@ -83,6 +113,8 @@ let
     "workbench.editor.empty.hint" = "hidden";
   };
   cpp = {
+    "editor.defaultFormatter" = "llvm-vs-code-extensions.vscode-clangd";
+    "editor.inlayHints.enabled" = "on";
     "editor.semanticHighlighting.enabled" = true;
     "editor.suggest.insertMode" = "replace";
     "editor.wordBasedSuggestions" = "off";
@@ -110,11 +142,24 @@ let
       "workbench.preferredDarkColorTheme" = style.vscode;
       "workbench.colorTheme" = style.vscode;
     } // lib.optionalAttrs clangd {
-      "clangd.path" = "clangd";
+      "clangd.path" = if workstation then clangdPath else "clangd";
       "clangd.checkUpdates" = false;
+      # The Nix wrapper is an executable. Launch it directly without a shell.
+      "clangd.useScriptAsExecutable" = false;
+      "clangd.arguments" = clangdFlags;
       "C_Cpp.intelliSenseEngine" = "disabled";
+      "[c]" = cpp;
       "[cpp]" = cpp;
       "[cuda-cpp]" = cpp;
+      "[objective-c]" = cpp;
+      "[objective-cpp]" = cpp;
+    } // lib.optionalAttrs (clangd && has "ms-vscode.cpptools") {
+      # PlatformIO needs this extension. Only clangd provides analysis and formatting.
+      "C_Cpp.codeAnalysis.clangTidy.enabled" = false;
+      "C_Cpp.formatting" = "disabled";
+      "C_Cpp.loggingLevel" = "Error";
+    } // lib.optionalAttrs (workstation && has "vadimcn.vscode-lldb") {
+      "lldb.library" = lldbLibrary;
     } // lib.optionalAttrs (workstation && mlir) {
       # This extension resolves relative names against the workspace, not PATH.
       "mlir.server_path" = "${pkgs.llvmPackages.mlir}/bin/mlir-lsp-server";
@@ -139,6 +184,8 @@ let
       };
     } // lib.optionalAttrs (has "astro-build.astro-vscode") {
       "astro.content-intellisense" = true;
+    } // lib.optionalAttrs (has "unifiedjs.vscode-mdx") {
+      "[mdx]"."editor.defaultFormatter" = "unifiedjs.vscode-mdx";
     } // lib.optionalAttrs (has "anthropic.claude-code") {
       "claudeCode.preferredLocation" = "sidebar";
     } // lib.optionalAttrs yaml {
@@ -158,6 +205,14 @@ let
       "cmake.automaticReconfigure" = false;
       "cmake.skipConfigureIfCachePresent" = true;
       "cmake.pinnedCommands" = [ "workbench.action.tasks.configureTaskRunner" "workbench.action.tasks.runTask" ];
+    } // lib.optionalAttrs (workstation && has "ms-vscode.cmake-tools") {
+      "cmake.cmakePath" = "${pkgs.cmake}/bin/cmake";
+      "cmake.ctestPath" = "${pkgs.cmake}/bin/ctest";
+      "cmake.useCMakePresets" = "auto";
+      "cmake.preferredGenerators" = [ "Ninja" ];
+      "cmake.configureArgs" = [];
+      "cmake.configureSettings".CMAKE_EXPORT_COMPILE_COMMANDS = true;
+      "cmake.environment" = { inherit (native.paths) CC CXX; };
     } // lib.optionalAttrs (has "leanprover.lean4") {
       "lean4.alwaysAskBeforeInstallingLeanVersions" = true;
     } // lib.optionalAttrs (has "rust-lang.rust-analyzer") {
@@ -205,6 +260,10 @@ let
     # The pinned Code schema uses strings. The two forks still accept booleans.
     "extensions.autoUpdate" = "off";
     "workbench.editorAssociations"."*.mp4" = "vscode.videoPreview";
+  } // lib.optionalAttrs (workstation && trusted) {
+    "inlineChat.notebookAgent" = true;
+    "github.copilot.enable" = { "*" = true; yaml = false; };
+    "github.copilot.nextEditSuggestions.enabled" = true;
   };
 in
 assert lib.assertMsg (validSettings sharedSettings)
@@ -287,7 +346,33 @@ assert builtins.all (name: builtins.any (row: row.id == name) catalog) excluded;
       name = "nix"
       language-servers = ["nixd"]
       formatter = { command = "nixfmt" }
-    '';
+    '' + lib.optionalString workstation ''
+
+      [language-server.clangd]
+      command = "${clangdPath}"
+      args = ${builtins.toJSON clangdFlags}
+    '' + lib.optionalString workstation (lib.concatMapStrings (name: ''
+
+      [[language]]
+      name = "${name}"
+      language-servers = ["clangd"]
+      [language.debugger]
+      name = "lldb-dap"
+      transport = "stdio"
+      command = "${llvm.lldb}/bin/lldb-dap"
+
+      [[language.debugger.templates]]
+      name = "Launch program"
+      request = "launch"
+      completion = [{ name = "Executable", completion = "filename" }]
+      args = { program = "{0}", stopOnEntry = false }
+
+      [[language.debugger.templates]]
+      name = "Attach to process"
+      request = "attach"
+      completion = ["pid"]
+      args = { pid = "{0}" }
+    '') [ "c" "cpp" ]);
     "${template}/vscode-settings.json" = settings "vscode" code;
     "${template}/vscode-extensions.json" =
       json (if extensionMode == "catalog" then extensions else pinned.manifest);
@@ -310,6 +395,12 @@ assert builtins.all (name: builtins.any (row: row.id == name) catalog) excluded;
       auto_install_extensions = { lean4 = true; "tokyo-night" = true; };
       theme = style.zed;
       languages."Lean 4".semantic_tokens = "combined";
+      languages."C".language_servers = [ "clangd" ];
+      languages."C++".language_servers = [ "clangd" ];
+      languages.Python.language_servers = [ "ty" "ruff" ];
+      lsp.clangd.binary = { path = clangdPath; arguments = clangdFlags; };
+      lsp.ty.binary.path = "${pkgs.ty}/bin/ty";
+      lsp.ruff.binary.path = "${pkgs.ruff}/bin/ruff";
       terminal = { font_family = style.mono; shell.program = "${pkgs.zsh}/bin/zsh"; };
     } // lib.optionalAttrs autoApproveTools {
       agent.tool_permissions.default = "allow";

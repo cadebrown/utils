@@ -11,6 +11,33 @@ objects of scalar leaves. `NSGlobalDomain` maps to the Core Foundation global
 application domain. Null and empty objects are not desired values. Arrays are
 restricted to the paths below.
 
+## Finder and display choices
+
+The full workstation combines `finder-list`, `finder-locations` and
+`iso-short-date`. Override `finderList.columns` or
+`finderList.useRelativeDates` to change the ten list views together.
+The global date section records a short date such as 2026-09-24 and
+a 24-hour clock. Omit it to keep the account's existing regional choices.
+The [Finder view options](https://support.apple.com/guide/mac-help/mchldaafb302/mac)
+for an individual folder can take precedence. The profile preserves those
+overrides, including existing `.DS_Store` files.
+
+On macOS with Home Manager's copied VS Code app, the full desktop also
+provides an [Open in VS Code Quick Action](../finder-action.nix) for selected
+files and folders. It calls the [bundled CLI](https://code.visualstudio.com/docs/configure/command-line)
+with `--reuse-window`. Inspect Finder's Quick Actions menu and Keyboard
+Shortcuts → Services if it is missing. The action never searches PATH for
+an alternative editor and does not remove other workflows.
+
+To check for automatic brightness, use
+`system_profiler SPDisplaysDataType -json | jq -ef ~/.config/setup/templates/display-brightness.jq`.
+It prints a display report without device identifiers and a final boolean.
+The result is true only when at least one display is present and every
+display reports automatic brightness off. If a control is available,
+adjust it in [Displays](https://support.apple.com/guide/mac-help/mchlp2704/mac)
+and check again. No private display APIs or system services are used to
+force a preference.
+
 The `com.apple.Safari@Container` scope gives the four supported Safari switches
 distinct identities. A prior all-host receipt still rolls back in the same
 domain it originally changed. The new scope uses `/usr/bin/defaults` because
@@ -27,6 +54,12 @@ applying and verify its visible controls after opening it again.
   `visible` and `ascending` (booleans), and `width` (integer). Identifiers must
   be unique. Live widths can also be real numbers and are retained exactly in
   the rollback receipt.
+- The same column schema applies to the nested lists in `ComputerViewSettings`,
+  `NetworkViewSettings`, `PackageViewSettings`, `SearchRecentsViewSettings`,
+  `SearchViewSettings`, `TrashViewSettings` and `FK_StandardViewSettings`.
+  `FK_DefaultListViewSettingsV2` and `FK_SearchListViewSettingsV2` store
+  `columns` directly. The separate `finder-locations` section keeps their
+  individual sort choices and uses the common column map.
 - `com.apple.symbolichotkeys / AppleSymbolicHotKeys / <numeric ID> / value / parameters`:
   exactly three integers.
 

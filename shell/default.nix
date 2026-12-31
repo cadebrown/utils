@@ -1,7 +1,8 @@
-{ pkgs, rexPackage ? null, tools ? [], ... }:
+{ pkgs, rexPackage ? null, tools ? [], offlineCompletions ? true, ... }:
 let
   setup = import ../nix/cli.nix { inherit pkgs; };
-  completions = import ./completions.nix { inherit pkgs tools; };
+  completions = import ./completions.nix { inherit pkgs tools offlineCompletions; };
+  navigation = builtins.readFile ./navigation.sh;
   withRex = pkgs.lib.optionalString (rexPackage != null);
   # Generate on the target so startup needs neither a server nor network access.
   rexInit = pkgs.runCommandLocal "workstation-rex-completions" {} ''
@@ -63,7 +64,7 @@ in {
           ${completions.fish}
       end
     '';
-    ".bashrc" = builtins.readFile ./bashrc + ''
+    ".bashrc" = builtins.readFile ./bashrc + navigation + ''
       if (( BASH_VERSINFO[0] >= 4 )); then
         . ${pkgs.bash-completion}/share/bash-completion/bash_completion
       fi
@@ -76,7 +77,7 @@ in {
       # Bash reads this instead of .bashrc for login shells.
       case $- in *i*) [ ! -r "$HOME/.bashrc" ] || . "$HOME/.bashrc" ;; esac
     '';
-    ".zshrc" = builtins.readFile ./zshrc + ''
+    ".zshrc" = builtins.readFile ./zshrc + navigation + ''
       source ${nuInit}/setup.zsh
       ${completions.zsh}
     '' + withRex ''

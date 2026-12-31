@@ -33,9 +33,23 @@ let
     && pin.licenseFiles != [ ] && pin.description != ""
     && (select names).sources.${name} == expected;
   rejected = enable: !(tryEval (deepSeq (select enable) true)).success;
+  publisher = project: entries: all (name:
+    let pin = catalog.${name};
+    in pin.origin == "https://github.com/${project}"
+      && pin.directory == "skills/${name}"
+      && pin.revision == catalog.${builtins.head entries}.revision
+      && pin.hash == catalog.${builtins.head entries}.hash
+  ) entries;
 in
 assert (import ./. { pkgs = { }; }).sources == { };
 assert all valid names;
+assert publisher "cloudflare/skills" [
+  "cf-cli" "wrangler" "web-perf" "workers-best-practices" "workers-profiling" "durable-objects"
+];
+assert publisher "nvidia/skills" [
+  "cuda-python" "nccl-docs" "nsight-port-cpu-to-gpu" "compute-sanitizer-diagnose-cuda-bugs"
+  "tilegym-cutile-python" "tilegym-cutile-autotuning" "tilegym-converting-cutile-to-triton"
+];
 assert attrNames (select [ "uv" "llvm" "uv" ]).sources == [ "llvm" "uv" ];
 assert (select [ "uv" ]).sources.uv ==
   "${catalog.uv.origin}/archive/${catalog.uv.revision}.tar.gz/plugins/astral/skills/uv";

@@ -56,11 +56,37 @@ class EnvironmentTest(unittest.TestCase):
         self.assertEqual(pkg["commands"], ["alias", "real-command"])
         self.assertFalse((self.root / "ran").exists())
         self.assertEqual(pkg["docs"], [str(man.parent)])
+        self.assertEqual(pkg["manualPages"], ["example(1)"])
+        self.assertEqual(catalog["groups"]["example"]["workflow"], "Check the file format before conversion.")
         self.assertTrue(Path(pkg["skill"]).is_file())
         heading = self.out / "groups/profile-example"
         self.assertIn("real-command", (heading / "commands.md").read_text())
         self.assertIn("A local input", (heading / "SKILL.md").read_text())
         self.assertEqual(pkg["description"], "A description with whitespace")
+
+    def test_reference_kinds_and_compressed_pages(self):
+        rec = self.manifest["packages"][0]
+        recipe = self.root / "package.nix"
+        recipe.write_text("{}")
+        rec.update(inputKind="repository", recipe=str(recipe))
+        (self.base / "bin/rg").symlink_to("real-command")
+        man = self.base / "share/man/man1"
+        man.mkdir(parents=True)
+        for filename in ("rg.1.gz", "rg.1", "lookup.3p.xz", "README", "helper.1.bak"):
+            (man / filename).write_text("metadata only")
+        (man / "broken.1").symlink_to("missing")
+        render(self.manifest, self.out)
+        row = json.loads((self.out / "catalog.json").read_text())["packages"]["utilities"]
+        self.assertEqual(row["manualPages"], ["lookup(3p)", "rg(1)"])
+        self.assertEqual(row["inputKind"], "repository")
+        self.assertTrue(row["hasInput"])
+        self.assertFalse(row["hasBinary"])
+        self.assertEqual(len(row["examples"]), 1)
+        guide = Path(row["skill"])
+        self.assertIn("Nix recipe", guide.read_text())
+        self.assertIn("lookup(3p)", (guide.parent / "manuals.md").read_text())
+        self.assertIn("rg -n blue", guide.read_text())
+        self.assertFalse((self.root / "ran").exists())
 
     def test_unversioned_library(self):
         self.manifest["packages"][0].update(bins=[], version="")

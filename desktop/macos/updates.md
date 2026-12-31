@@ -111,3 +111,44 @@ To undo, remove the selection and explicitly restore only the managed
 keys according to the consumer's preference-management procedure. Simply
 removing a declaration may leave previously written defaults behind. Restart
 the app and verify its settings. Do not delete the whole preference domain.
+
+## Update ownership by channel
+
+Apply this rule to each new application. Select one owner for its executable and CLI, record the expected release and verify the installed identity. Turn off the supported self-updater, then test the setting after relaunch and at the next inventory review. When a control requires device management or cannot be verified, report that exception explicitly. Keep OS security updates, browser security components, certificate lists, malware blocklists and provider consent intact. A managed pin requires a prompt replacement process for security updates.
+
+Run `workstation-app-origins --all` before upgrades. Use `workstation-permissions --verify --app firefox` or the relevant app key to compare the current copy with the profile and inspect its update checklist. Save private app data separately. Check active projects, licenses and open sessions before replacing a bundle. Upgrade one identity at a time, retain the earlier known-good package and compare the running copy after relaunch. Stop for review when the installed version is newer than the selected release.
+
+### Firefox
+
+The optional `systemPreferences` output targets the machine-wide Mozilla domain and stays separate from ordinary user defaults.
+
+```nix
+system.defaults.CustomSystemPreferences = (import ./desktop/macos/updates.nix {
+  packages = [ "firefox-bin" ];
+}).systemPreferences;
+```
+
+Review existing system policies before adoption. The [Mozilla Mac policy switch](https://support.mozilla.org/en-US/kb/managing-policies-macos-desktops) enables policy processing, which can also expose existing policies. The narrow [ManualAppUpdateOnly](https://firefox-admin-docs.mozilla.org/reference/policies/manualappupdateonly/) setting keeps explicit update checks available. After reopening Firefox verify the active policy in `about:policies`. Avoid installing a second release through About. Refresh the package pin promptly when Mozilla releases a security fix. To reverse the policy, remove the selection and restore the previous values for these two system keys, including their original presence or absence. Preserve unrelated policies.
+
+### Management-only controls
+
+`managedPayloads` returns reviewable data for an eligible device management service. Neither Home Manager nor nix-darwin applies these fragments. Inspect the desired scope before merging them with an existing managed profile. Never silently enroll a device to disable an updater.
+
+```sh
+nix eval --offline --json --expr '(import ./desktop/macos/updates.nix {
+  packages = [ "google-chrome" "google-drive" "raycast" "claude-desktop" ];
+}).managedPayloads'
+```
+
+| App | Policy and acceptance check |
+| --- | --- |
+| [Raycast](https://manual.raycast.com/enterprise/mdm-deployment) | Managed `com.raycast.macos` → `DisableAutomaticUpdates = true`. Confirm the update command disappears. Check Raycast Store extensions separately. |
+| [Claude Desktop](https://support.claude.com/en/articles/12622667-enterprise-configuration-for-claude-desktop) | On eligible managed deployments, set `disableAutoUpdates = true` under `com.anthropic.claudefordesktop`. Verify policy delivery and observed app version. Claude Code uses its own preferences. |
+| [Chrome and Google Drive](https://support.google.com/chrome/a/answer/7591084) | `com.google.Keystone` → `updatePolicies` → the selected app ID → `UpdateDefault = 2`. This requests manual updates only for the selected apps. Check [device eligibility](https://chromium.googlesource.com/chromium/src/+/main/docs/updater/functional_spec.md) and effective updater policy before relying on it. Leave global policy untouched. |
+
+### Other owners and exceptions
+
+- **ChatGPT and Codex.** [OpenAI's requirements reference](https://learn.chatgpt.com/docs/config-file/config-reference) documents `features.in_app_updates = false` in the system `requirements.toml`. Verify that requirement separately from the CLI prompt, desktop installer, optional plugins and the signed Computer Use helpers. Explicitly check client behavior when lower-level Sparkle values disagree.
+- **Editors.** [VS Code](https://code.visualstudio.com/docs/supporting/faq) uses `update.mode = "none"` and `extensions.autoUpdate = "off"`. Review `extensions.autoCheckUpdates`, each installed profile and Settings Sync exclusions. Cursor and Antigravity use their own selected templates and extension stores. Inspect `setup settings audit --app antigravity` separately. Verify Zed’s `auto_update` switch and extensions independently. A selected version in `setup extensions diff` does not establish enablement.
+- **App-specific controls.** Check Stats’ native update interval, OmniWM’s Luau update setting and Ghostty’s config. Verify the [1Password managed package](https://support.1password.com/deploy-1password/) and review updates at least monthly. Keep extension channels separately maintained. Check Tailscale's installed system extension and connectivity after a network handoff.
+- **Bootstrap and project releases.** Record Steam’s actual client version after bootstrap. Keep Unity Editor and Hub on separate pins. Keep a single approved active version of each product. Archive superseded releases away from app search paths after checking the replacement, project compatibility and recovery copy. Preserve projects, plug-ins and licenses independently. For the rest, the [app inventory](permissions/manifest.json) distinguishes direct controls, packaged helpers, vendor channels and unverified opt-outs. No generic network block, destructive file permission change or undocumented preference is used as evidence of enforcement.

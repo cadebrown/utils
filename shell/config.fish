@@ -22,6 +22,37 @@ abbr -a gds 'git diff --stat'
 abbr -a gdc 'git diff --cached'
 abbr -a gl 'git log --oneline --decorate --graph'
 abbr -a gco 'git checkout'
+abbr -a gb 'git branch -vv --sort=-committerdate'
+abbr -a gahead 'git log --oneline --decorate @{upstream}..HEAD'
+abbr -a gbehind 'git log --oneline --decorate HEAD..@{upstream}'
+function datestamp
+    command date +%Y%m%d
+end
+function timestamp
+    command date +%Y%m%d%H%M%S
+end
+function mkcd
+    if test (count $argv) -ne 1; or test -z "$argv[1]"
+        echo 'usage: mkcd DIRECTORY' >&2; return 2
+    end
+    set -l dir "$argv[1]"
+    string match -q '/*' -- "$dir"; or set dir "./$dir"
+    command mkdir -p -- "$dir"; and cd -- "$dir"
+end
+function up
+    set -l levels 1
+    if test (count $argv) -gt 0
+        if test (count $argv) -gt 1; or not string match -qr '^[1-9][0-9]?$' -- "$argv[1]"
+            echo 'usage: up [1..99]' >&2; return 2
+        end
+        set levels $argv[1]
+    end
+    cd (string repeat -n "$levels" ../)
+end
+function groot
+    set -l root (command git rev-parse --show-toplevel | string collect)
+    test -n "$root"; and cd -- "$root"
+end
 alias ll 'eza -la --group-directories-first'
 alias la 'eza -a'
 function rgh --wraps rg

@@ -15,7 +15,7 @@ For direct Nix use, import [agents.nix](agents.nix) with `{ inherit pkgs; enable
 
 ## Try a client in a trusted project
 
-Launch the client from a shell with the selected tools on `PATH`. This keeps the registry portable and lets project toolchain managers choose versions. Check the resolved commands if another environment shadows the profile. Some servers evaluate project configuration or run build tools. Large workspaces and concurrent sessions can use significant CPU and memory.
+Launch the client from a shell with the selected tools on `PATH`. The native C++ and MLIR family uses absolute paths from the same [Nix LLVM selection](llvm.nix) as the editors. The clangd server still reads the project's compilation database. Other servers can use project toolchain managers. Check the resolved commands if another environment shadows the profile. Some servers evaluate project configuration or run build tools. Large workspaces and concurrent sessions can use significant CPU and memory.
 
 ```sh
 lsp="$HOME/.config/agents/lsp"

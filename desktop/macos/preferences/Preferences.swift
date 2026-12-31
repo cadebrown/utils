@@ -72,12 +72,26 @@ struct Change: Codable {
   var after: Slot
   var absentParents: [[String]]
 }
+// Restrict array writes and point-size normalization to Finder's known list views.
+// The two direct lists omit ExtendedListViewSettingsV2 in their path.
+func finderListField(_ leaf: Leaf) -> String? {
+  guard leaf.domain == "com.apple.finder" else { return nil }
+  switch leaf.key {
+  case "StandardViewSettings", "ComputerViewSettings", "NetworkViewSettings",
+       "PackageViewSettings", "SearchRecentsViewSettings", "SearchViewSettings",
+       "TrashViewSettings", "FK_StandardViewSettings":
+    guard leaf.path.count == 2, leaf.path[0] == "ExtendedListViewSettingsV2" else { return nil }
+  case "FK_DefaultListViewSettingsV2", "FK_SearchListViewSettingsV2":
+    guard leaf.path.count == 1 else { return nil }
+  default: return nil
+  }
+  return leaf.path.last
+}
 // Finder can store a point size as a floating-point number even when its
 // configured value is an integer. Never round, or change the receipt's types.
 func matches(_ actual: Slot, _ expected: Slot, at leaf: Leaf) -> Bool {
   if actual == expected { return true }
-  guard leaf.domain == "com.apple.finder", leaf.key == "StandardViewSettings",
-    leaf.path.count == 2, leaf.path[0] == "ExtendedListViewSettingsV2",
+  guard let field = finderListField(leaf),
     actual.present, expected.present, let a = actual.value, let b = expected.value
   else { return false }
   func exactPoints(_ value: Value) -> Value {
@@ -89,7 +103,7 @@ func matches(_ actual: Slot, _ expected: Slot, at leaf: Leaf) -> Bool {
     fields["width"] = exactPoints(width)
     return .object(fields)
   }
-  switch leaf.path[1] {
+  switch field {
   case "iconSize", "textSize": return exactPoints(a) == exactPoints(b)
   case "columns":
     guard case .array(let x) = a, case .array(let y) = b else { return false }
@@ -119,11 +133,7 @@ func identity(_ l: Leaf) -> String {
 }
 enum ArraySchema { case finderColumns, hotkeyParameters }
 func arraySchema(_ leaf: Leaf) -> ArraySchema? {
-  if leaf.domain == "com.apple.finder", leaf.key == "StandardViewSettings",
-    leaf.path == ["ExtendedListViewSettingsV2", "columns"]
-  {
-    return .finderColumns
-  }
+  if finderListField(leaf) == "columns" { return .finderColumns }
   if leaf.domain == "com.apple.symbolichotkeys", leaf.key == "AppleSymbolicHotKeys",
     leaf.path.count == 3, !leaf.path[0].isEmpty,
     leaf.path[0].utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }),
@@ -713,6 +723,19 @@ func selfTest() throws {
   func stored(_ v: Value) -> Slot { Slot(present: true, value: v) }
   let size = finder("iconSize", .integer(16))
   let width = finder("columns", .array([.object(["width": .integer(120)])]))
+  for key in ["ComputerViewSettings", "NetworkViewSettings", "PackageViewSettings",
+              "SearchRecentsViewSettings", "SearchViewSettings", "TrashViewSettings",
+              "FK_StandardViewSettings", "FK_DefaultListViewSettingsV2", "FK_SearchListViewSettingsV2"] {
+    let direct = key.hasSuffix("ListViewSettingsV2")
+    var leaf = width
+    leaf.key = key
+    if direct { leaf.path = ["columns"] }
+    guard arraySchema(leaf) == .finderColumns,
+      matches(stored(.array([.object(["width": .real(120)])])), stored(width.desired), at: leaf)
+    else { throw Failure("special Finder list columns were not recognized") }
+    leaf.path = direct ? width.path : ["columns"]
+    guard arraySchema(leaf) == nil else { throw Failure("unexpected Finder column path allowed") }
+  }
   guard plan([size], nil, [stored(.real(16))]).actions == ["unchanged"],
     plan([size], nil, [stored(.real(16.25))]).actions == ["conflict"],
     plan([size], nil, [stored(.bool(true))]).actions == ["conflict"],

@@ -5,6 +5,11 @@
   trusted ? false,
   withOnePassword ? false,
   withPlugins ? false,
+  expandedPlugins ? false,
+  claudeExtraPlugins ? [],
+  claudeWebSearchLimit ? 1024,
+  claudeFallbackModels ? [],
+  codexDesktop ? {},
   localHistory ? false,
   redactHistory ? true,
   codexModel ? null,
@@ -28,13 +33,11 @@ let
       "cloud-run" "cloud-resmgr" "cloud-storage" "bigquery"
     ];
   };
-  codexPlugins = map (n: "${n}@openai-curated") [
-    "openai-developers" "plugin-eval" "build-web-apps" "build-web-data-visualization"
-    "game-studio" "github"
-  ];
-  claudePlugins = map (n: "${n}@claude-plugins-official") [
-    "math-olympiad" "claude-md-management" "plugin-dev" "mcp-server-dev" "hookify" "agent-sdk-dev"
-  ];
+  pluginPolicy = import ../harnesses/plugin-policy.nix {
+    inherit lib mac;
+    expanded = expandedPlugins;
+    claudeExtras = claudeExtraPlugins;
+  };
   validName = name: name == null || (builtins.isString name && name != "");
   contextFor = model: size:
     size == null || (model != null && builtins.isInt size && size > 0);
@@ -42,6 +45,15 @@ let
 in
 assert lib.all builtins.isBool [ trusted withOnePassword withPlugins localHistory redactHistory ];
 assert redactHistory || localHistory;
+assert builtins.isBool expandedPlugins && (!expandedPlugins || withPlugins);
+assert builtins.isList claudeExtraPlugins && (expandedPlugins || claudeExtraPlugins == []);
+assert builtins.isInt claudeWebSearchLimit && claudeWebSearchLimit > 0;
+assert builtins.isList claudeFallbackModels && lib.all (n: n != null && validName n) claudeFallbackModels;
+assert builtins.isAttrs codexDesktop && lib.all (key: builtins.elem key [
+  "appearanceDarkChromeTheme" "appearanceDarkCodeThemeId" "git-branch-prefix"
+  "git-pull-request-merge-method" "reviewDelivery" "worktree-upstream-refresh-mode"
+  "ambient-suggestions-enabled" "appshotAlwaysSendToMini" "toys-audio-visualizer-enabled"
+]) (builtins.attrNames codexDesktop);
 assert lib.all validName [ codexModel claudeModel piProvider ];
 assert contextFor codexModel codexContext && contextFor claudeModel claudeContext;
 assert piProvider != null -> codexModel != null;
@@ -91,7 +103,7 @@ assert builtins.isString extraContext;
         git-always-force-push = false;
         worktree-auto-cleanup-enabled = false;
         sidebar-show-projects-in-recents = false;
-      } // lib.optionalAttrs localHistory { autoArchiveAfterDays = 0; };
+      } // codexDesktop // lib.optionalAttrs localHistory { autoArchiveAfterDays = 0; };
       agents = {
         enabled = true;
         default_subagent_reasoning_effort = effort;
@@ -101,7 +113,7 @@ assert builtins.isString extraContext;
       };
     } // lib.optionalAttrs (codexModel != null) { model = codexModel; }
       // lib.optionalAttrs (codexContext != null) { model_context_window = codexContext; }
-      // lib.optionalAttrs withPlugins { plugins = lib.genAttrs codexPlugins (_: { enabled = true; }); }
+      // lib.optionalAttrs withPlugins { plugins = pluginPolicy.codexSettings; }
       // lib.optionalAttrs localHistory {
         history.persistence = "save-all";
         memories = { generate_memories = true; use_memories = true; };
@@ -132,15 +144,18 @@ assert builtins.isString extraContext;
         CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS = "1";
         CLAUDE_CODE_FORK_SUBAGENT = "1";
         CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS = "1024";
+        CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION = toString claudeWebSearchLimit;
         CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH = "16";
         CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS = "256";
       };
     } // lib.optionalAttrs (claudeModel != null) { model = claudeModel; }
       // lib.optionalAttrs (claudeContext != null) {
         modelSettings.${claudeModel}.autoCompactWindow = claudeContext;
-      } // lib.optionalAttrs withPlugins { enabledPlugins = lib.genAttrs claudePlugins (_: true); }
+      } // lib.optionalAttrs (claudeFallbackModels != []) { fallbackModel = claudeFallbackModels; }
+      // lib.optionalAttrs withPlugins pluginPolicy.claudeSettings
       // lib.optionalAttrs localHistory { cleanupPeriodDays = 3650; }
       // lib.optionalAttrs trusted {
+        teammateMode = "auto";
         permissions.defaultMode = "bypassPermissions";
         sandbox.enabled = false;
       };
@@ -151,6 +166,11 @@ assert builtins.isString extraContext;
       defaultThinkingLevel = effort;
       defaultProjectTrust = if trusted then "always" else "ask";
       terminal.showTerminalProgress = true;
+      quietStartup = true;
+      collapseChangelog = true;
+      hideThinkingBlock = false;
+      compaction = { enabled = true; reserveTokens = 16384; keepRecentTokens = 20000; };
+      retry = { enabled = true; maxRetries = 3; baseDelayMs = 2000; };
     } // lib.optionalAttrs (piProvider != null) {
       defaultProvider = piProvider;
       defaultModel = codexModel;
@@ -167,10 +187,7 @@ assert builtins.isString extraContext;
     plugins = {
       development-lsp = "Local Claude Code plugin · check for competing language servers before loading";
       opencode-v1-lsp = "Compatibility preview for OpenCode 1 only";
-    } // lib.optionalAttrs withPlugins (
-      lib.genAttrs codexPlugins (_: "Codex preference · verify the curated marketplace")
-      // lib.genAttrs claudePlugins (_: "Claude Code preference · verify marketplace access")
-    );
+    } // lib.optionalAttrs withPlugins pluginPolicy.catalog;
     extraContext = ''
       Lead with the answer, the relevant trade-off and how to verify it. For a substantial change, give a short walkthrough with a reproducible example and visual evidence when useful.
       Carry authorized implementation work through verification. Split independent tasks among available specialists when permitted. Keep the selected model and high effort unless requested otherwise. Assign distinct ownership and check the combined result. Continue independent work while resolving failures.
@@ -194,6 +211,7 @@ assert builtins.isString extraContext;
   };
   harnesses = {
     withPreferences = true;
+    pluginManifest = if withPlugins then pluginPolicy.manifest else null;
     packageNames = [
       # This group resolves the pinned CLI overlay, independently of the GUI.
       "cursor-cli" "antigravity-cli" "grok-build" "github-copilot-cli" "code-cursor"

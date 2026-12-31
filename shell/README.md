@@ -31,23 +31,47 @@ available in an approved `.envrc`; neither approval nor a project environment
 is created automatically. Atuin history, shell history, zoxide's database and
 direnv's approvals remain local mutable state.
 
+## Navigation and history
+
+`mkcd 'draft project/src'` creates a directory and enters it. Use `up` to
+move up one level, `up 2` for two, or `groot` to return to the current
+Git worktree root. The longest accepted climb is 99 levels. `datestamp`
+prints a local date as `YYYYMMDD` and `timestamp` adds `HHMMSS`.
+
+`gb` lists branch tracking and recent activity. `gahead` and `gbehind`
+show commits on either side of the configured upstream, based on the last
+fetch. Neither contacts a remote. Ctrl-R searches across local directories
+in a compact Atuin panel with a preview. Starship shows background job
+counts. Each shell keeps its own history file.
+
 ## Completion and search
 
 The build generates Setup completions and, when selected, Rex completions
 in isolation. Fish loads them on the first Tab. Zsh, Bash and Fish also use
 the native completion directories in the user and system profiles. Nushell
 loads the selected packages' native externs, including uv, Ruff and ty. Its
-first-word suggestions delegate other commands to the previous completer,
-including Rex when selected.
+fallback delegates unmatched requests to the previous completer, including
+Rex when selected.
 
-Try `lake bu`, `wrangler who`, `gwscli dr`, `claude doc`, `codex revi` or
-`sccache --show-s` followed by Tab. For commands without a suitable packaged
-script, [the shared word list](completions.nix) suggests common first
-arguments. It never invokes the tool to discover a project, provider or
-account. Flag availability can vary by project toolchain. New package pins
-should be checked for native support before extending the fallback list.
+Try Tab after `wrangler d1 migrations ap`, `gwscli drive search_files --show-s`
+or `lake exe cache ge`. The fallback combines the locked
+[Carapace spec export](https://github.com/carapace-sh/carapace-bin/blob/master/skills/carapace/references/update.md)
+with [reviewed routes](completion/routes.json) for tools without complete
+specs. The [generator](completion/generate.py) runs during a Nix build
+with no client executables on its search path. It takes only static command
+and flag names, ignoring executable actions. Nix selects the package names.
+The provider table maps known exceptions such as Elan to `lake`.
 
-Use `rgh PATTERN .` to include hidden files. Its [search preset](ripgrep-hidden)
+On Tab, the [Rust reader](completion/choices.rs) reads NUL-separated words
+from stdin, selects one immutable table, skips recognized option values and
+stops at `--`. It never evaluates shell code, invokes the client, queries a
+provider or saves command lines. Dynamic suggestions such as cloud resource
+names require a separate provider. Native completion scripts retain their
+own behavior. Check flags against the active project's tool version.
+Set `options.shell.offlineCompletions = false;` to omit these extra tables.
+
+Use `rgh PATTERN .` to include hidden files with smart case and previews of
+long lines. Its [search preset](ripgrep-hidden)
 still respects ignore files, skips VCS metadata, environment files, common
 dependency directories and key files, and leaves symlinks unfollowed.
 Ordinary `rg` and its configuration are unchanged. These exclusions cannot

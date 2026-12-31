@@ -1,4 +1,11 @@
 let
+  cloudflare = {
+    origin = "https://github.com/cloudflare/skills";
+    revision = "632f781b4a1f889050af7dbf70e83375135ba1ad";
+    hash = "sha256-++FkCxzb9u3upAcR3PGt2Ial12xvjAn5JQ7yDwUA7ho=";
+    license = "Apache-2.0";
+    licenseFiles = [ "LICENSE" ];
+  };
   astral = {
     origin = "https://github.com/astral-sh/agent-plugins";
     revision = "5909ea5a409ca1c5cd089c5129fcd0c3467cf67f";
@@ -235,6 +242,14 @@ in
     "Develop and validate NVIDIA cuTile kernels in Python.";
   tilegym-cutile-autotuning = skill nvidia "skills/tilegym-cutile-autotuning"
     "Compare cuTile kernel tuning candidates on a measured workload.";
+  tilegym-converting-cutile-to-triton = skill nvidia "skills/tilegym-converting-cutile-to-triton"
+    "Translate a cuTile kernel to Triton and check its numerical and performance behavior.";
+  cuda-python = skill nvidia "skills/cuda-python"
+    "Compile and launch CUDA kernels with NVIDIA's Python libraries.";
+  nccl-docs = skill nvidia "skills/nccl-docs"
+    "Locate version-matched NVIDIA collective communication documentation and examples.";
+  nsight-port-cpu-to-gpu = skill nvidia "skills/nsight-port-cpu-to-gpu"
+    "Plan and measure an HPC application port with Nsight Systems.";
   compute-sanitizer-diagnose-cuda-bugs = skill nvidia "skills/compute-sanitizer-diagnose-cuda-bugs"
     "Diagnose CUDA kernel correctness errors with NVIDIA Compute Sanitizer.";
   metal-gpu-debug = skill metal ".claude/skills/metal-gpu-debug"
@@ -249,6 +264,18 @@ in
     "Prepare and check spreadsheets, formulas and workbook formatting.";
   frontend-design = skill (anthropic "frontend-design") "skills/frontend-design"
     "Design and implement a distinctive, usable web interface.";
+  cf-cli = skill cloudflare "skills/cf-cli"
+    "Use Cloudflare's cf CLI with a project configuration and authorized account.";
+  wrangler = skill cloudflare "skills/wrangler"
+    "Use the existing Wrangler configuration and diagnose local Worker builds.";
+  workers-best-practices = skill cloudflare "skills/workers-best-practices"
+    "Review Workers bindings, runtime types, compatibility and application design.";
+  workers-profiling = skill cloudflare "skills/workers-profiling"
+    "Interpret Worker CPU and allocation profiles for an approved deployment.";
+  durable-objects = skill cloudflare "skills/durable-objects"
+    "Build Cloudflare Durable Objects for per-object coordination and persistent state.";
+  web-perf = skill cloudflare "skills/web-perf"
+    "Investigate web load and interaction costs with browser measurements.";
   skill-creator = skill (anthropic "skill-creator") "skills/skill-creator"
     "Develop agent skills and evaluate their triggers and results.";
   typst = skill typst "skills/typst"

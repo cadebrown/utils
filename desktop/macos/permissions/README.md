@@ -1,8 +1,26 @@
 # macOS app and widget preflight
 
-Use `workstation-permissions --app stats` when the menu shows traffic but
-the Wi-Fi name is unknown. Run `workstation-permissions --json` for all
-eight app checklists. The command is read-only and runs only on request.
+The [catalog](manifest.json) covers 49 app and helper identities, including the editor, terminal, creative tools and separately signed computer-use helpers. The command is read-only and runs on demand.
+
+```sh
+workstation-permissions --app stats
+workstation-permissions --app raycast --verify
+workstation-permissions --app codex-computer-use --verify --json
+workstation-permissions --verify --json | jq '.selectedWithoutChecklist'
+```
+
+## Verify an installation
+
+1. Check the intended app bundle and any duplicate copies. The default report reads selected metadata without launching an app. A missing copy reports `unavailable`. A recognized copy reports `unverified` until you test its behavior. A path, identifier, version or signature conflict can require `review-identity`.
+2. Add `--verify` to invoke the pinned [origin check](../app-origins/README.md), Apple's `codesign` and selected read-only updater queries. Checking every app can read large bundles and take several minutes. For the fastest check use a single `--app`. Record the intended version, actual path and signed identity before changing permissions. Review duplicates against project requirements. Keep one approved active version and verify an archive before retiring an older installation.
+3. Confirm the requesting app or helper in [Privacy & Security](https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac). Enable the needed feature through its supported prompt or pane, then reopen the app when requested. Follow the checklist using a synthetic project or document. Check again when a bundle, team, helper or install path changes.
+4. Record only the version, feature, observation time and result in private operational notes. To reverse the grant, turn off that app's access in the same pane and retest. Keep permissions for the parent application and each helper separate.
+
+A verified signature checks the bundle against the configured [code signing requirement](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). It cannot prove a privacy grant, license, download origin or healthy runtime. `integrity-only` indicates no pinned external team. An incomplete bundle, unavailable file or signature problem can produce `verification-failed`. Preserve the installation and inspect the signed vendor copy before replacement. A running path is a point-in-time observation. Nested helpers and versioned app trees may lack a running-path observation.
+
+On enrolled Macs, [Apple's Privacy Preferences Policy Control payload](https://support.apple.com/guide/deployment/privacy-preferences-policy-control-payload-dep38df53c2a/web) supports only specific permission and management combinations. A personal Mac still needs owner interaction for grants such as [screen and audio capture](https://support.apple.com/guide/mac-help/control-access-to-screen-and-system-audio-recording-mchld6aa7d23/mac). Never copy another machine's privacy database or redirect approval prompts. Neither this utility nor system activation grants access.
+
+See [update ownership](../updates.md) for which controls are writable and what needs a managed deployment.
 
 ## Wi-Fi and Bluetooth
 
@@ -64,8 +82,8 @@ permission change is needed.
 
 ## Packaging and tests
 
-Include `(import ./desktop/macos/permissions { inherit pkgs; })` in a Darwin
-package list. No activation, login job or extra daemon is required. The
+Include `(import ./desktop/macos/permissions { inherit pkgs systemApps; })` in a Darwin
+package list. Use the same installer pins as `workstation-app-origins` or omit `systemApps` for none. No activation, login job or extra daemon is required. The
 installed manifest is under `share/workstation-permissions/manifest.json`.
 A checkout also works directly with Python 3.10+ and its standard library.
 
@@ -78,5 +96,6 @@ The version 1 JSON report has `apps` keyed by the `--app` identifiers in
 `manifest.json`. Each app has reference links, observed copies and checks.
 `permissionStatus` is always `unknown` and `readings` is `not-probed`.
 Exit 0 means the checklist was produced, including when a copy is missing.
-Invalid arguments exit 2. The tests use invented bundles and an isolated
-profile, including duplicate, unreadable and unexpected copies.
+Invalid arguments exit 2. `originStatus` reports availability of the installed inventory helper, and `selectedWithoutChecklist` counts expected bundle IDs outside the permission catalog when the complete origin check ran. Each app includes `originIssues`, `availability` and `updateChecks`. In verification mode, a recognized copy includes `running`, `expectedLocation`, `matchesPin` and `signature`. Null means no comparison was possible. A checklist's reference version can differ from a newer selected pin.
+
+The standalone Python file has no pinned inventory helper or generated update reference. Use the packaged command for full verification. Only the reviewed updater values are compared, and actual preference values are omitted. The tests use invented bundles, mock native checks and an isolated profile. They cover missing and duplicate copies, unexpected identifiers, symlinks, helpers, versioned directories, mismatched types and unavailable evidence.

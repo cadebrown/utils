@@ -18,4 +18,6 @@ ipmitool -I open sensor list |
   jq -Rrse --arg prefix board --argjson minRpm '{"Fan 1":600}' -f monitoring/ipmi-sensors.jq
 ```
 
-Choose minimum speeds from the actual board’s requirements. A configured fan below its threshold or missing from an otherwise valid sample reports `fan_ok` as zero. A measured zero remains a real RPM reading. The parser rejects ambiguous labels, negative speeds and absent measurement classes. Use a temporary file and atomic rename for [node exporter](https://github.com/prometheus/node_exporter#textfile-collector). Monitor the age of the last successful sample separately in case the reader fails. Run `sh monitoring/test-ipmi.sh` for hardware-free fixtures.
+Choose minimum speeds from the actual board’s requirements. A configured fan below its threshold or missing from an otherwise valid sample reports `fan_ok` as zero. Use `fan_present` to distinguish a stopped fan (present, zero RPM) from a missing reading (absent, no RPM). Both checks use the configured fan names. Numeric `Volts` rows produce `voltage_volts` with the original rail label. Boards without voltage readings still report cooling data. The parser rejects ambiguous labels, negative speeds and samples missing all speed or temperature readings.
+
+Use a temporary file and atomic rename for [node exporter](https://github.com/prometheus/node_exporter#textfile-collector). Monitor the age of the last successful sample separately in case the reader fails. Run `sh monitoring/test-ipmi.sh` for hardware-free fixtures.

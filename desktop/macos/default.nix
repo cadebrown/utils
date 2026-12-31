@@ -38,6 +38,11 @@ assert screenshotDirectory == null || folder screenshotDirectory
           window-padding-y = 6
           background-blur = 20
           confirm-close-surface = false
+          cursor-style = bar
+          cursor-style-blink = false
+          mouse-hide-while-typing = true
+          bell-features = no-system,no-audio,no-attention,no-title,no-border
+          clipboard-write = allow
           shell-integration-features = no-cursor,sudo,title
         '' else "") + ''
         background = ${theme.background}

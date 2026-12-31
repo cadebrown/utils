@@ -1,7 +1,6 @@
 //! Explicit three-way reconciliation of editor and desktop settings.
 use crate::merge::{self, Action, Agent, Change, Node};
 use clap::{Args, Subcommand, ValueEnum};
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     env,
@@ -11,6 +10,8 @@ use std::{
 
 mod audit;
 mod obs;
+mod receipt;
+use receipt::{Edit, Entry, Receipt, Stored};
 
 #[derive(Args)]
 pub struct Options {
@@ -44,9 +45,18 @@ enum Command {
         /// Compare a staged profile directory containing templates/ without activating it
         #[arg(long)]
         from: Option<std::path::PathBuf>,
+        /// Print exact acceptance tokens for conflicts in one selected editor.
+        #[arg(long)]
+        review: bool,
     },
     /// Apply selected templates after checking for conflicts.
-    Apply(Selection),
+    Apply {
+        #[command(flatten)]
+        selection: Selection,
+        /// One exact token from diff --review per accepted conflict. Repeat as needed.
+        #[arg(long, value_name = "TEMPLATE:/FIELD:SHA256")]
+        accept_reviewed: Vec<String>,
+    },
     /// Restore files from the last application if they have not changed.
     Rollback,
 }
@@ -349,7 +359,13 @@ fn clean_jsonc_impl(text: &str, trailing: bool) -> io::Result<String> {
             while j < b.len() && b[j].is_ascii_whitespace() {
                 j += 1;
             }
-            if j < b.len() && (b[j] == b'}' || b[j] == b']') {
+            if j < b.len()
+                && (b[j] == b'}' || b[j] == b']')
+                && !matches!(
+                    b[..i].iter().rev().find(|v| !v.is_ascii_whitespace()),
+                    Some(b'{' | b'[')
+                )
+            {
                 b[i] = b' ';
             }
         }
@@ -455,10 +471,11 @@ fn object_members(clean: &str, start: usize) -> io::Result<(Vec<Member>, usize)>
         prev = comma;
     }
 }
-fn jsonc_render(live: &str, wanted: &str, changes: &[Change]) -> io::Result<String> {
+fn jsonc_render(live: &str, wanted: &str, changes: &[Change]) -> io::Result<(String, Vec<Edit>)> {
     let source: Value =
         serde_json::from_str(&clean_jsonc(wanted)?).map_err(|_| err("invalid desired JSONC"))?;
     let mut output = live.to_owned();
+    let mut edits = Vec::new();
     for change in changes
         .iter()
         .filter(|c| matches!(c.action, Action::Set | Action::Remove))
@@ -488,7 +505,7 @@ fn jsonc_render(live: &str, wanted: &str, changes: &[Change]) -> io::Result<Stri
             }
             ranges.sort_by_key(|r| std::cmp::Reverse(r.0));
             for (a, b) in ranges {
-                output.replace_range(a..b, "");
+                edits.push(Edit::replace(&mut output, a..b, ""));
             }
         } else {
             let mut v = &source;
@@ -501,38 +518,27 @@ fn jsonc_render(live: &str, wanted: &str, changes: &[Change]) -> io::Result<Stri
                 if output[m.value_start..m.value_end] != clean[m.value_start..m.value_end] {
                     return Err(err("cannot replace a value containing comments safely"));
                 }
-                output.replace_range(m.value_start..m.value_end, &encoded);
+                edits.push(Edit::replace(
+                    &mut output,
+                    m.value_start..m.value_end,
+                    &encoded,
+                ));
             } else {
-                let addition = format!("\n  {}: {}", serde_json::to_string(key)?, encoded);
-                if let Some(last) = members.last() {
-                    if last.comma_after.is_none() {
-                        output.insert(last.value_end, ',');
-                        output.insert_str(close + 1, &format!("{addition}\n"));
-                    } else {
-                        output.insert_str(close, &format!("{addition}\n"));
-                    }
-                } else {
-                    output.insert_str(close, &format!("{addition}\n"));
+                let addition = format!("\n  {}: {}\n", serde_json::to_string(key)?, encoded);
+                let mut at = close;
+                if let Some(last) = members.last().filter(|m| m.comma_after.is_none()) {
+                    let i = last.value_end;
+                    edits.push(Edit::replace(&mut output, i..i, ","));
+                    at += 1;
                 }
+                edits.push(Edit::replace(&mut output, at..at, &addition));
             }
         }
     }
     parse(Format::Jsonc, &output)?;
-    Ok(output)
+    Ok((output, edits))
 }
 
-#[derive(Serialize, Deserialize)]
-struct Entry {
-    path: String,
-    before: Option<String>,
-    after: Option<String>,
-}
-#[derive(Serialize, Deserialize)]
-struct Receipt {
-    #[serde(default)]
-    complete: bool,
-    entries: Vec<Entry>,
-}
 const RECEIPT: &str = ".local/state/setup/settings/rollback.json";
 fn empty(format: Format) -> &'static str {
     match format {
@@ -702,13 +708,123 @@ impl MouseSchemes {
     }
 }
 
+// Language overrides use nested maps. Arrays remain opaque JSON in Node,
+// so inspect their contents too before accepting any managed template.
+fn contains_configure_environment(node: &Node) -> bool {
+    const KEY: &str = "cmake.configureEnvironment";
+    fn nested(value: &Value) -> bool {
+        match value {
+            Value::Object(map) => map.contains_key(KEY) || map.values().any(nested),
+            Value::Array(items) => items.iter().any(nested),
+            _ => false,
+        }
+    }
+    match node {
+        Node::Fields(map) => {
+            map.contains_key(KEY) || map.values().any(contains_configure_environment)
+        }
+        Node::Json(value) => nested(value),
+        Node::Toml(_) => false,
+    }
+}
+
+// Only leaf values already present in both documents may be adopted.
+// A dotted editor key is a single path segment. No path wildcards or merges
+// of whole objects, which could silently replace app-owned child fields.
+fn reviewable(path: &[String], current: &Node, desired: &Node) -> bool {
+    fn leaf<'a>(mut value: &'a Node, path: &[String]) -> Option<&'a Value> {
+        for key in path {
+            let Node::Fields(fields) = value else {
+                return None;
+            };
+            value = fields.get(key)?;
+        }
+        if let Node::Json(v) = value {
+            Some(v)
+        } else {
+            None
+        }
+    }
+    if path.is_empty()
+        || !path.iter().all(|k| {
+            !k.is_empty()
+                && k.len() <= 64
+                && k.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_-.[]".contains(&b))
+        })
+    {
+        return false;
+    }
+    match (leaf(current, path), leaf(desired, path)) {
+        (Some(Value::Array(old)), Some(Value::Array(new))) => {
+            path == ["cmake.configureArgs"] && old.iter().chain(new).all(Value::is_string)
+        }
+        (Some(a), Some(b)) => !a.is_array() && !b.is_array(),
+        _ => false,
+    }
+}
+
+// Bind the token to exact bytes, including an absent baseline, the resolved
+// editor path and the current home. A staged template must be identical to
+// the installed one. Render no values, comments or private paths.
+fn review_token(
+    home: &Path,
+    template: &str,
+    target: &str,
+    baseline: Option<&str>,
+    live: &str,
+    desired: &str,
+    path: &[String],
+) -> String {
+    use ring::digest::{Context, SHA256};
+    let label = format!("{template}:/{}", path.join("/"));
+    let mut hash = Context::new(&SHA256);
+    hash.update(b"setup-editor-v1");
+    hash.update(&[u8::from(baseline.is_some())]);
+    for field in [
+        home.as_os_str().as_encoded_bytes(),
+        label.as_bytes(),
+        target.as_bytes(),
+        baseline.unwrap_or_default().as_bytes(),
+        live.as_bytes(),
+        desired.as_bytes(),
+    ] {
+        hash.update(&(field.len() as u64).to_be_bytes());
+        hash.update(field);
+    }
+    let digest = hash
+        .finish()
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    format!("{label}:{digest}")
+}
+
 fn operation(
     home: &Path,
     selection: &Selection,
     apply: bool,
     preview: Option<&Path>,
+    reviewed: Option<&[String]>,
     out: &mut impl Write,
 ) -> io::Result<bool> {
+    if reviewed.is_some()
+        && !matches!(
+            selection.app.as_slice(),
+            [App::Vscode | App::Cursor | App::Antigravity | App::Zed]
+        )
+    {
+        return Err(err("review requires one explicit editor --app"));
+    }
+    let mut pending = reviewed
+        .unwrap_or_default()
+        .iter()
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>();
+    if reviewed.is_some_and(|tokens| tokens.len() != pending.len()) {
+        return Err(err("duplicate editor review token"));
+    }
     let _writer = apply.then(|| merge::lock_writes(home)).transpose()?;
     let previous_receipt = merge::snapshot(home, RECEIPT)?;
     if apply && let Some(bytes) = &previous_receipt {
@@ -745,6 +861,7 @@ fn operation(
         let live = merge::snapshot(home, &target)?;
         let old = base.as_deref().unwrap_or(empty(spec.format));
         let current = live.as_deref().unwrap_or(empty(spec.format));
+        let mut inverse = None;
         let output = if matches!(spec.format, Format::Whole) {
             if current == wanted {
                 None
@@ -783,14 +900,45 @@ fn operation(
             let parse_role = |s, role| {
                 parse(spec.format, s).map_err(|e| err(&format!("{} {role}: {e}", spec.template)))
             };
+            let old_node = parse_role(old, "baseline")?;
+            let current_node = parse_role(current, "live")?;
+            let desired_node = parse_role(desired, "template")?;
+            if matches!(spec.app, App::Vscode | App::Cursor | App::Antigravity)
+                && [&old_node, &desired_node]
+                    .into_iter()
+                    .any(contains_configure_environment)
+            {
+                return Err(err(
+                    "keep CMake configure environment outside managed editor settings",
+                ));
+            }
             merge::compare(
                 &mut Vec::new(),
-                Some(&parse_role(old, "baseline")?),
-                Some(&parse_role(current, "live")?),
-                Some(&parse_role(desired, "template")?),
+                Some(&old_node),
+                Some(&current_node),
+                Some(&desired_node),
                 &mut changes,
             );
-            for change in &changes {
+            for change in &mut changes {
+                if reviewed.is_some()
+                    && change.action == Action::Conflict
+                    && reviewable(&change.path, &current_node, &desired_node)
+                {
+                    let token = review_token(
+                        home,
+                        spec.template,
+                        &target,
+                        base.as_deref(),
+                        current,
+                        desired,
+                        &change.path,
+                    );
+                    if !apply {
+                        writeln!(out, "review: {token}")?;
+                    } else if pending.remove(&token) {
+                        change.action = Action::Set;
+                    }
+                }
                 let label = match change.action {
                     Action::Set => "set",
                     Action::Remove => "remove",
@@ -825,10 +973,11 @@ fn operation(
             {
                 Some(match spec.format {
                     Format::Jsonc => {
-                        let rendered = jsonc_render(current, desired, &changes)?;
+                        let (rendered, edits) = jsonc_render(current, desired, &changes)?;
                         if let Some((_, live, template)) = mouse {
                             live.render(&rendered, &template)?
                         } else {
+                            inverse = Some(edits);
                             rendered
                         }
                     }
@@ -842,27 +991,38 @@ fn operation(
         };
         checked.push((template, Some(wanted.clone())));
         if let Some(after) = output {
-            entries.push(Entry {
-                path: target,
-                before: live,
-                after: Some(after),
-            });
+            entries.push((
+                Entry {
+                    path: target,
+                    before: live,
+                    after: Some(after),
+                },
+                inverse,
+            ));
         } else {
             checked.push((target, live));
         }
         if base.as_ref() != Some(&wanted) {
             writeln!(out, "{}: update baseline", spec.template)?;
-            entries.push(Entry {
-                path: baseline,
-                before: base,
-                after: Some(wanted),
-            });
+            entries.push((
+                Entry {
+                    path: baseline,
+                    before: base,
+                    after: Some(wanted),
+                },
+                None,
+            ));
         } else {
             checked.push((baseline, base));
         }
     }
     if !found {
         return Err(err("no selected templates in ~/.config/setup/templates"));
+    }
+    if !pending.is_empty() {
+        return Err(err(
+            "unknown or stale editor review token; repeat diff --review",
+        ));
     }
     if conflict {
         writeln!(out, "Resolve conflicts before applying. No files changed.")?;
@@ -886,13 +1046,16 @@ fn operation(
                 return Err(err("settings changed during planning"));
             }
         }
-        for entry in &entries {
+        for (entry, _) in &entries {
             if merge::snapshot(home, &entry.path)? != entry.before {
                 return Err(err("settings changed during planning"));
             }
         }
         let mut transaction = Receipt {
-            entries,
+            entries: entries
+                .iter_mut()
+                .map(|(entry, edits)| Stored::new(entry, edits.take()))
+                .collect::<io::Result<_>>()?,
             complete: false,
         };
         let receipt = serde_json::to_string(&transaction)?;
@@ -901,8 +1064,13 @@ fn operation(
         }
         // Record recovery information before the first mutation.
         merge::replace(home, RECEIPT, previous_receipt.as_deref(), &receipt)?;
-        for entry in &transaction.entries {
+        for (entry, _) in &entries {
             update(home, entry)?;
+        }
+        for (entry, _) in &entries {
+            if merge::snapshot(home, &entry.path)? != entry.after {
+                return Err(err("settings changed during apply; receipt retained"));
+            }
         }
         transaction.complete = true;
         merge::replace(
@@ -924,35 +1092,45 @@ fn rollback(home: &Path, out: &mut impl Write) -> io::Result<bool> {
     let receipt: Receipt =
         serde_json::from_str(&text).map_err(|_| err("invalid rollback receipt"))?;
     // Treat the receipt as untrusted: only fixed, known destinations and baselines.
-    let mut allowed = std::collections::BTreeSet::new();
+    let mut allowed = std::collections::BTreeMap::new();
     for spec in specs() {
-        allowed.insert(destination(home, &spec)?);
-        allowed.insert(format!(
-            ".local/state/setup/settings/baselines/{}",
-            spec.template
-        ));
+        // An unrelated editor may have a custom link. Only resolved paths
+        // are allowed, and a receipt for an unresolved target fails below.
+        if let Ok(target) = destination(home, &spec) {
+            allowed.insert(target, (spec.format, false));
+        }
+        allowed.insert(
+            format!(".local/state/setup/settings/baselines/{}", spec.template),
+            (spec.format, true),
+        );
     }
     let mut seen = std::collections::BTreeSet::new();
+    let mut restores = Vec::new();
     for entry in &receipt.entries {
-        if !allowed.contains(&entry.path) || !seen.insert(&entry.path) {
+        let path = entry.path();
+        let Some(&(format, baseline)) = allowed.get(path) else {
+            return Err(err("unsafe rollback receipt"));
+        };
+        if !seen.insert(path) {
             return Err(err("unsafe rollback receipt"));
         }
-        let current = merge::snapshot(home, &entry.path)?;
-        if current != entry.after && current != entry.before {
-            writeln!(out, "{}: changed since apply; rollback refused", entry.path)?;
+        entry.validate(format, baseline)?;
+        let current = merge::snapshot(home, path)?;
+        if entry.matches_before(current.as_deref()) {
+            continue;
+        }
+        if !entry.matches_after(current.as_deref()) {
+            writeln!(out, "{path}: changed since apply; rollback refused")?;
             return Ok(false);
         }
+        restores.push(entry.restore(current)?);
     }
-    for entry in receipt.entries.iter().rev() {
-        if merge::snapshot(home, &entry.path)? == entry.after {
-            update(
-                home,
-                &Entry {
-                    path: entry.path.clone(),
-                    before: entry.after.clone(),
-                    after: entry.before.clone(),
-                },
-            )?;
+    for restore in restores.iter().rev() {
+        update(home, restore)?;
+    }
+    for entry in &receipt.entries {
+        if !entry.matches_before(merge::snapshot(home, entry.path())?.as_deref()) {
+            return Err(err("settings changed during rollback; receipt retained"));
         }
     }
     merge::remove(home, RECEIPT, &text)?;
@@ -978,10 +1156,29 @@ pub fn run(options: Options) -> io::Result<bool> {
             from,
             json,
         } => audit::run(home, &selection, from.as_deref(), json, out),
-        Command::Diff { selection, from } => {
-            operation(home, &selection, false, from.as_deref(), out)
-        }
-        Command::Apply(s) => operation(home, &s, true, None, out),
+        Command::Diff {
+            selection,
+            from,
+            review,
+        } => operation(
+            home,
+            &selection,
+            false,
+            from.as_deref(),
+            review.then_some(&[]),
+            out,
+        ),
+        Command::Apply {
+            selection,
+            accept_reviewed,
+        } => operation(
+            home,
+            &selection,
+            true,
+            None,
+            (!accept_reviewed.is_empty()).then_some(&accept_reviewed),
+            out,
+        ),
         Command::Rollback => rollback(home, out),
     }
 }

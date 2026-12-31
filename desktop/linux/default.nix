@@ -1,12 +1,26 @@
 # Reusable niri session. Import homeManager and systemModule into their
 # respective module systems; the caller supplies its own niri configuration.
-{ pkgs, theme, extraDisks ? [ ], firefoxVendorExtensions ? false, ... }:
+{ pkgs
+, theme
+, extraDisks ? [ ]
+, firefoxVendorExtensions ? false
+, codeDefaults ? false
+, steam ? false
+, ...
+}:
 let
   lib = pkgs.lib;
   color = value: lib.removePrefix "#" value;
+  disk = path: label: {
+    inherit path;
+    interval = 30;
+    unit = "TB";
+    format = "${label} {percentage_used}%";
+    tooltip-format = "{path}  {specific_used:0.2f} of {specific_total:0.2f} TB";
+  };
   disks = lib.imap0 (index: path: {
     name = "disk#extra${toString index}";
-    value = { inherit path; format = "{path} {percentage_used}%"; };
+    value = disk path "{path}";
   }) extraDisks;
   packages = with pkgs; [
     pavucontrol xwayland-satellite
@@ -14,6 +28,9 @@ let
   ];
   lock = "${lib.getExe pkgs.swaylock} -f";
 in
+assert builtins.isBool codeDefaults && builtins.isBool steam;
+assert !steam || pkgs.stdenv.hostPlatform.system == "x86_64-linux"
+  || throw "The optional Steam module requires x86_64-linux";
 {
   inherit packages;
 
@@ -46,10 +63,24 @@ in
         modules-right = [ "cpu" "memory" "disk" ] ++ map (disk: disk.name) disks ++ [ "network" "pulseaudio" "tray" ];
         "niri/window".max-length = 80;
         clock = { format = "{:%a %b %d  %H:%M}"; tooltip-format = "<tt>{calendar}</tt>"; };
-        cpu.format = "CPU {usage}%";
-        memory.format = "RAM {percentage}%";
-        disk = { path = "/"; format = "Disk {percentage_used}%"; };
-        network = { format-wifi = "{essid} {signalStrength}%"; format-ethernet = "{ipaddr}"; format-disconnected = "offline"; };
+        cpu = {
+          interval = 2;
+          format = "CPU {usage}%";
+          tooltip-format = "CPU {usage}%  ·  {avg_frequency} GHz";
+        };
+        memory = {
+          interval = 2;
+          format = "RAM {percentage}%";
+          tooltip-format = "RAM {percentage}% used\n{used:0.1f} of {total:0.1f} GiB";
+        };
+        disk = disk "/" "Disk";
+        network = {
+          interval = 2;
+          format-wifi = "{essid} {signalStrength}%";
+          format-ethernet = "{ipaddr}";
+          format-disconnected = "offline";
+          tooltip-format = "{ifname} {ipaddr}/{cidr}\n↓ {bandwidthDownBytes}  ↑ {bandwidthUpBytes}";
+        };
         pulseaudio = { format = "Vol {volume}%"; format-muted = "muted"; on-click = "${pkgs.wireplumber}/bin/wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"; on-click-right = "${lib.getExe pkgs.pavucontrol}"; };
         tray.spacing = 8;
       } // lib.listToAttrs disks;
@@ -65,7 +96,7 @@ in
     programs.fuzzel = {
       enable = true;
       settings = {
-        main = { font = "${theme.font}:size=11"; width = 50; lines = 12; };
+        main = { font = "${theme.font}:size=11"; width = 50; lines = 12; terminal = lib.getExe pkgs.foot; };
         key-bindings = { prev = "Up Control+p Control+k"; next = "Down Control+n Control+j"; delete-line-forward = "none"; };
         colors = {
           background = "${color theme.background}ff";
@@ -122,18 +153,12 @@ in
         "browser.tabs.closeWindowWithLastTab" = false;
       };
       policies = {
+        DisableAppUpdate = lib.mkDefault true;
         DisableTelemetry = lib.mkDefault true;
         DisableFirefoxStudies = lib.mkDefault true;
         DisablePocket = lib.mkDefault true;
       } // lib.optionalAttrs firefoxVendorExtensions {
-        ExtensionSettings = lib.mapAttrs (_: slug: {
-          install_url = "https://addons.mozilla.org/firefox/downloads/latest/${slug}/latest.xpi";
-          installation_mode = "force_installed";
-        }) {
-          "{d7742d87-e61d-4b78-b8a1-b469842139fa}" = "vimium-ff";
-          "uBlock0@raymondhill.net" = "ublock-origin";
-          "FirefoxColor@mozilla.com" = "firefox-color";
-        };
+        ExtensionSettings = import ./firefox-extensions.nix { inherit pkgs; };
       };
     };
     programs.imv = {
@@ -158,6 +183,8 @@ in
   };
 
   systemModule = { config, lib, ... }: {
+    xdg.mime = lib.mkIf codeDefaults (import ./code-mime.nix { inherit lib; });
+    programs.steam = lib.mkIf steam { enable = true; };
     programs.niri = { enable = true; useNautilus = false; };
     services.greetd = {
       enable = true;

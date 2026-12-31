@@ -59,7 +59,8 @@ let
 in
 assert only [ "codex" "claude" "pi" ] preferences;
 assert !(preferences ? pi) || (isAttrs preferences.pi
-  && only [ "shellPath" "theme" "defaultProvider" "defaultModel" "defaultThinkingLevel" "defaultProjectTrust" "terminal" ] preferences.pi
+  && only [ "shellPath" "theme" "defaultProvider" "defaultModel" "defaultThinkingLevel" "defaultProjectTrust" "terminal"
+      "quietStartup" "hideThinkingBlock" "collapseChangelog" "compaction" "retry" ] preferences.pi
   && isString (preferences.pi.shellPath or null)
   && match "/[^[:cntrl:]]+/bash" preferences.pi.shellPath != null
   && (!(preferences.pi ? theme) || elem preferences.pi.theme [ "system" "light" "dark" ])
@@ -69,6 +70,18 @@ assert !(preferences ? pi) || (isAttrs preferences.pi
   && (!(preferences.pi ? defaultThinkingLevel) || elem preferences.pi.defaultThinkingLevel [ "off" "minimal" "low" "medium" "high" "xhigh" "max" ])
   && (!(preferences.pi ? defaultProjectTrust) || (elem preferences.pi.defaultProjectTrust [ "ask" "never" "always" ]
     && (preferences.pi.defaultProjectTrust != "always" || trusted)))
+  && all (k: !(preferences.pi ? ${k}) || isBool preferences.pi.${k})
+    [ "quietStartup" "hideThinkingBlock" "collapseChangelog" ]
+  && (!(preferences.pi ? compaction) || (
+    let config = preferences.pi.compaction;
+    in isAttrs config && only [ "enabled" "reserveTokens" "keepRecentTokens" ] config
+    && isBool config.enabled && builtins.isInt config.reserveTokens && config.reserveTokens > 0
+    && builtins.isInt config.keepRecentTokens && config.keepRecentTokens > 0))
+  && (!(preferences.pi ? retry) || (
+    let config = preferences.pi.retry;
+    in isAttrs config && only [ "enabled" "maxRetries" "baseDelayMs" ] config
+    && isBool config.enabled && builtins.isInt config.maxRetries && config.maxRetries >= 0
+    && builtins.isInt config.baseDelayMs && config.baseDelayMs > 0))
   && (!(preferences.pi ? terminal) || (isAttrs preferences.pi.terminal
     && only [ "showTerminalProgress" ] preferences.pi.terminal
     && (!(preferences.pi.terminal ? showTerminalProgress) || isBool preferences.pi.terminal.showTerminalProgress))));

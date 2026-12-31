@@ -107,7 +107,7 @@ def main(args):
         print('observed requested items are in a different order')
     print(f'coverage unknown: {sum(p is None for p in paths)} unreadable visible bookmark(s); archive may omit Finder defaults or other sidebar items')
     print('Review Finder Favorites manually; drag missing folders into Favorites. Existing items are untouched.')
-    return 1 if any(p not in paths for p in requested) else 0
+    return 0 if present == requested else 1
 
 if __name__ == '__main__':
     sys.exit(main(sys.argv[1:]))

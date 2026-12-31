@@ -135,3 +135,37 @@ fn catalog_queries_and_errors() {
         Some(3)
     );
 }
+
+#[test]
+fn manuals_are_searchable_and_input_provenance_survives_export() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(".config/setup/environment");
+    fs::create_dir_all(&dir).unwrap();
+    let data = json!({
+        "schemaVersion":1,
+        "groups":{"demo":{"description":"Sample","packages":["example"],"workflow":"Inspect a fixed file."}},
+        "packages":{"example":{
+            "version":"1","description":"Sample tool","commands":["ex"],
+            "manualPages":["sample(1)","other(5)"],"docs":["/store/pkg/package.nix"],
+            "hasInput":true,"inputKind":"archive","hasBinary":true,"examples":["ex --offline"]
+        }}
+    });
+    fs::write(dir.join("catalog.json"), data.to_string()).unwrap();
+    let output = run(home.path(), &["tools", "--docs", "other(5)", "--json"]);
+    let rows: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let row = &rows["docs"][0];
+    assert_eq!(row["manualPages"], json!(["sample(1)", "other(5)"]));
+    assert_eq!(row["hasBinary"], true);
+    assert_eq!(row["inputKind"], "archive");
+    assert_eq!(row["examples"][0], "ex --offline");
+    let output = run(
+        home.path(),
+        &["tools", "--docs", "--group", "demo", "other(5)"],
+    );
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("manual pages (2): other(5)"));
+    assert!(text.contains("workflow: Inspect a fixed file."));
+    assert!(text.contains("recipe: /store/pkg/package.nix"));
+    assert!(text.contains("pinned input: example (archive)"));
+    assert!(text.contains("prebuilt components"));
+}

@@ -21,6 +21,8 @@ For an authorized implementation, run the project's focused checks. In a trusted
 
 ## Prepare the PR locally
 
+For GitLab, inspect the selected host and project before using an authorized `glab` operation. Resolve the merge request's source project, target project and exact revision separately, particularly for forks. Read the pipeline result for that commit. A successful job belonging to another revision cannot verify the change. Keep the same approval boundary for creating, updating and merging a merge request.
+
 Review the full outgoing history, diff against the intended base, authorship, generated output, and rights to publish. Draft the destination, base and head, title, reason, behavior, test results, and limits in local text. Even `gh pr create --dry-run` may push changes. For a draft-only request, avoid invoking creation commands.
 
 Require explicit authorization covering a push, PR creation, merge, visibility change, activation, or deployment. Honor authorization already given for each action. Recheck the destination and revision immediately before publication. After an interrupted write, inspect remote state before retrying. Report the observed commit or PR link and any steps still pending.

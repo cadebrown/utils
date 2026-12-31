@@ -57,5 +57,8 @@
     dw = diff --word-diff
     lg = log --graph --oneline --decorate -20
     last = show --stat HEAD
+    ahead = log --oneline --decorate @{upstream}..HEAD
+    behind = log --oneline --decorate HEAD..@{upstream}
+    branches = branch -vv --sort=-committerdate
     praise = blame
     dft = -c diff.external=difft diff

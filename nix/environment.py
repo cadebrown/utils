@@ -6,6 +6,29 @@ import re
 import sys
 from pathlib import Path
 
+# Authored offline examples. Include only commands discovered in this build.
+# Never turn upstream metadata into runnable instructions.
+EXAMPLES = {
+    "rg": "printf 'red\\nblue\\n' | rg -n blue",
+    "jq": """printf '{"items":[1,2,3]}' | jq '.items | length'""",
+    "python3": """python3 -I -c 'import statistics; print(statistics.median([2, 5, 8]))'""",
+    "sqlite3": """sqlite3 :memory: 'SELECT sum(column1) FROM (VALUES (2),(5),(8));'""",
+    "node": """node -p 'JSON.stringify([2,5,8].map(n => n*n))'""",
+    "git": "git help -a",
+    "cmake": "cmake --help-command target_link_libraries",
+    "clang": "printf 'int main(void) { return 0; }' | clang -x c -fsyntax-only -",
+    "llvm-config": "llvm-config --version --targets-built",
+    "mlir-opt": "printf 'module {}' | mlir-opt --canonicalize",
+    "ffmpeg": "ffmpeg -hide_banner -filters",
+    "pandoc": "printf '# Heading' | pandoc -f markdown -t plain",
+}
+INPUTS = {
+    "repository": "Repository snapshot",
+    "archive": "Archive",
+    "file": "Fixed file",
+    "unknown": "Source or release archive",
+}
+
 
 def clean(value):
     return " ".join(value.split()) if isinstance(value, str) else ""
@@ -60,25 +83,58 @@ def documents(record):
         yield record["recipe"]
 
 
+def manual_pages(docs):
+    """Only inspect the standard section directories. Never follow a recursive tree."""
+    for path in docs:
+        root = Path(path)
+        if root.name != "man" or not root.is_dir():
+            continue
+        for folder in root.iterdir():
+            if not re.fullmatch(r"man[0-9nl][A-Za-z0-9]*", folder.name) or not folder.is_dir():
+                continue
+            for file in folder.iterdir():
+                # A directory can also contain translated text and auxiliary files.
+                page = re.fullmatch(
+                    r"([A-Za-z0-9_+.:@-]+)\.([0-9nl][A-Za-z0-9]*)(?:\.(?:gz|bz2|xz|zst|lzma|Z))?",
+                    file.name,
+                )
+                if page and file.is_file():
+                    yield f"{page[1]}({page[2]})"
+
+
+def document_label(path):
+    if path.endswith(".nix"):
+        return "Nix recipe"
+    return {"man": "Manual directory", "info": "Info", "examples": "Examples"}.get(
+        Path(path).name, "Documentation"
+    )
+
+
 def render(manifest, out):
     groups = manifest["groups"]
     packages = {}
-    prebuilt = set()
     for record in manifest["packages"]:
         name = record["name"]
         if not re.fullmatch(r"[A-Za-z0-9_+.-]+", name) or name in {".", ".."}:
             raise ValueError(f"invalid package identifier {name!r}")
         if name in packages:
             raise ValueError(f"selected outputs need distinct package names: {name}")
-        if record.get("hasBinary"):
-            prebuilt.add(name)
+        docs = sorted(set(documents(record)))
+        commands = sorted(set(cli_links(record["bins"])))
+        kind = record.get("inputKind") or ("unknown" if record.get("hasInput") else None)
+        if kind is not None and kind not in INPUTS:
+            raise ValueError("Unexpected input type")
         packages[name] = {
             "version": clean(record["version"]),
             "description": clean(record["description"]),
-            "hasInput": record.get("hasInput", False),
+            "hasInput": kind is not None,
+            "inputKind": kind,
+            "hasBinary": record.get("hasBinary", False),
             "homepage": clean(record["homepage"]) or None,
-            "commands": sorted(set(cli_links(record["bins"]))),
-            "docs": sorted(set(documents(record))),
+            "commands": commands,
+            "docs": docs,
+            "manualPages": sorted(set(manual_pages(docs))),
+            "examples": [EXAMPLES[cmd] for cmd in commands if cmd in EXAMPLES],
         }
 
     skills = set()
@@ -106,7 +162,9 @@ def render(manifest, out):
             "",
             item["description"],
             "",
-            "Available in " + ", ".join(f"`{key}`" for key in owners) + ".",
+            "Available in " + ", ".join(
+                f"[{key}](../../groups/{identifier(groups[key]['skill'])}/SKILL.md)" for key in owners
+            ) + ".",
             "",
         ]
         if commands:
@@ -122,16 +180,28 @@ def render(manifest, out):
                 "No executable was found in the selected bin outputs. Check for an application bundle, library or data files.",
                 "",
             ]
+        if item["examples"]:
+            guide += ["## Try locally", "", "```sh", *item["examples"], "```", ""]
+        if item["manualPages"]:
+            pages = item["manualPages"]
+            guide += [
+                f"[{len(pages)} indexed manual pages](manuals.md)",
+                "",
+                ", ".join(f"`{p}`" for p in pages[:8]) + (" …" if len(pages) > 8 else ""),
+                "",
+            ]
+            save(folder / "manuals.md", f"# {label} manual pages\n\n" +
+                 "".join(f"- `{p}`\n" for p in pages))
         if item["docs"]:
             guide += ["## Installed references", ""] + [
-                f"- `{doc}`" for doc in item["docs"]
+                f"- {document_label(doc)} · `{doc}`" for doc in item["docs"]
             ]
-        if name in prebuilt:
+        if item["hasBinary"]:
             guide += ["", "The package metadata reports prebuilt components."]
         if item["hasInput"]:
             guide += [
                 "",
-                f"Look up `{name}` in the profile’s `packageInputs` for the pinned source or release archive.",
+                f"{INPUTS[item['inputKind']]} · look up `{name}` in the profile’s `packageInputs`.",
                 "Retrieving it may require a download. A binary archive may not contain source code.",
             ]
         if item["homepage"]:
@@ -143,6 +213,7 @@ def render(manifest, out):
         folder = out / "groups" / identifier(group["skill"])
         selected = group["packages"]
         index[key] = {k: group[k] for k in ("description", "packages", "external")}
+        index[key]["workflow"] = clean(group["workflow"])
         rows = [f"# Commands in {key}", ""]
         for name in selected:
             item = packages[name]

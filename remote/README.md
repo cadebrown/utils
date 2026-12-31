@@ -26,6 +26,20 @@ For frequent network changes try `remote/ssh-resume --mosh lab build`. [Mosh](ht
 
 An optional profile function, `import ./remote/mux/zellij.nix { inherit pkgs; }`, returns `packages` and `files` for a Zellij config with Zsh as the default shell, 50,000 lines of scrollback, copy-on-select disabled, locked initial mode and session serialization disabled. It does not add shell startup hooks or set keybindings. Apply only through your chosen configuration workflow; the file replaces the destination Zellij configuration, so reconcile any existing settings first. Disabling serialization for new sessions does not remove older saved sessions. In the standard Zellij keymap, Ctrl-g unlocks and locks controls; the keymap may be customized. See [session resurrection](https://zellij.dev/documentation/session-resurrection.html) and [keybindings](https://zellij.dev/documentation/keybindings.html).
 
+## Interactive panes
+
+The default tmux profile keeps Ctrl-B. Use prefix then `c` to open a
+window in the current directory or `v` to split horizontally there. Prefix
+then `s` opens the session tree unless `paneKeys` is enabled. That variant
+retains the vertical split on `s`. Both profiles enable mouse support,
+focus events and extended keys. Test RGB and modified keys with the
+terminal actually used for remote access.
+
+The default is 50,000 lines per pane in tmux and Zellij. For long logs set
+`options.remote.scrollbackLines = 200000;` and start a fresh session.
+Larger buffers consume more memory as they fill. This does not save session
+output to disk or restore jobs after reboot.
+
 ## Optional settings
 
 The profile exports the helper, tmux, Mosh and inactive SSH and tmux fragments. Select [Rex](rex/README.md) separately for its own native sessions. The packaged helper uses the supplied OpenSSH unless Apple Keychain support is selected. The standalone script uses the SSH on your PATH.

@@ -43,4 +43,14 @@ class TestSidebar(unittest.TestCase):
         with self.assertRaises(ValueError): s.wanted('/a\n/a\n')
         with self.assertRaises(ValueError): s.wanted('relative\n')
 
+    def test_complete_but_out_of_order_is_drift(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'requested'
+            source.write_text('/a\n/b\n')
+            for order, status in ((['a', 'keep', 'b'], 0), (['b', 'keep', 'a'], 1)):
+                output = ''.join(f'["/{name}"]\n' for name in order)
+                response = type('Result', (), {'stdout': output})()
+                with patch.object(s, 'ARCHIVE', source), patch.object(s, 'archive_items', return_value=[b'x'] * 3), patch.object(s.subprocess, 'run', return_value=response), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(s.main(['diff', '--from', str(source)]), status)
+
 if __name__ == '__main__': unittest.main()

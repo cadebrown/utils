@@ -178,6 +178,27 @@ let
         useRelativeDates = true;
       }; };
     };
+    # Preserve each special view's native sorting and non-list preferences.
+    finder-locations.CustomUserPreferences."com.apple.finder" =
+      let
+        regular = (import ./macos/finder-list.nix finderList).ExtendedListViewSettingsV2;
+        list = builtins.removeAttrs regular [ "sortColumn" "viewOptionsVersion" ];
+        nested = name: { inherit name; value.ExtendedListViewSettingsV2 = list; };
+      in
+      assert finderList != null || throw "finder-locations requires a finderList column map";
+      builtins.listToAttrs (map nested [
+        "ComputerViewSettings" "NetworkViewSettings" "PackageViewSettings"
+        "SearchRecentsViewSettings" "SearchViewSettings" "TrashViewSettings"
+        "FK_StandardViewSettings"
+      ]) // {
+        FK_DefaultListViewSettingsV2 = list;
+        FK_SearchListViewSettingsV2 = list;
+      };
+    # Global Date & Time preferences are independent of Finder column order.
+    iso-short-date.CustomUserPreferences.NSGlobalDomain = {
+      AppleICUDateFormatStrings."1" = "y-MM-dd";
+      AppleICUForce24HourTime = true;
+    };
     web-development.CustomUserPreferences."com.apple.Safari" = {
       IncludeDevelopMenu = true;
       WebKitDeveloperExtrasEnabledPreferenceKey = true;

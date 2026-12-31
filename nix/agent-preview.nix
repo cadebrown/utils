@@ -9,6 +9,8 @@ in {
     agents = {
       "clients.json" = files.".config/agents/clients.json";
       "catalog.json" = files.".config/agents/catalog.json";
+    } // lib.optionalAttrs (files ? ".config/agents/plugin-policy.json") {
+      "plugin-policy.json" = files.".config/agents/plugin-policy.json";
     };
     setup.desired = lib.mapAttrs' (name: value:
       lib.nameValuePair (lib.removePrefix prefix name) value) selected;

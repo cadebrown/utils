@@ -82,7 +82,10 @@
         "https://github.com/exelban/stats/blob/v3.1.6/Modules/Bluetooth/readers.swift",
         "https://github.com/exelban/stats/blob/v3.1.6/README.md#L45-L91",
         "https://support.apple.com/guide/mac-help/mchl211c911f/mac"
-      ]
+      ],
+      "team": "RP2S87B72W",
+      "updateMode": "native",
+      "updateCheck": "Confirm the app update interval stays Never after reopening. Module polling intervals are separate."
     },
     "omniwm": {
       "name": "OmniWM",
@@ -128,7 +131,10 @@
         "https://github.com/OmniNull/OmniWM/blob/v0.9.7/website/src/content/docs/guides/quick-start.md#L26-L28",
         "https://omniwm.app/omnishell/reference/context-data/",
         "https://support.apple.com/guide/mac-help/mchl211c911f/mac"
-      ]
+      ],
+      "team": "VF8LDJRGFM",
+      "updateMode": "app-config",
+      "updateCheck": "Check updateChecksEnabled in settings.luau, then inspect Settings → General after launch."
     },
     "alttab": {
       "name": "AltTab",
@@ -148,7 +154,10 @@
       ],
       "sources": [
         "https://alt-tab.app/faq"
-      ]
+      ],
+      "updateMode": "native",
+      "updatePackage": "alt-tab-macos",
+      "updateCheck": "Keep both automatic update switches off in Sparkle. Check them in the signed app after relaunch."
     },
     "thaw": {
       "name": "Thaw",
@@ -180,7 +189,11 @@
       "sources": [
         "https://github.com/thaw-app/Thaw/blob/3.0.2/docs/PERMISSIONS.md",
         "https://support.apple.com/guide/mac-help/mchl211c911f/mac"
-      ]
+      ],
+      "team": "456BPWQ6U5",
+      "updateMode": "native",
+      "updatePackage": "thaw",
+      "updateCheck": "Disable automatic checking in onboarding. Check both Sparkle values again after reopening."
     },
     "linearmouse": {
       "name": "LinearMouse",
@@ -202,7 +215,11 @@
       "sources": [
         "https://github.com/linearmouse/linearmouse/blob/v0.13.0/ACCESSIBILITY.md",
         "https://support.apple.com/guide/mac-help/mchl211c911f/mac"
-      ]
+      ],
+      "team": "C5686NKYJ7",
+      "updateMode": "native",
+      "updatePackage": "linearmouse",
+      "updateCheck": "Keep both automatic update switches off in Sparkle. Check them in the signed app after relaunch."
     },
     "hammerspoon": {
       "name": "Hammerspoon",
@@ -218,12 +235,21 @@
           "feature": "Screenshot save and copy",
           "setting": "System Settings → Privacy & Security → Screen & System Audio Recording",
           "check": "Enable Hammerspoon and reopen it. Press Command + Shift + 4 on a test rectangle. Verify the new file under Pictures/Screenshots and paste it in a blank document. A file saved by macOS alone does not verify this shortcut."
+        },
+        {
+          "feature": "Application-specific shortcut actions",
+          "setting": "System Settings → Privacy & Security → Automation",
+          "check": "Review the exact sending app and target app. Test one benign command against a disposable document."
         }
       ],
       "sources": [
         "https://www.hammerspoon.org/faq/",
         "https://www.hammerspoon.org/docs/hs.html#screenRecordingState"
-      ]
+      ],
+      "team": "VQCYSNZB89",
+      "updateMode": "native",
+      "updatePackage": "hammerspoon",
+      "updateCheck": "Keep both automatic update switches off in Sparkle. Check them in the signed app after relaunch."
     },
     "raycast": {
       "name": "Raycast",
@@ -251,12 +277,52 @@
           "setting": "System Settings → Privacy & Security → Screen Recording",
           "check": "Review only when using capture features. Verify a disposable test window locally.",
           "usage": "screen"
+        },
+        {
+          "feature": "Window and app actions",
+          "setting": "System Settings → Privacy & Security → Accessibility or Device Control and Data Access",
+          "check": "Verify the app and helper separately. Focus a disposable window and return to the original window without submitting input."
+        },
+        {
+          "feature": "Commands targeting other apps",
+          "setting": "System Settings → Privacy & Security → Automation",
+          "check": "Review the exact sending app and target app. Test one benign command against a disposable document."
+        },
+        {
+          "feature": "Indexed file search",
+          "setting": "System Settings → Privacy & Security → Files and Folders",
+          "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."
+        },
+        {
+          "feature": "Optional full-volume search",
+          "setting": "System Settings → Privacy & Security → Full Disk Access",
+          "check": "Check the exact signed copy only when folder-scoped access falls short. Use a harmless file in the intended search scope."
+        },
+        {
+          "feature": "Optional global key events",
+          "setting": "System Settings → Privacy & Security → Input Monitoring",
+          "check": "Verify the configured hotkey from a blank window. Keep a single shortcut owner."
+        },
+        {
+          "feature": "Optional people search",
+          "setting": "System Settings → Privacy & Security → Contacts",
+          "check": "Find a synthetic test contact without sending a message."
+        },
+        {
+          "feature": "Optional reminder search",
+          "setting": "System Settings → Privacy & Security → Reminders",
+          "check": "Open the selected list and verify a test reminder locally."
         }
       ],
       "sources": [
         "https://manual.raycast.com/search-bar",
-        "https://support.apple.com/guide/mac-help/mchl211c911f/mac"
-      ]
+        "https://support.apple.com/guide/mac-help/mchl211c911f/mac",
+        "https://manual.raycast.com/enterprise/mdm-deployment"
+      ],
+      "team": "SY64MV22J9",
+      "updateMode": "management-only",
+      "updatePackage": "raycast",
+      "updateCheck": "An enrolled management profile can set DisableAutomaticUpdates. Verify the update command disappears. Check Store extensions separately."
     },
     "rex": {
       "name": "Rex",
@@ -273,12 +339,577 @@
           "setting": "System Settings → Privacy & Security → Bluetooth",
           "check": "Review the requesting program and its purpose before allowing access. An ordinary interactive shell does not require Bluetooth.",
           "usage": "bluetooth"
+        },
+        {
+          "feature": "Terminal attention indicators",
+          "setting": "System Settings → Notifications",
+          "check": "Check one harmless local notification and its sender. Review Focus settings separately."
+        },
+        {
+          "feature": "Terminal access to selected project folders",
+          "setting": "System Settings → Privacy & Security → Files and Folders",
+          "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."
         }
       ],
       "sources": [
         "https://www.superlogical.com/rex/docs/reference/mac-settings",
         "https://support.apple.com/guide/mac-help/mchl211c911f/mac"
-      ]
+      ],
+      "team": "AG92C3PT77",
+      "updateMode": "native",
+      "updatePackage": "rex-app",
+      "updateCheck": "Verify manual checks and notification-only installation. Check both Sparkle keys after reopening."
+    },
+    "peekaboo": {
+      "name": "Peekaboo",
+      "bundleId": "boo.peekaboo.mac",
+      "referenceVersion": "4.11.1",
+      "team": "FWJYW4S8P8",
+      "updateMode": "native",
+      "updatePackage": "peekaboo",
+      "updateCheck": "Check autoUpdateEnabled and both Sparkle keys. Verify the running version after reopening.",
+      "checks": [
+        {"feature": "Local app control", "setting": "System Settings → Privacy & Security → Accessibility or Device Control and Data Access", "check": "Verify the app and helper separately. Focus a disposable window and return to the original window without submitting input."},
+        {"feature": "Window preview", "setting": "System Settings → Privacy & Security → Screen & System Audio Recording", "check": "Choose one synthetic window and verify its local preview. End sharing immediately. Avoid private windows and real meetings."},
+        {"feature": "Automation targets", "setting": "System Settings → Privacy & Security → Automation", "check": "Review the exact sending app and target app. Test one benign command against a disposable document."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://github.com/openclaw/Peekaboo"]
+    },
+    "1password": {
+      "name": "1Password",
+      "bundleId": "com.1password.1password",
+      "referenceVersion": "8.12.50",
+      "team": "2BUA8C4S2C",
+      "updateMode": "managed-installer",
+      "updateCheck": "Verify the managed PKG receipt and running version. Review signed vendor releases at least monthly and respond promptly to security updates.",
+      "checks": [
+        {"feature": "CLI and SSH approvals", "setting": "1Password → Settings → Developer", "check": "Check the signed CLI, SSH agent and runtime approvals independently. Use the intended account. Do not display secrets."},
+        {"feature": "Browser integration", "setting": "1Password → Settings → Browser", "check": "Check the extension in each active browser profile. Test a synthetic page without submitting credentials."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://support.1password.com/deploy-1password/"]
+    },
+    "tailscale": {
+      "name": "Tailscale",
+      "bundleId": "io.tailscale.ipn.macsys",
+      "referenceVersion": "1.106.7",
+      "team": "W5364U7YZB",
+      "updateMode": "native",
+      "updatePackage": "tailscale-installer",
+      "updateCheck": "Keep both automatic update switches off in Sparkle. Check them in the signed app after relaunch.",
+      "checks": [
+        {"feature": "VPN and network extension", "setting": "System Settings → General → Login Items & Extensions → Network Extensions", "check": "Verify the active standalone extension version and an authorized private connection. Do not disconnect a remote session for a test."},
+        {"feature": "Visible network indicator", "setting": "System Settings → Menu Bar", "check": "Also check third-party menu bar managers. A hidden icon does not establish that connectivity was lost."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://tailscale.com/docs/install/mac"]
+    },
+    "claude": {
+      "name": "Claude",
+      "bundleId": "com.anthropic.claudefordesktop",
+      "referenceVersion": "20.12914.0",
+      "team": "Q6L2SF6YDW",
+      "updateMode": "management-only",
+      "updatePackage": "claude-desktop",
+      "updateCheck": "On eligible managed deployments, verify disableAutoUpdates and the enforced policy. Check the signed build before replacing a writable copy.",
+      "checks": [
+        {"feature": "Project selection", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
+        {"feature": "Local notifications", "setting": "System Settings → Notifications", "check": "Check one harmless local notification and its sender. Review Focus settings separately."},
+        {"feature": "Optional voice input", "setting": "System Settings → Privacy & Security → Microphone", "check": "Choose a test input and check the local level meter. Stop the test without retaining audio."},
+        {"feature": "Optional computer control", "setting": "System Settings → Privacy & Security → Accessibility or Device Control and Data Access", "check": "Verify the app and helper separately. Focus a disposable window and return to the original window without submitting input."},
+        {"feature": "Optional computer use", "setting": "System Settings → Privacy & Security → Screen & System Audio Recording", "check": "Choose one synthetic window and verify its local preview. End sharing immediately. Avoid private windows and real meetings."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://support.claude.com/en/articles/12622667-enterprise-configuration-for-claude-desktop"]
+    },
+    "chatgpt": {
+      "name": "ChatGPT",
+      "bundleId": "com.openai.codex",
+      "referenceVersion": "26.1218.102019",
+      "team": "2DC432GLL2",
+      "updateMode": "requirements",
+      "updateCheck": "Check features.in_app_updates in the system requirements.toml. Verify the desktop policy and UI separately from CLI update checks.",
+      "checks": [
+        {"feature": "Project access", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
+        {"feature": "Task completion", "setting": "System Settings → Notifications", "check": "Check one harmless local notification and its sender. Review Focus settings separately."},
+        {"feature": "Optional voice input", "setting": "System Settings → Privacy & Security → Microphone", "check": "Choose a test input and check the local level meter. Stop the test without retaining audio."},
+        {"feature": "Optional app interaction", "setting": "System Settings → Privacy & Security → Accessibility or Device Control and Data Access", "check": "Verify the app and helper separately. Focus a disposable window and return to the original window without submitting input."},
+        {"feature": "Optional screen context", "setting": "System Settings → Privacy & Security → Screen & System Audio Recording", "check": "Choose one synthetic window and verify its local preview. End sharing immediately. Avoid private windows and real meetings."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://learn.chatgpt.com/docs/config-file/config-reference"]
+    },
+    "codex-computer-use": {
+      "name": "Codex Computer Use",
+      "bundleId": "com.openai.sky.CUAService",
+      "referenceVersion": "26.1222.1002638",
+      "relativeParent": "ChatGPT.app/Contents/Resources/cua_node/lib/node_modules/@oai/sky",
+      "team": "2DC432GLL2",
+      "updateMode": "bundled",
+      "updateCheck": "Refresh with the parent package. Verify the installed helper and its permissions again after an upgrade.",
+      "checks": [
+        {"feature": "Desktop control", "setting": "System Settings → Privacy & Security → Accessibility or Device Control and Data Access", "check": "Verify the app and helper separately. Focus a disposable window and return to the original window without submitting input."},
+        {"feature": "Preview only the intended window", "setting": "System Settings → Privacy & Security → Screen & System Audio Recording", "check": "Choose one synthetic window and verify its local preview. End sharing immediately. Avoid private windows and real meetings."},
+        {"feature": "Keyboard focus after control", "setting": "Local desktop", "check": "After ending a test, type harmless characters in the launcher and terminal, then erase them. Check again after closing the helper."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://support.apple.com/guide/mac-help/control-access-to-screen-and-system-audio-recording-mchld6aa7d23/mac"]
+    },
+    "skydive": {
+      "name": "Skydive",
+      "bundleId": "com.openai.sky.dive",
+      "referenceVersion": "26.1222.1002638",
+      "relativeParent": "ChatGPT.app/Contents/Resources/",
+      "team": "2DC432GLL2",
+      "updateMode": "bundled",
+      "updateCheck": "Refresh with the parent package. Verify the installed helper and its permissions again after an upgrade.",
+      "checks": [
+        {"feature": "Desktop control", "setting": "System Settings → Privacy & Security → Accessibility or Device Control and Data Access", "check": "Verify the app and helper separately. Focus a disposable window and return to the original window without submitting input."},
+        {"feature": "Preview only the intended window", "setting": "System Settings → Privacy & Security → Screen & System Audio Recording", "check": "Choose one synthetic window and verify its local preview. End sharing immediately. Avoid private windows and real meetings."},
+        {"feature": "Keyboard focus after control", "setting": "Local desktop", "check": "After ending a test, type harmless characters in the launcher and terminal, then erase them. Check again after closing the helper."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://support.apple.com/guide/mac-help/control-access-to-screen-and-system-audio-recording-mchld6aa7d23/mac"]
+    },
+    "code": {
+      "name": "Visual Studio Code",
+      "bundleId": "com.microsoft.VSCode",
+      "referenceVersion": "1.151.1",
+      "team": "UBF8T346G9",
+      "updateMode": "editor",
+      "updateCheck": "Check update.mode is none and extensions.autoUpdate is off. Check the active profile, synced settings and per-extension exceptions.",
+      "checks": [
+        {"feature": "Local project files", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
+        {"feature": "Extension activation", "setting": "Visual Studio Code → Extensions", "check": "Check the active profile. Open an example source file and verify exactly one diagnostics provider."},
+        {"feature": "Debugger access", "setting": "System Settings → Privacy & Security → Developer Tools", "check": "Use a locally built test executable. Verify a breakpoint and process exit. Grant only the requesting debugger or editor when required."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://code.visualstudio.com/docs/supporting/faq"]
+    },
+    "cursor": {
+      "name": "Cursor",
+      "bundleId": "com.todesktop.230313mzl4w4u92",
+      "referenceVersion": "3.37.9",
+      "team": "VDXQ22DGB9",
+      "updateMode": "editor",
+      "updateCheck": "Run setup settings audit for this editor. Check the app updater and the active profile’s extension settings separately.",
+      "checks": [
+        {"feature": "Local project files", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
+        {"feature": "Extension activation", "setting": "Cursor → Extensions", "check": "Check the active profile. Open an example source file and verify exactly one diagnostics provider."},
+        {"feature": "Debugger access", "setting": "System Settings → Privacy & Security → Developer Tools", "check": "Use a locally built test executable. Verify a breakpoint and process exit. Grant only the requesting debugger or editor when required."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://cursor.com/docs"]
+    },
+    "antigravity": {
+      "name": "Antigravity IDE",
+      "bundleId": "com.google.antigravity-ide",
+      "referenceVersion": "2.10.0",
+      "team": "EQHXZ8M8AV",
+      "updateMode": "editor",
+      "updateCheck": "Run setup settings audit for this editor. Check the app updater and the active profile’s extension settings separately.",
+      "checks": [
+        {"feature": "Local project files", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
+        {"feature": "Extension activation", "setting": "Antigravity IDE → Extensions", "check": "Check the active profile. Open an example source file and verify exactly one diagnostics provider."},
+        {"feature": "Debugger access", "setting": "System Settings → Privacy & Security → Developer Tools", "check": "Use a locally built test executable. Verify a breakpoint and process exit. Grant only the requesting debugger or editor when required."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://antigravity.google/"]
+    },
+    "zed": {
+      "name": "Zed",
+      "bundleId": "dev.zed.Zed",
+      "referenceVersion": "1.33.0",
+      "updateMode": "editor",
+      "updateCheck": "Verify auto_update is false in the active configuration. Audit extensions separately.",
+      "checks": [
+        {"feature": "Local project files", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
+        {"feature": "Extension activation", "setting": "Zed → Extensions", "check": "Check the active profile. Open an example source file and verify exactly one diagnostics provider."},
+        {"feature": "Debugger access", "setting": "System Settings → Privacy & Security → Developer Tools", "check": "Use a locally built test executable. Verify a breakpoint and process exit. Grant only the requesting debugger or editor when required."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://zed.dev/docs/configuring-zed"]
+    },
+    "ghostty": {
+      "name": "Ghostty",
+      "bundleId": "com.mitchellh.ghostty",
+      "referenceVersion": "1.4.0",
+      "team": "24VZTF6M5V",
+      "updateMode": "app-config",
+      "updateCheck": "Check the auto-update setting in the active terminal configuration and verify after reopening.",
+      "checks": [
+        {"feature": "Terminal access to project files", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
+        {"feature": "Command completion", "setting": "System Settings → Notifications", "check": "Check one harmless local notification and its sender. Review Focus settings separately."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://ghostty.org/docs/config/reference"]
+    },
+    "terminal-notifier": {
+      "name": "terminal-notifier",
+      "bundleId": "fr.julienxx.oss.terminal-notifier",
+      "referenceVersion": "3.1.0",
+      "updateMode": "bundled",
+      "updateCheck": "Refresh with the parent package. Verify the installed helper and its permissions again after an upgrade.",
+      "checks": [
+        {"feature": "Notification delivery", "setting": "System Settings → Notifications", "check": "Check one harmless local notification and its sender. Review Focus settings separately."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "source-in-code": {
+      "name": "Source in Code",
+      "bundleId": "org.workstation.source",
+      "referenceVersion": null,
+      "updateMode": "bundled",
+      "updateCheck": "Refresh with the parent package. Verify the installed helper and its permissions again after an upgrade.",
+      "checks": [
+        {"feature": "Selected source preview", "setting": "System Settings → General → Login Items & Extensions", "check": "Review the signed extension and enable only the intended provider. Test a local file with Quick Look."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "qlmarkdown": {
+      "name": "QLMarkdown",
+      "bundleId": "org.sbarex.QLMarkdown",
+      "referenceVersion": "1.5.7",
+      "team": "D5VMCLD3ZK",
+      "updateMode": "native",
+      "updatePackage": "qlmarkdown",
+      "updateCheck": "Keep both automatic update switches off in Sparkle. Check them in the signed app after relaunch.",
+      "checks": [
+        {"feature": "Markdown preview", "setting": "System Settings → General → Login Items & Extensions", "check": "Review the signed extension and enable only the intended provider. Test a local file with Quick Look."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://github.com/sbarex/QLMarkdown"]
+    },
+    "syntax-highlight": {
+      "name": "Syntax Highlight",
+      "bundleId": "org.sbarex.SourceCodeSyntaxHighlight",
+      "referenceVersion": "2.1.32",
+      "team": "D5VMCLD3ZK",
+      "updateMode": "native",
+      "updatePackage": "syntax-highlight",
+      "updateCheck": "Keep both automatic update switches off in Sparkle. Check them in the signed app after relaunch.",
+      "checks": [
+        {"feature": "Source code preview", "setting": "System Settings → General → Login Items & Extensions", "check": "Review the signed extension and enable only the intended provider. Test a local file with Quick Look."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://github.com/sbarex/SourceCodeSyntaxHighlight"]
+    },
+    "chrome": {
+      "name": "Google Chrome",
+      "bundleId": "com.google.Chrome",
+      "referenceVersion": "159.0.8154.113",
+      "team": "EQHXZ8M8AV",
+      "updateMode": "management-only",
+      "updatePackage": "google-chrome",
+      "updateCheck": "Review the managed Chrome-only UpdateDefault policy in the active updater. Preserve extension, certificate and component updates.",
+      "checks": [
+        {"feature": "Per-site camera, microphone and extension access", "setting": "Google Chrome → site and extension permissions", "check": "Inspect the intended browser profile and a local test page. Browser-level and macOS-level approvals are independent."},
+        {"feature": "Optional tab or screen sharing", "setting": "System Settings → Privacy & Security → Screen & System Audio Recording", "check": "Choose one synthetic window and verify its local preview. End sharing immediately. Avoid private windows and real meetings."},
+        {"feature": "Upload and download access", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://support.google.com/chrome/a/answer/7591084"]
+    },
+    "firefox": {
+      "name": "Firefox",
+      "bundleId": "org.mozilla.firefox",
+      "referenceVersion": "162.0.2",
+      "team": "43AQ936H96",
+      "updateMode": "system-policy",
+      "updatePackage": "firefox-bin",
+      "updateCheck": "Check EnterprisePoliciesEnabled and ManualAppUpdateOnly in system preferences. Confirm ManualAppUpdateOnly in about:policies after reopening.",
+      "checks": [
+        {"feature": "Per-site camera, microphone and extension access", "setting": "Firefox → site and extension permissions", "check": "Inspect the intended browser profile and a local test page. Browser-level and macOS-level approvals are independent."},
+        {"feature": "Optional tab or screen sharing", "setting": "System Settings → Privacy & Security → Screen & System Audio Recording", "check": "Choose one synthetic window and verify its local preview. End sharing immediately. Avoid private windows and real meetings."},
+        {"feature": "Upload and download access", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://firefox-admin-docs.mozilla.org/reference/policies/manualappupdateonly/"]
+    },
+    "obs": {
+      "name": "OBS",
+      "bundleId": "com.obsproject.obs-studio",
+      "referenceVersion": "33.1.0",
+      "team": "2MMRE5MTB8",
+      "updateMode": "native",
+      "updatePackage": "obs-studio",
+      "updateCheck": "Check both Sparkle keys and run setup settings audit --app obs for the native global.ini setting.",
+      "checks": [
+        {"feature": "Screen capture source", "setting": "System Settings → Privacy & Security → Screen & System Audio Recording", "check": "Choose one synthetic window and verify its local preview. End sharing immediately. Avoid private windows and real meetings."},
+        {"feature": "Microphone source", "setting": "System Settings → Privacy & Security → Microphone", "check": "Choose a test input and check the local level meter. Stop the test without retaining audio."},
+        {"feature": "Camera source", "setting": "System Settings → Privacy & Security → Camera", "check": "Check a local preview without recording or streaming."},
+        {"feature": "Optional global controls", "setting": "System Settings → Privacy & Security → Accessibility or Device Control and Data Access", "check": "Verify the app and helper separately. Focus a disposable window and return to the original window without submitting input."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://obsproject.com/kb/macos-permissions-guide"]
+    },
+    "audacity": {
+      "name": "Audacity 4",
+      "bundleId": "org.audacityteam.audacity4",
+      "referenceVersion": "4.0.2",
+      "team": "6EPAF2X3PR",
+      "updateMode": "review",
+      "updateCheck": "No verified unattended opt-out. Review the vendor release and compare the running build with the selected package before replacing anything.",
+      "checks": [
+        {"feature": "Session, sample and export folders", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
+        {"feature": "Audio recording", "setting": "System Settings → Privacy & Security → Microphone", "check": "Choose a test input and check the local level meter. Stop the test without retaining audio."},
+        {"feature": "Licensed plug-ins", "setting": "Audio plug-in manager", "check": "Inspect the enabled plug-ins for the selected app version before replacing an installation. Validate with a disposable project."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "reaper": {
+      "name": "Reaper",
+      "bundleId": "com.cockos.reaper",
+      "referenceVersion": "7.86.0_f6d0464u",
+      "team": "Y3T58622SG",
+      "updateMode": "review",
+      "updateCheck": "No verified unattended opt-out. Review the vendor release and compare the running build with the selected package before replacing anything.",
+      "checks": [
+        {"feature": "Session, sample and export folders", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
+        {"feature": "Audio recording", "setting": "System Settings → Privacy & Security → Microphone", "check": "Choose a test input and check the local level meter. Stop the test without retaining audio."},
+        {"feature": "Licensed plug-ins", "setting": "Audio plug-in manager", "check": "Inspect the enabled plug-ins for the selected app version before replacing an installation. Validate with a disposable project."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "fl-studio": {
+      "name": "FL Studio",
+      "bundleId": "com.image-line.flstudio",
+      "referenceVersion": "26.2.3.5744",
+      "versionedNames": true,
+      "team": "N68WEP5ZZZ",
+      "updateMode": "review",
+      "updateCheck": "No verified unattended opt-out. Review the vendor release and compare the running build with the selected package before replacing anything.",
+      "checks": [
+        {"feature": "Session, sample and export folders", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
+        {"feature": "Audio recording", "setting": "System Settings → Privacy & Security → Microphone", "check": "Choose a test input and check the local level meter. Stop the test without retaining audio."},
+        {"feature": "Licensed plug-ins", "setting": "Audio plug-in manager", "check": "Inspect the enabled plug-ins for the selected app version before replacing an installation. Validate with a disposable project."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "blender": {
+      "name": "Blender",
+      "bundleId": "org.blenderfoundation.blender",
+      "referenceVersion": "5.3.1",
+      "team": "68UA947AUU",
+      "updateMode": "review",
+      "updateCheck": "No verified unattended opt-out. Review the vendor release and compare the running build with the selected package before replacing anything.",
+      "checks": [
+        {"feature": "Local documents and output folders", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "gimp": {
+      "name": "GIMP",
+      "bundleId": "org.gimp.gimp",
+      "referenceVersion": "3.2.8",
+      "team": "T25BQ8HSJF",
+      "updateMode": "review",
+      "updateCheck": "No verified unattended opt-out. Review the vendor release and compare the running build with the selected package before replacing anything.",
+      "checks": [
+        {"feature": "Local documents and output folders", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "inkscape": {
+      "name": "Inkscape",
+      "bundleId": "org.inkscape.Inkscape",
+      "referenceVersion": "1.4.4",
+      "team": "SW3D6BB6A6",
+      "updateMode": "review",
+      "updateCheck": "No verified unattended opt-out. Review the vendor release and compare the running build with the selected package before replacing anything.",
+      "checks": [
+        {"feature": "Local documents and output folders", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "kdenlive": {
+      "name": "kdenlive",
+      "bundleId": "org.kde.Kdenlive",
+      "referenceVersion": "26.12",
+      "team": "5433B4KXM8",
+      "updateMode": "review",
+      "updateCheck": "No verified unattended opt-out. Review the vendor release and compare the running build with the selected package before replacing anything.",
+      "checks": [
+        {"feature": "Local documents and output folders", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "mpv": {
+      "name": "mpv",
+      "bundleId": "io.mpv",
+      "referenceVersion": "0.42.0",
+      "updateMode": "review",
+      "updateCheck": "No verified unattended opt-out. Review the vendor release and compare the running build with the selected package before replacing anything.",
+      "checks": [
+        {"feature": "Local documents and output folders", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "zotero": {
+      "name": "Zotero",
+      "bundleId": "org.zotero.zotero",
+      "referenceVersion": "11.0",
+      "team": "8LAYR367YV",
+      "updateMode": "review",
+      "updateCheck": "No verified unattended opt-out. Review the vendor release and compare the running build with the selected package before replacing anything.",
+      "checks": [
+        {"feature": "Local documents and output folders", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "vlc": {
+      "name": "VLC",
+      "bundleId": "org.videolan.vlc",
+      "referenceVersion": "3.0.24",
+      "team": "75GAHG3SZQ",
+      "updateMode": "review",
+      "updateCheck": "No verified unattended opt-out. Review the vendor release and compare the running build with the selected package before replacing anything.",
+      "checks": [
+        {"feature": "Local documents and output folders", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "the-unarchiver": {
+      "name": "The Unarchiver",
+      "bundleId": "com.macpaw.site.theunarchiver",
+      "referenceVersion": "4.3.9",
+      "team": "S8EX82NJP6",
+      "updateMode": "review",
+      "updateCheck": "No verified unattended opt-out. Review the vendor release and compare the running build with the selected package before replacing anything.",
+      "checks": [
+        {"feature": "Local documents and output folders", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "spotify": {
+      "name": "Spotify",
+      "bundleId": "com.spotify.client",
+      "referenceVersion": "1.3.14.3042",
+      "team": "2FNC3A47ZF",
+      "updateMode": "vendor",
+      "updateCheck": "Review the vendor channel and installed build independently. A package pin alone does not establish automatic update behavior.",
+      "checks": [
+        {"feature": "Optional local playback devices", "setting": "System Settings → Privacy & Security → Local Network", "check": "Confirm the selected service or test endpoint is one you own. Only review this permission when the feature is in use."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://support.spotify.com/article/updating-spotify/"]
+    },
+    "cinema4d": {
+      "name": "Cinema 4D",
+      "bundleId": "net.maxon.cinema4d",
+      "referenceVersion": "2027.1.1",
+      "versionedFolders": "Maxon Cinema 4D",
+      "team": "4ZY22YGXQG",
+      "updateMode": "vendor",
+      "updateCheck": "Check the approved build and archive older releases after testing the selected project. Confirm the patch from vendor build metadata when the app shows only a major and minor version.",
+      "checks": [
+        {"feature": "Scene and output folders", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
+        {"feature": "Side-by-side releases", "setting": "Project and plug-in manager", "check": "Check the selected major version and licensed plug-ins individually before retiring a copy."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "touchdesigner": {
+      "name": "TouchDesigner",
+      "bundleId": "ca.derivative.TouchDesigner",
+      "referenceVersion": "2025.33550",
+      "team": "Z7MPGSMXH2",
+      "updateMode": "vendor",
+      "updateCheck": "Review the vendor channel and installed build independently. A package pin alone does not establish automatic update behavior.",
+      "checks": [
+        {"feature": "Projects and media", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
+        {"feature": "Optional screen source", "setting": "System Settings → Privacy & Security → Screen & System Audio Recording", "check": "Choose one synthetic window and verify its local preview. End sharing immediately. Avoid private windows and real meetings."},
+        {"feature": "Optional audio source", "setting": "System Settings → Privacy & Security → Microphone", "check": "Choose a test input and check the local level meter. Stop the test without retaining audio."},
+        {"feature": "Optional local control", "setting": "System Settings → Privacy & Security → Local Network", "check": "Confirm the selected service or test endpoint is one you own. Only review this permission when the feature is in use."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "google-drive": {
+      "name": "Google Drive",
+      "bundleId": "com.google.drivefs",
+      "referenceVersion": "135.0",
+      "team": "EQHXZ8M8AV",
+      "updateMode": "management-only",
+      "updatePackage": "google-drive",
+      "updateCheck": "Review the managed com.google.drivefs UpdateDefault policy separately from Chrome. Preserve sync state during upgrades.",
+      "checks": [
+        {"feature": "File Provider and login service", "setting": "System Settings → General → Login Items & Extensions", "check": "Verify the intended account and File Provider in Finder. Do not assume a mounted volume means all files have synced. Avoid opening cloud-only content during preflight."},
+        {"feature": "Selected synchronized folders", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://support.google.com/chrome/a/answer/7591084"]
+    },
+    "ollama": {
+      "name": "Ollama",
+      "bundleId": "com.electron.ollama",
+      "referenceVersion": "0.40.26",
+      "team": "3MU9H2V9Y9",
+      "updateMode": "vendor",
+      "updateCheck": "Compare launcher, running engine and CLI owners before upgrades. Preserve model data.",
+      "checks": [
+        {"feature": "Local model service", "setting": "Login Items and local engine settings", "check": "Identify the intended owner and check for an existing listener before starting a second engine. Keep model data separate from the app."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "automounter": {
+      "name": "AutoMounter",
+      "bundleId": "nz.co.pixeleyes.AutoMounter",
+      "referenceVersion": "1.14.1",
+      "team": "UKWABN4MGL",
+      "updateMode": "vendor",
+      "updateCheck": "Review the vendor channel and installed build independently. A package pin alone does not establish automatic update behavior.",
+      "checks": [
+        {"feature": "Network volumes", "setting": "System Settings → Privacy & Security → Local Network", "check": "Confirm the selected service or test endpoint is one you own. Only review this permission when the feature is in use."},
+        {"feature": "Login helper and mounts", "setting": "System Settings → General → Login Items & Extensions", "check": "Review the configured share and account before a mount. Never copy saved credentials or paths into the manifest."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "instantview": {
+      "name": "macOS InstantView",
+      "bundleId": "com.SMI-Inc.InstantView",
+      "referenceVersion": "4.8 R0004",
+      "team": "JAGYSS7E9A",
+      "updateMode": "vendor",
+      "updateCheck": "Review the vendor channel and installed build independently. A package pin alone does not establish automatic update behavior.",
+      "checks": [
+        {"feature": "USB display output", "setting": "System Settings → Privacy & Security → Screen & System Audio Recording", "check": "Choose one synthetic window and verify its local preview. End sharing immediately. Avoid private windows and real meetings."},
+        {"feature": "Display connection", "setting": "System Settings → Displays", "check": "Verify display arrangement and signal with a synthetic test pattern. Identify the active helper before changing drivers."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://support.apple.com/guide/mac-help/control-access-to-screen-and-system-audio-recording-mchld6aa7d23/mac"]
+    },
+    "unity-hub": {
+      "name": "Unity Hub",
+      "bundleId": "com.unity3d.unityhub",
+      "referenceVersion": "4.0.4",
+      "team": "9QW8UQUTAA",
+      "updateMode": "vendor",
+      "updateCheck": "Check the running Hub after upgrades. Editor versions remain project choices.",
+      "checks": [
+        {"feature": "Project discovery", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
+        {"feature": "Selected editor", "setting": "Unity Hub → Installs", "check": "Match the project editor revision and required modules. A Hub update does not verify Editor availability."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "unity": {
+      "name": "Unity",
+      "bundleId": "com.unity3d.UnityEditor5.x",
+      "referenceVersion": "6000.7.1f1",
+      "versionedFolders": "Unity/Hub/Editor/",
+      "updateMode": "project",
+      "teams": ["9QW8UQUTAA", "BVPN9UFA9B"],
+      "updateCheck": "Match the editor version and modules to each project. Archive earlier releases and preserve the project-to-editor compatibility record.",
+      "checks": [
+        {"feature": "Game project", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
+        {"feature": "Optional local testing and device connections", "setting": "System Settings → Privacy & Security → Local Network", "check": "Confirm the selected service or test endpoint is one you own. Only review this permission when the feature is in use."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "steam": {
+      "name": "Steam",
+      "bundleId": "com.valvesoftware.steam",
+      "referenceVersion": null,
+      "team": "MXGJJ98X76",
+      "updateMode": "vendor",
+      "updateCheck": "Valve manages the running client beyond the installer. Record the actual client version, game and library policies separately.",
+      "checks": [
+        {"feature": "Game library and removable volumes", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
+        {"feature": "Optional controller pairing", "setting": "System Settings → Privacy & Security → Bluetooth", "check": "Test an already paired controller without changing other device pairings."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+    },
+    "balenaetcher": {
+      "name": "Etcher",
+      "bundleId": "io.balena.etcher",
+      "referenceVersion": "2.1.12",
+      "team": "66H43P8FRG",
+      "updateMode": "vendor",
+      "alternateNames": ["balenaEtcher"],
+      "updateCheck": "Review the vendor channel and installed build independently. A package pin alone does not establish automatic update behavior.",
+      "checks": [
+        {"feature": "Removable media", "setting": "Files and Folders → Removable Volumes", "check": "Verify the signed app and read the device picker only. Never approve a media write as a permission test."}
+      ],
+      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
     }
   }
 }
