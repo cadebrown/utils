@@ -113,6 +113,7 @@ fn inspect(spec: &Spec, home: &Path, preview: Option<&Path>) -> Row {
     let format = match spec.format {
         Format::Whole => "whole-file",
         Format::Toml => "toml",
+        Format::ObsUpdates => "obs-updates",
         Format::Jsonc if spec.app == App::Linearmouse => "linearmouse",
         Format::Jsonc => "jsonc",
     };
@@ -160,6 +161,16 @@ pub(super) fn run(
             "claude-desktop-settings.json",
             Row {
                 format: "jsonc",
+                status: "unsupported-platform",
+                counts: None,
+            },
+        );
+    }
+    if !cfg!(target_os = "macos") && selection.app.contains(&App::Obs) {
+        targets.insert(
+            "obs-updates.ini",
+            Row {
+                format: "obs-updates",
                 status: "unsupported-platform",
                 counts: None,
             },

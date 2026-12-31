@@ -23,7 +23,9 @@ export ELAN_HOME="${ELAN_HOME-$HOME/.elan}"
 # Use the profile name, not its present store path. Elan preserves the path
 # passed to toolchain link, so an upgrade or rollback needs no new enrollment.
 target=
-for root in "$HOME/.nix-profile" "${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/profile" \
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+for root in "$HOME/.nix-profile" "$state/nix/profiles/profile" \
+            "$state/home-manager/gcroots/current-home/home-path" \
             "/etc/profiles/per-user/$(id -un)"; do
   candidate="$root/share/lean-workstation/toolchain"
   if [[ $root = /* && $candidate -ef $compiler ]]; then

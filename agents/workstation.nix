@@ -158,7 +158,7 @@ assert builtins.isString extraContext;
   };
 
   agents = {
-    packageNames = [ "codex" "claude-code" "cursor-cli" "opencode" "pi-coding-agent" ];
+    packageNames = [ "codex" "claude-code" "opencode" "pi-coding-agent" ];
     opencodeMajor = lib.toInt (lib.versions.major pkgs.opencode.version);
     events = { notify = true; record = localHistory; };
     nativeDelegation = trusted;
@@ -195,7 +195,8 @@ assert builtins.isString extraContext;
   harnesses = {
     withPreferences = true;
     packageNames = [
-      "antigravity-cli" "grok-build" "github-copilot-cli" "code-cursor"
+      # This group resolves the pinned CLI overlay, independently of the GUI.
+      "cursor-cli" "antigravity-cli" "grok-build" "github-copilot-cli" "code-cursor"
       "antigravity-ide" "zed-editor" "gemini-cli"
     ];
     vendorClients = [ "kimi" "devin" ];

@@ -75,7 +75,10 @@ and `#print axioms theoremName` separately.
 ## Upgrade and recovery
 
 Elan stores a link through a stable profile path, ordinarily
-`~/.nix-profile/share/lean-workstation/toolchain`. A profile switch or
+`~/.nix-profile/share/lean-workstation/toolchain`. When an integrated Home
+Manager profile exposes only the command directory, the launcher can also
+use `$XDG_STATE_HOME/home-manager/gcroots/current-home/home-path`. It checks
+that this path contains the selected compiler before linking it. A profile switch or
 rollback changes its target. Confirm the selected version outside a
 project after switching. If retiring the group, select a working alternate
 default and verify its resolution before removing the alias. Never remove

@@ -8,6 +8,8 @@ let
     qlmarkdown = "org.sbarex.QLMarkdown";
     syntax-highlight = "org.sbarex.SourceCodeSyntaxHighlight";
     thaw = "com.stonerl.Thaw";
+    peekaboo = "boo.peekaboo.mac";
+    obs-studio = "com.obsproject.obs-studio";
     hammerspoon = "org.hammerspoon.Hammerspoon";
     rex-app = "com.superlogical.rex";
     tailscale-installer = "io.tailscale.ipn.macsys";
@@ -20,6 +22,8 @@ assert builtins.isList packages && builtins.all builtins.isString packages
   preferences = builtins.listToAttrs (map (name: {
     name = domains.${name};
     value = { SUEnableAutomaticChecks = false; SUAutomaticallyUpdate = false; }
+      # Peekaboo reconfigures Sparkle at startup from its own stored flag.
+      // (if name == "peekaboo" then { autoUpdateEnabled = false; } else {})
       // (if name == "rex-app" then {
         # Rex 1.0.2 reconciles Sparkle from its own schedule and automation level.
         RexAppUpdateCheckFrequency = "manual";

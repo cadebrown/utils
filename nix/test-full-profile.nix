@@ -21,8 +21,26 @@ let
   bindings = p.packageSettingsManifest.packages;
   vscode = builtins.fromJSON (builtins.unsafeDiscardStringContext
     p.files.".config/setup/templates/vscode-settings.json");
+  expectedCursor = (import ../harnesses/packages/editor-clis.nix { inherit pkgs; }).cursor-cli;
+  cursor = builtins.filter (package: pkgs.lib.getName package == "cursor-cli") p.packages;
+  spark = { SUEnableAutomaticChecks = false; SUAutomaticallyUpdate = false; };
+  mac = pkgs.stdenv.hostPlatform.isDarwin;
+  prefs = if mac then builtins.fromJSON (builtins.unsafeDiscardStringContext
+    p.files.".config/setup/templates/macos-defaults.json") else {};
   dev = import ../development/checks.nix { inherit pkgs; };
 in
+# The full package graph must contain exactly one provider at the reviewed
+# revision. A standalone harness test missed an older provider in agents.
+assert builtins.map (pkg: pkg.outPath) cursor == [ expectedCursor.outPath ];
+assert p.inventory.versions.cursor-cli == expectedCursor.version;
+assert pkgs.lib.versionAtLeast p.inventory.versions.cursor-cli "0-unstable-2026-12-29";
+assert bindings.cursor-cli.groups == [ "harnesses" ];
+assert !mac || prefs."boo.peekaboo.mac" == spark // { autoUpdateEnabled = false; };
+assert !mac || prefs."com.obsproject.obs-studio" == spark;
+assert (!mac && !(bindings ? peekaboo)) || (mac && bindings.peekaboo.native == [ "boo.peekaboo.mac" ]);
+assert bindings.obs-studio.native == pkgs.lib.optional mac "com.obsproject.obs-studio";
+assert bindings.obs-studio.templates == pkgs.lib.optional mac ".config/setup/templates/obs-updates.ini";
+assert !mac || p.files.".config/setup/templates/obs-updates.ini" == "[General]\nEnableAutoUpdates=false\n";
 assert builtins.deepSeq dev.manifest true;
 assert builtins.deepSeq p.files true;
 assert builtins.attrNames bindings == p.inventory.tools;
@@ -38,4 +56,4 @@ assert p.inventory.versions ? lean-workstation;
 assert p.inventory.versions ? native-libs;
 assert (bindings ? macprof) == pkgs.stdenv.hostPlatform.isDarwin;
 assert !(p.sessionVariables ? SETUP_DELEGATE_AUTONOMOUS);
-{ inherit system; packages = builtins.length p.inventory.tools; }
+{ inherit system; packages = builtins.length p.inventory.tools; cursorCli = p.inventory.versions.cursor-cli; }

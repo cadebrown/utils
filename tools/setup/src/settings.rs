@@ -10,6 +10,7 @@ use std::{
 };
 
 mod audit;
+mod obs;
 
 #[derive(Args)]
 pub struct Options {
@@ -113,12 +114,14 @@ enum App {
     Linearmouse,
     Omniwm,
     Hammerspoon,
+    Obs,
 }
 #[derive(Clone, Copy)]
 enum Format {
     Jsonc,
     Toml,
     Whole,
+    ObsUpdates,
 }
 struct Spec {
     app: App,
@@ -128,22 +131,26 @@ struct Spec {
 }
 impl Spec {
     fn desired(&self, home: &Path, preview: Option<&Path>) -> io::Result<Option<String>> {
-        match preview {
+        let text = match preview {
             Some(root) => merge::snapshot(root, &format!("templates/{}", self.template)),
             None => template_snapshot(home, self.template),
+        }?;
+        if self.app == App::Obs && text.as_deref().is_some_and(|s| s != obs::TEMPLATE) {
+            return Err(err("unexpected OBS update template"));
         }
+        Ok(text)
     }
 }
 
 impl Selection {
     fn specs(&self) -> impl Iterator<Item = Spec> {
         specs().into_iter().filter(|spec| {
-            // Optional apps require explicit selection. Claude Desktop is macOS-only here.
-            if spec.app == App::ClaudeDesktop && !cfg!(target_os = "macos") {
+            // Optional apps require explicit selection.
+            if matches!(spec.app, App::ClaudeDesktop | App::Obs) && !cfg!(target_os = "macos") {
                 return false;
             }
             if self.app.is_empty() {
-                !matches!(spec.app, App::Antigravity | App::ClaudeDesktop)
+                !matches!(spec.app, App::Antigravity | App::ClaudeDesktop | App::Obs)
             } else {
                 self.app.contains(&spec.app)
             }
@@ -189,6 +196,12 @@ fn specs() -> Vec<Spec> {
             template: "claude-desktop-settings.json",
             target: "Library/Application Support/Claude/claude_desktop_config.json",
             format: Format::Jsonc,
+        },
+        Spec {
+            app: App::Obs,
+            template: "obs-updates.ini",
+            target: "Library/Application Support/obs-studio/global.ini",
+            format: Format::ObsUpdates,
         },
         Spec {
             app: App::Zed,
@@ -257,6 +270,7 @@ fn parse(format: Format, text: &str) -> io::Result<Node> {
             .parse::<toml::Table>()
             .map(|v| toml::Value::Table(v).into())
             .map_err(|_| err("invalid TOML")),
+        Format::ObsUpdates => obs::parse(text),
         Format::Whole => unreachable!(),
     }
 }
@@ -523,7 +537,7 @@ const RECEIPT: &str = ".local/state/setup/settings/rollback.json";
 fn empty(format: Format) -> &'static str {
     match format {
         Format::Jsonc => "{}",
-        Format::Toml | Format::Whole => "",
+        Format::Toml | Format::Whole | Format::ObsUpdates => "",
     }
 }
 fn update(home: &Path, entry: &Entry) -> io::Result<()> {
@@ -819,6 +833,7 @@ fn operation(
                         }
                     }
                     Format::Toml => Agent::Codex.render(current, &wanted, &changes)?,
+                    Format::ObsUpdates => obs::insert(current)?,
                     Format::Whole => unreachable!(),
                 })
             } else {
