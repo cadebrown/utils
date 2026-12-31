@@ -9,7 +9,7 @@ def render():
     # One Nix call, using the checkout's pinned nixpkgs on both platforms.
     expr = r"""
     let
-      nixpkgs = (builtins.getFlake (toString ./.)).inputs.nixpkgs;
+      nixpkgs = (import ./nix/test-nixpkgs.nix);
       test = system: let
         pkgs = nixpkgs.legacyPackages.${system};
         profile = args: (import ./remote/ssh ({

@@ -15,7 +15,7 @@ BASE = Path(".config/agents/lsp")
 def evaluate():
     expression = """
       let
-        nixpkgs = (builtins.getFlake (toString ./.)).inputs.nixpkgs;
+        nixpkgs = (import ./nix/test-nixpkgs.nix);
         check = system: import ./development/test-agents.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };

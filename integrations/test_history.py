@@ -219,7 +219,7 @@ def populate(home):
 
 def service_script(executable, profile):
     # Render the same shell command used by both service managers.
-    expr = """let lib = (builtins.getFlake (toString ./.)).inputs.nixpkgs.lib; in
+    expr = """let lib = (import ./nix/test-nixpkgs.nix).lib; in
       import ./integrations/history-command.nix {
         inherit lib;
         executable = builtins.getEnv "TEST_MEMEX";

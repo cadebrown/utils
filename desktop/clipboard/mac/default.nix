@@ -6,7 +6,7 @@ let
     && builtins.all (x: builtins.isString x && builtins.match "[A-Za-z0-9.-]+" x != null) excludedBundles;
   clipboard = pkgs.stdenv.mkDerivation {
     pname = "workstation-clipboard";
-    version = "1.0.0";
+    version = "1.1.0";
     src = ./Clipboard.swift;
     dontUnpack = true;
     nativeBuildInputs = [ pkgs.swift ];

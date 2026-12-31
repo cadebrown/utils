@@ -23,15 +23,64 @@ struct Entry: Codable {
 func stableSnapshot(_ start: Int, _ end: Int) -> Bool { start == end }
 
 enum History {
+  private static func valid(_ data: Data, type: String) -> Bool {
+    guard !data.isEmpty && data.count <= itemLimit else { return false }
+    guard type == "public.png" || type == "public.tiff" else { return true }
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+      CGImageSourceGetType(source) as String? == type,
+      CGImageSourceGetCount(source) > 0,
+      CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
+    else { return false }
+    return true
+  }
+
   static func capture(
     types: [String], values: [String: Data], bundle: String?, excluded: [String], now: Date
   ) -> Entry? {
     guard !types.contains(where: { forbidden.contains($0) }), !excluded.contains(bundle ?? "")
     else { return nil }
-    let formats = values.filter { allowed.contains($0.key) && !$0.value.isEmpty }
-    let size = formats.values.reduce(0) { $0 + $1.count }
+    var formats = values.filter { allowed.contains($0.key) && valid($0.value, type: $0.key) }
+    var size = formats.values.reduce(0) { $0 + $1.count }
+    // One item can advertise the same image twice. Keep a usable PNG if the
+    // extra TIFF would push it over the existing per-entry limit.
+    if size > itemLimit, formats["public.png"] != nil,
+      let extra = formats.removeValue(forKey: "public.tiff")
+    {
+      size -= extra.count
+    }
     guard size > 0 && size <= itemLimit else { return nil }
     return Entry(id: UUID(), date: now, formats: formats)
+  }
+
+  static func snapshot(
+    items: [NSPasteboardItem], bundle: String?, excluded: [String], now: Date,
+    maxItems: Int
+  ) -> [Entry] {
+    // Check every item for protection markers before fetching any data.
+    guard !excluded.contains(bundle ?? ""),
+      !items.contains(where: { item in item.types.contains { forbidden.contains($0.rawValue) } })
+    else { return [] }
+    var result: [Entry] = []
+    var remaining = totalLimit
+    for item in items.prefix(maxItems) {
+      let types = item.types.map(\.rawValue)
+      var values: [String: Data] = [:]
+      for type in allowed where types.contains(type) {
+        if let data = item.data(forType: NSPasteboard.PasteboardType(type)), data.count <= itemLimit
+        {
+          values[type] = data
+        }
+      }
+      guard
+        let entry = capture(
+          types: types, values: values, bundle: bundle, excluded: excluded, now: now
+        )
+      else { continue }
+      remaining -= entry.formats.values.reduce(0) { $0 + $1.count }
+      if remaining < 0 { break }
+      result.append(entry)
+    }
+    return result
   }
   static func prune(_ entries: [Entry], now: Date, hours: Int, maxItems: Int) -> [Entry] {
     var bytes = 0
@@ -267,18 +316,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSTableViewDataSource, 
     let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
     guard !types.contains(where: { forbidden.contains($0) }), !excluded.contains(bundle ?? "")
     else { return }
-    var values: [String: Data] = [:]
-    for type in allowed where types.contains(type) {
-      if let data = board.data(forType: NSPasteboard.PasteboardType(type)), data.count <= itemLimit
-      {
-        values[type] = data
-      }
-    }
+    let captured = History.snapshot(
+      items: board.pasteboardItems ?? [], bundle: bundle, excluded: excluded,
+      now: Date(), maxItems: maxItems)
     guard stableSnapshot(observedCount, board.changeCount) else { return }
-    if let entry = History.capture(
-      types: types, values: values, bundle: bundle, excluded: excluded, now: Date())
-    {
-      entries.insert(entry, at: 0)
+    if !captured.isEmpty {
+      entries.insert(contentsOf: captured, at: 0)
       entries = History.prune(entries, now: Date(), hours: hours, maxItems: maxItems)
       save()
       refresh()

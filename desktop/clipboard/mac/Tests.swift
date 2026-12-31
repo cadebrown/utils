@@ -1,12 +1,30 @@
+import AppKit
 import Darwin
 import Foundation
+
+private func imageData(width: Int, height: Int, seed: UInt32) -> (Data, Data) {
+  let image = NSBitmapImageRep(
+    bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
+    samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB,
+    bytesPerRow: width * 3, bitsPerPixel: 24)!
+  var n = seed
+  let raw = image.bitmapData!
+  for i in 0..<(width * height * 3) {
+    n = n &* 1_664_525 &+ 1_013_904_223
+    raw[i] = UInt8(n >> 24)
+  }
+  return (
+    image.representation(using: .png, properties: [:])!,
+    image.representation(using: .tiff, properties: [:])!
+  )
+}
 
 @main struct Tests {
   static func main() {
     let now = Date(timeIntervalSince1970: 1_000_000)
     let text = Data("synthetic example".utf8)
     let html = Data("<b>synthetic example</b>".utf8)
-    let image = Data([1, 2, 3])
+    let (image, tiff) = imageData(width: 2, height: 2, seed: 7)
     let values = [
       "public.utf8-plain-text": text, "public.html": html, "public.png": image, "unrelated": text,
     ]
@@ -33,8 +51,41 @@ import Foundation
         types: [], values: ["public.png": Data(count: 8 * 1024 * 1024 + 1)], bundle: nil,
         excluded: [], now: now) == nil)
     precondition(stableSnapshot(4, 4) && !stableSnapshot(4, 5))
+    func item(_ png: Data, _ tiff: Data) -> NSPasteboardItem {
+      let item = NSPasteboardItem()
+      precondition(item.setData(png, forType: .png))
+      precondition(item.setData(tiff, forType: .tiff))
+      return item
+    }
+    func snapshot(_ items: [NSPasteboardItem], maxItems: Int = 1000) -> [Entry] {
+      History.snapshot(items: items, bundle: nil, excluded: [], now: now, maxItems: maxItems)
+    }
+    let small = item(image, tiff)
+    let (bigPNG, bigTIFF) = imageData(width: 1536, height: 1024, seed: 73)
+    let max = 8 * 1024 * 1024
+    precondition(bigPNG.count < max && bigTIFF.count < max && bigPNG.count + bigTIFF.count > max)
+    let large = item(bigPNG, bigTIFF)
+    let rows = snapshot([large, small])
+    precondition(rows.count == 2)
+    precondition(rows[0].formats == ["public.png": bigPNG])
+    precondition(rows[1].formats == ["public.png": image, "public.tiff": tiff])
+    precondition(snapshot([small, large], maxItems: 1).count == 1)
+    let invalid = Data([1, 2, 3])
+    precondition(snapshot([item(invalid, invalid)]).isEmpty)
+    precondition(snapshot([item(invalid, tiff)]).first?.formats == ["public.tiff": tiff])
+    precondition(snapshot([item(image, invalid)]).first?.formats == ["public.png": image])
+    precondition(snapshot([item(tiff, image)]).isEmpty)
+    let protected = NSPasteboardItem()
+    precondition(protected.setData(text, forType: .init("org.nspasteboard.ConcealedType")))
+    precondition(snapshot([small, protected]).isEmpty)
+    precondition(
+      History.snapshot(
+        items: [small], bundle: "test.app", excluded: ["test.app"], now: now, maxItems: 1
+      ).isEmpty)
     // Darwin's /var is a symlink. The store deliberately refuses to walk it.
-    guard let physical = realpath(NSTemporaryDirectory(), nil) else { fatalError("temporary directory") }
+    guard let physical = realpath(NSTemporaryDirectory(), nil) else {
+      fatalError("temporary directory")
+    }
     defer { free(physical) }
     let base = URL(fileURLWithPath: String(cString: physical))
       .appendingPathComponent(UUID().uuidString)

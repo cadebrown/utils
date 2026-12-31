@@ -37,7 +37,16 @@ releases; recheck the bundle, defaults domain and behavior when upgrading.
 | hammerspoon | 1.1.1 | 2.6.4 | org.hammerspoon.Hammerspoon |
 | rex-app | 1.0.2 | 2.10.1-1-gfda4edfa | com.superlogical.rex |
 
-No runtime or network test has been performed. Selecting by name does not
+Rex 1.0.2 can restore scheduled updates from its own settings. In General,
+open the information button for Automatic Updates. Turn off installation
+first, then downloading, then select Manually. These choices correspond to
+`RexAppUpdateAutomation = "notify"` and `RexAppUpdateCheckFrequency = "manual"`.
+With the target Mac client already running and remote control enabled, use
+`rex --autostart=false -C "$client_id" do client.update.status --json`.
+Expect `automatic_checks` and `automatic_downloads` false and `automation` set
+to `notify`. This reads status without requesting a release check.
+
+The Rex controls and client status were checked on 1.0.2. Selecting by name does not
 validate the actual installed version. Review the preferences after an upgrade;
 a different build or distribution can use a different updater.
 
@@ -51,7 +60,7 @@ separate configuration owners. Unsupported here means no confirmed preference
 is emitted, not that the app lacks an updater. Independently managed signed
 apps require their own distribution-specific investigation.
 
-To undo, remove the selection and explicitly restore or delete only these two
-keys according to the consumer's preference-management procedure; merely
+To undo, remove the selection and explicitly restore only the managed
+keys according to the consumer's preference-management procedure. Simply
 removing a declaration may leave previously written defaults behind. Restart
 the app and verify its settings. Do not delete the whole preference domain.

@@ -19,6 +19,11 @@ assert builtins.isList packages && builtins.all builtins.isString packages
 {
   preferences = builtins.listToAttrs (map (name: {
     name = domains.${name};
-    value = { SUEnableAutomaticChecks = false; SUAutomaticallyUpdate = false; };
+    value = { SUEnableAutomaticChecks = false; SUAutomaticallyUpdate = false; }
+      // (if name == "rex-app" then {
+        # Rex 1.0.2 reconciles Sparkle from its own schedule and automation level.
+        RexAppUpdateCheckFrequency = "manual";
+        RexAppUpdateAutomation = "notify";
+      } else {});
   }) selected);
 }

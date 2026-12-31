@@ -5,12 +5,17 @@ let
     && builtins.all (part: part != "." && part != "..") (builtins.split "/" directory);
   capture = pkgs.stdenv.mkDerivation {
     pname = "workstation-capture";
-    version = "1.0.0";
+    version = "1.1.0";
     src = ./Capture.swift;
     dontUnpack = true;
     nativeBuildInputs = [ pkgs.swift pkgs.makeWrapper ];
     buildPhase = ''
-      swiftc -parse-as-library "$src" -framework AppKit -o workstation-capture-bin
+      swiftc -parse-as-library "$src" -framework AppKit -framework ImageIO -o workstation-capture-bin
+    '';
+    doCheck = true;
+    checkPhase = ''
+      swiftc -parse-as-library -D TESTING "$src" ${./Test.swift} -framework AppKit -framework ImageIO -o capture-fixtures
+      ./capture-fixtures
     '';
     installPhase = ''
       mkdir -p "$out/bin" "$out/libexec"

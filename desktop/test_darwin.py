@@ -52,10 +52,24 @@ class DarwinDefaults(unittest.TestCase):
         apps = settings["CustomUserPreferences"]
         self.assertEqual(apps["com.apple.dt.Xcode"]["DVTTextPageGuideLocation"], 100)
         self.assertEqual(apps["com.apple.TextEdit"]["PlainTextEncoding"], 4)
-        self.assertTrue(apps["eu.exelban.Stats"]["CombinedModules"])
+        stats = apps["eu.exelban.Stats"]
+        self.assertTrue(stats["CombinedModules"])
+        self.assertFalse(stats["CombinedModules_icon"])
+        self.assertEqual(stats["CombinedModules_spacing"], "2")
+        for module, widget in {
+            "CPU": "mini", "GPU": "mini", "RAM": "mini", "Network": "speed",
+            "Disk": "speed", "Battery": "battery", "Bluetooth": "sensors", "Sensors": "sensors",
+        }.items():
+            self.assertIs(stats[module + "_state"], True)
+            self.assertEqual(stats[module + "_widget"], widget)
+        self.assertFalse(stats["Remote_state"])
         self.assertNotIn("WarnOnEmptyTrash", apps["com.apple.finder"])
         self.assertNotIn("com.apple.TimeMachine", apps)
         self.assertNotIn("com.apple.CrashReporter", apps)
+
+    def test_stats_disables_the_native_updater_with_its_string_enum(self):
+        prefs = json.loads(evaluate(["menu-tools", "stats-refresh"]).stdout)
+        self.assertEqual(prefs["CustomUserPreferences"]["eu.exelban.Stats"]["update-interval"], "Never")
 
     def test_window_switcher_is_opt_in_and_preserves_login_ownership(self):
         domain = "com.lwouis.alt-tab-macos"

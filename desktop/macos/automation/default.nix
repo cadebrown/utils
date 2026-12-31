@@ -1,4 +1,5 @@
-{ pkgs, captureCommand ? null, clipboardCommand ? null, omniwmctl ? "omniwmctl", ... }:
+{ pkgs, captureCommand ? null, clipboardCommand ? null, omniwmctl ? "omniwmctl",
+  allDisplays ? true, guardShortcuts ? true, ... }:
 let
   root = ".config/setup/templates";
   names = [ "rex" "chrome" "vscode" "zed" "finder" "terminal" ];
@@ -9,7 +10,9 @@ let
     done
   '';
   option = key: value: if value == null then "" else "${key} = ${builtins.toJSON value},";
-in {
+in
+assert builtins.isBool allDisplays && builtins.isBool guardShortcuts;
+{
   packages = [ (import ./hammerspoon.nix { inherit pkgs; }) commands ];
   files = {
     "${root}/automation.lua" = builtins.readFile ./automation.lua;
@@ -18,6 +21,8 @@ in {
       automation.start({
         omniwmctl = ${builtins.toJSON omniwmctl},
         scriptDir = "${commands}/bin",
+        ${option "allDisplays" allDisplays}
+        ${option "guardShortcuts" guardShortcuts}
         ${option "captureCommand" captureCommand}
         ${option "clipboardCommand" clipboardCommand}
       })

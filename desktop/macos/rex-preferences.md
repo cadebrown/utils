@@ -24,7 +24,7 @@ With the full native preset, check dark appearance, the selected monospace font 
 
 ## Remaining manual settings
 
-Set **This Mac** and record **F12** under Settings → Interface → Quick Terminal. Release any competing F12 bindings and reload Hammerspoon first. The native profile selects the active window’s display, top pin, full height, compact density, custom styling, theme transparency and no focus-loss dismissal. Verify full width and the desired theme in the app. Keep the host identifier, shortcut encoding, saved frames, tabs and sessions local.
+Set **This Mac** and record **F12** under Settings → Interface → Quick Terminal. Release any competing F12 bindings and reload Hammerspoon first. The native profile selects the active window’s display, top pin, full height, compact density, custom styling, theme transparency and dismissal when focus moves elsewhere. The native overlay keeps its own session alive while hidden. This prevents a full-height panel from covering the app receiving input. Verify full width and the desired theme in the app. Keep the host identifier, shortcut encoding, saved frames, tabs and sessions local.
 
 Press F12, type a few characters at an idle prompt without clicking, erase them and press F12 again. Verify focus returns to your previous window. Opening a full-screen panel alone does not establish keyboard focus.
 

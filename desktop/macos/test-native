@@ -4,6 +4,9 @@
 set -euo pipefail
 build=$(mktemp -d)
 trap 'rm -rf -- "$build"' EXIT
+swiftc -parse-as-library desktop/macos/app-origins/Origins.swift -o "$build/workstation-app-origins"
+swiftc -parse-as-library -D TESTING desktop/macos/app-origins/{Origins,Test}.swift -o "$build/origins-test"
+"$build/origins-test"
 swiftc -parse-as-library desktop/macos/capture/Capture.swift -o "$build/workstation-capture"
 swiftc -parse-as-library -D TESTING desktop/macos/capture/{Capture,Test}.swift -o "$build/capture-fixture"
 "$build/capture-fixture"

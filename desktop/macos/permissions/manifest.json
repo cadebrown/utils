@@ -1,0 +1,284 @@
+{
+  "schemaVersion": 1,
+  "apps": {
+    "stats": {
+      "name": "Stats",
+      "bundleId": "eu.exelban.Stats",
+      "referenceVersion": "3.0.21",
+      "checks": [
+        {
+          "feature": "Wi-Fi name in the Network popup",
+          "setting": "System Settings → Privacy & Security → Location Services",
+          "check": "Enable the Network module and open its popup on Wi-Fi. If prompted, choose Allow access to Wi-Fi details. If the name stays Unknown, check the system Location Services switch and the Stats switch, then quit and reopen the intended copy. Confirm the name locally.",
+          "module": "Network",
+          "usage": "location"
+        },
+        {
+          "feature": "Missing menu icon on macOS 26 or later",
+          "setting": "System Settings → Menu Bar",
+          "check": "Check that Stats can appear in the menu bar and a module has an active widget. This controls icon visibility independently of Wi-Fi access."
+        },
+        {
+          "feature": "Wi-Fi signal",
+          "setting": "Stats → Network → Wi-Fi details",
+          "check": "Look for an RSSI reading in dBm while connected over Wi-Fi. A missing name and a missing signal are separate symptoms. Confirm the selected network interface first.",
+          "module": "Network"
+        },
+        {
+          "feature": "Network traffic",
+          "setting": "Stats → Network",
+          "check": "Compare send and receive rates with Activity Monitor → Network during normal activity. A zero rate can reflect an idle link.",
+          "module": "Network"
+        },
+        {
+          "feature": "Connected peripherals and their batteries",
+          "setting": "System Settings → Privacy & Security → Bluetooth",
+          "check": "Enable the Bluetooth module. Review Stats access, then compare a connected accessory with System Settings → Bluetooth. A connected device may omit battery or signal data.",
+          "module": "Bluetooth",
+          "usage": "bluetooth"
+        },
+        {
+          "feature": "Built-in battery and power",
+          "setting": "Stats → Battery",
+          "check": "Compare a portable Mac with System Settings → Battery. A desktop without a battery may have no reading.",
+          "module": "Battery"
+        },
+        {
+          "feature": "Temperature, power and fans",
+          "setting": "Stats → Sensors",
+          "check": "Check for fresh values on supported hardware. Some Macs have no fan. Sensor availability varies by chip. Leave fan control alone.",
+          "module": "Sensors"
+        },
+        {
+          "feature": "CPU utilization",
+          "setting": "Stats → CPU",
+          "check": "Look for changing activity and compare Activity Monitor → CPU. Thermal zones are different from core counts.",
+          "module": "CPU"
+        },
+        {
+          "feature": "GPU utilization",
+          "setting": "Stats → GPU",
+          "check": "Check during graphics work. Compare Activity Monitor → Window → GPU History where available.",
+          "module": "GPU"
+        },
+        {
+          "feature": "Memory",
+          "setting": "Stats → RAM",
+          "check": "Compare the reading with Activity Monitor → Memory. Check pressure separately from total bytes.",
+          "module": "RAM"
+        },
+        {
+          "feature": "Storage capacity and activity",
+          "setting": "Stats → Disk",
+          "check": "Compare capacity with System Settings → General → Storage and activity with Activity Monitor → Disk. Verify the intended volume. File access is a separate decision.",
+          "module": "Disk"
+        }
+      ],
+      "sources": [
+        "https://github.com/exelban/stats/blob/v3.0.21/README.md#L59-L71",
+        "https://github.com/exelban/stats/blob/v3.0.21/Modules/Net/popup.swift#L451-L469",
+        "https://support.apple.com/guide/mac-help/allow-apps-to-detect-the-location-of-your-mac-mh35873/mac",
+        "https://github.com/exelban/stats/blob/v3.0.21/Modules/Net/popup.swift#L465-L494",
+        "https://github.com/exelban/stats/blob/v3.0.21/Modules/Bluetooth/readers.swift",
+        "https://github.com/exelban/stats/blob/v3.0.21/README.md#L36-L79",
+        "https://support.apple.com/guide/mac-help/mchl211c911f/mac"
+      ]
+    },
+    "omniwm": {
+      "name": "OmniWM",
+      "bundleId": "com.barut.OmniWM",
+      "referenceVersion": "0.9.5",
+      "checks": [
+        {
+          "feature": "Window control and shortcuts",
+          "setting": "System Settings → Privacy & Security → Accessibility and Input Monitoring",
+          "check": "Check both entries for OmniWM. Use Check Again in the app and test focus on a disposable window."
+        },
+        {
+          "feature": "Optional Overview thumbnails",
+          "setting": "System Settings → Privacy & Security → Screen Recording",
+          "check": "Enable only for previews. Reopen OmniWM and inspect Overview with a test window.",
+          "usage": "screen"
+        },
+        {
+          "feature": "Optional Wi-Fi name in a shell widget",
+          "setting": "System Settings → Privacy & Security → Location Services",
+          "check": "Only if using that widget, check the system switch and OmniWM separately from Stats. Inspect the widget locally.",
+          "usage": "location"
+        },
+        {
+          "feature": "Connected peripherals and optional battery values",
+          "setting": "System Settings → Privacy & Security → Bluetooth",
+          "check": "If using a Bluetooth widget, review OmniWM access and compare connection and battery indicators with the Bluetooth pane. Accessories can omit individual readings.",
+          "usage": "bluetooth"
+        },
+        {
+          "feature": "Display geometry and refresh rate",
+          "setting": "System Settings → Displays",
+          "check": "Compare the expected screens, sizes and rates with a configured display widget if present. Test display movement separately from previews. Screen Recording concerns preview images."
+        },
+        {
+          "feature": "Optional system widgets",
+          "setting": "OmniWM → shell widget configuration",
+          "check": "Check which widgets are loaded before diagnosing missing CPU, memory, disk, power or sensor values. Use Activity Monitor and System Settings for a second reading when available."
+        }
+      ],
+      "sources": [
+        "https://github.com/OmniNull/OmniWM/blob/v0.9.5/Info.plist#L38-L41",
+        "https://github.com/OmniNull/OmniWM/blob/v0.9.5/website/src/content/docs/guides/quick-start.md#L22-L24",
+        "https://omniwm.app/omnishell/reference/context-data/",
+        "https://support.apple.com/guide/mac-help/mchl211c911f/mac"
+      ]
+    },
+    "alttab": {
+      "name": "AltTab",
+      "bundleId": "com.lwouis.alt-tab-macos",
+      "referenceVersion": "11.10.2",
+      "checks": [
+        {
+          "feature": "Window selection",
+          "setting": "System Settings → Privacy & Security → Accessibility",
+          "check": "Check the active copy. Switch between two harmless windows with the configured shortcut and verify focus changes."
+        },
+        {
+          "feature": "Optional window thumbnails",
+          "setting": "System Settings → Privacy & Security → Screen Recording",
+          "check": "If using thumbnails, check AltTab here, quit and reopen it and verify previews of test windows."
+        }
+      ],
+      "sources": [
+        "https://alt-tab.app/faq"
+      ]
+    },
+    "thaw": {
+      "name": "Thaw",
+      "bundleId": "com.stonerl.Thaw",
+      "referenceVersion": "3.0.1",
+      "checks": [
+        {
+          "feature": "Hide and reveal menu items",
+          "setting": "System Settings → Privacy & Security → Accessibility",
+          "check": "Check Thaw and try moving a disposable menu item. If looking for a missing app, check whether Thaw hid it."
+        },
+        {
+          "feature": "Menu Bar Layout Access on macOS 27",
+          "setting": "Thaw → Menu Bar Layout Access",
+          "check": "Review the single layout file in Thaw’s own picker. Avoid granting unrelated file access."
+        },
+        {
+          "feature": "Optional visual previews",
+          "setting": "System Settings → Privacy & Security → Screen Recording",
+          "check": "Only if using live previews, confirm Thaw can display a test item in its bar."
+        },
+        {
+          "feature": "Optional Bluetooth menu",
+          "setting": "System Settings → Privacy & Security → Bluetooth",
+          "check": "Only if using the device menu, check that already paired peripherals appear. Use System Settings → Bluetooth as a fallback.",
+          "usage": "bluetooth"
+        }
+      ],
+      "sources": [
+        "https://github.com/thaw-app/Thaw/blob/3.0.1/docs/PERMISSIONS.md",
+        "https://support.apple.com/guide/mac-help/mchl211c911f/mac"
+      ]
+    },
+    "linearmouse": {
+      "name": "LinearMouse",
+      "bundleId": "com.lujjjh.LinearMouse",
+      "referenceVersion": "0.13.0",
+      "checks": [
+        {
+          "feature": "Mouse wheel and pointer rules",
+          "setting": "System Settings → Privacy & Security → Accessibility",
+          "check": "Check the current LinearMouse copy and confirm its mouse wheel setting in a test document. Test the trackpad separately."
+        },
+        {
+          "feature": "Optional mouse or trackpad battery",
+          "setting": "System Settings → Privacy & Security → Bluetooth",
+          "check": "If using battery updates, compare with System Settings → Bluetooth for an already connected accessory. Some devices expose no battery level.",
+          "usage": "bluetooth"
+        }
+      ],
+      "sources": [
+        "https://github.com/linearmouse/linearmouse/blob/v0.13.0/ACCESSIBILITY.md",
+        "https://support.apple.com/guide/mac-help/mchl211c911f/mac"
+      ]
+    },
+    "hammerspoon": {
+      "name": "Hammerspoon",
+      "bundleId": "org.hammerspoon.Hammerspoon",
+      "referenceVersion": "1.1.1",
+      "checks": [
+        {
+          "feature": "Desktop automation",
+          "setting": "System Settings → Privacy & Security → Accessibility",
+          "check": "Confirm Hammerspoon recognizes access, then try a harmless configured desktop action. Check Automation separately if an action requests control of another app."
+        },
+        {
+          "feature": "Screenshot save and copy",
+          "setting": "System Settings → Privacy & Security → Screen & System Audio Recording",
+          "check": "Enable Hammerspoon and reopen it. Press Command + Shift + 4 on a test rectangle. Verify the new file under Pictures/Screenshots and paste it in a blank document. A file saved by macOS alone does not verify this shortcut."
+        }
+      ],
+      "sources": [
+        "https://www.hammerspoon.org/faq/",
+        "https://www.hammerspoon.org/docs/hs.html#screenRecordingState"
+      ]
+    },
+    "raycast": {
+      "name": "Raycast",
+      "bundleId": "com.raycast.macos",
+      "referenceVersion": "2.18.1.0",
+      "checks": [
+        {
+          "feature": "Launcher search",
+          "setting": "Raycast Settings → Applications → Search Scopes",
+          "check": "Confirm the installation directory is included. Search for one managed app and check its folder before launching."
+        },
+        {
+          "feature": "Optional calendar events in search",
+          "setting": "System Settings → Privacy & Security → Calendars",
+          "check": "If using events in search, enable the feature in Raycast, review its request and check with a test event."
+        },
+        {
+          "feature": "Optional Bluetooth controls",
+          "setting": "System Settings → Privacy & Security → Bluetooth",
+          "check": "If using a Bluetooth command, confirm the expected connected state in System Settings. No pairing or connection change is needed.",
+          "usage": "bluetooth"
+        },
+        {
+          "feature": "Optional window capture",
+          "setting": "System Settings → Privacy & Security → Screen Recording",
+          "check": "Review only when using capture features. Verify a disposable test window locally.",
+          "usage": "screen"
+        }
+      ],
+      "sources": [
+        "https://manual.raycast.com/search-bar",
+        "https://support.apple.com/guide/mac-help/mchl211c911f/mac"
+      ]
+    },
+    "rex": {
+      "name": "Rex",
+      "bundleId": "com.superlogical.rex",
+      "referenceVersion": "1.0.2",
+      "checks": [
+        {
+          "feature": "Quick terminal focus",
+          "setting": "Rex Settings → Interface → Quick Terminal",
+          "check": "Assign one owner to the shortcut. Open the terminal and type a few characters without clicking. Erase them and toggle back."
+        },
+        {
+          "feature": "Bluetooth used by a terminal program",
+          "setting": "System Settings → Privacy & Security → Bluetooth",
+          "check": "Review the requesting program and its purpose before allowing access. An ordinary interactive shell does not require Bluetooth.",
+          "usage": "bluetooth"
+        }
+      ],
+      "sources": [
+        "https://www.superlogical.com/rex/docs/reference/mac-settings",
+        "https://support.apple.com/guide/mac-help/mchl211c911f/mac"
+      ]
+    }
+  }
+}
