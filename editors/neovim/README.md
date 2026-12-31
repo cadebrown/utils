@@ -42,6 +42,11 @@ project environment to select them. Missing tools stay disabled. Run
 `:checkhealth vim.lsp` to inspect the current clients. The wrapper supplies
 `fd` and `rg` as search fallbacks.
 
+The selected clangd, MLIR, PDLL and TableGen servers use absolute Nix paths.
+TableGen keeps its project database arguments. clangd uses background
+indexing and clang-tidy. Verify the effective command with
+`:lua print(vim.inspect(vim.lsp.config.clangd.cmd))`.
+
 The editor does not install plugins or language servers on launch. Rust and
 Go server processes use local toolchains and offline dependency settings.
 Install a missing toolchain or dependency separately before reopening the

@@ -89,6 +89,13 @@ local stdio = {
 }
 for _, name in ipairs(defaults.servers) do
   if stdio[name] then lsp.config(name, { cmd = { stdio[name], '--stdio' } }) end
+  if defaults.binaries[name] then
+    -- Keep nvim-lspconfig's project-specific arguments (notably TableGen).
+    local cmd = vim.deepcopy(lsp.config[name].cmd)
+    cmd[1] = defaults.binaries[name]
+    if name == 'clangd' then vim.list_extend(cmd, { '--background-index', '--clang-tidy' }) end
+    lsp.config(name, { cmd = cmd })
+  end
   local server = lsp.config[name]
   local exe = server and type(server.cmd) == 'table' and vim.fn.exepath(server.cmd[1])
   -- Apple's launcher can request a developer-tools install on a new machine.

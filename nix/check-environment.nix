@@ -53,6 +53,10 @@ pkgs.runCommandLocal "environment-check" {
   setup tools --commands --group search rg --json |
     jq -e '.commands | any(.name == "rg" and .packages == ["ripgrep"])'
   setup tools --docs rg --json | jq -e '.docs[0].name == "ripgrep" and .docs[0].hasInput'
+  setup tools --docs 'rg(1)' --json | jq -e '
+    .docs[0] | .name == "ripgrep" and .inputKind == "repository"
+      and (.manualPages | index("rg(1)") != null) and (.examples | length > 0)'
+  setup tools --groups --json | jq -e '.groups | any(.name == "search" and (.workflow | contains("Use rg")))'
   setup tools --groups --json > groups.json
   setup tools --docs jq --group dataTools --json > docs.json
   jq -e '.docs | length == 1 and .[0].name == "jq" and (.[0].docs | length > 0)' docs.json

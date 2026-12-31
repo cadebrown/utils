@@ -5,7 +5,7 @@ let
   shell = import ./. {
     inherit pkgs rexPackage;
     # Choose representative completion sets without installing their tools.
-    tools = [ "elan" "wrangler" "gwscli" "sccache" "claude-code" "codex" ];
+    tools = [ "elan" "wrangler" "gwscli" "sccache" "claude-code" "codex" "gh" ];
   };
   remote = import ../remote { inherit pkgs; zellij = true; interactiveShell = "zsh"; };
   file = name: pkgs.writeText (builtins.baseNameOf name) shell.files.${name};
@@ -48,7 +48,7 @@ in pkgs.runCommand "workstation-shell-check" {
   ln -s normal duplicate
   # A Tab press must not start a toolchain, online account or agent.
   mkdir -p "$HOME/bin"
-  for tool in fixture-demo lake gwscli wrangler sccache claude codex; do
+  for tool in fixture-demo lake gwscli wrangler sccache claude codex gh; do
     printf '#!%s\ntouch "$HOME/ran-client"\nexit 1\n' "${pkgs.runtimeShell}" > "$HOME/bin/$tool"
     chmod +x "$HOME/bin/$tool"
   done
@@ -83,25 +83,44 @@ in pkgs.runCommand "workstation-shell-check" {
   fish --no-config -ic 'source "$HOME/.config/fish/config.fish"; and functions -q y; and abbr -q gst; and complete -C "setup " | string match -q "agents*"'
   nu --config ${file nuConfig} -i -c 'if ((which y | is-empty) or (which z | is-empty) or ("setup agents list" not-in (scope commands | get name))) { error make {msg: "Missing Nushell integration"} }'
   zsh -dic '
-    [[ $_comps[fixture-demo] == _fixture-demo && $_comps[lake] == _setup_first_word ]] &&
-      rgh -l amber .
+    [[ $_comps[fixture-demo] == _fixture-demo && $_comps[lake] == _setup_offline_choices ]] || exit 1
+    [[ $(whence -p wrangler) == "$HOME/bin/wrangler" ]] || exit 1
+    compadd() { shift; print -rl -- "$@"; }
+    words=(wrangler d1 migrations ap ignored); CURRENT=4
+    [[ $(_setup_offline_choices) == apply ]] || exit 1
+    words=(gh pr checks --req); CURRENT=4
+    [[ $(_setup_offline_choices) == --required ]] || exit 1
+    rgh -l amber .
   ' > zsh-result
   ${pkgs.bashInteractive}/bin/bash --noprofile --norc -ic '
     source "$HOME/.bashrc" && _comp_load fixture-demo && complete -p fixture-demo >/dev/null || exit 1
-    COMP_CWORD=1
-    _setup_first_word lake bu
-    [[ "$COMPREPLY" == build ]] && rgh -l amber .
+    [[ $(type -P lake) == "$HOME/bin/lake" ]] || exit 1
+    _comp_load lake && complete -p lake | grep -q _setup_offline_choices || exit 1
+    COMP_WORDS=(lake bu); COMP_CWORD=1
+    _setup_offline_choices
+    [[ "$COMPREPLY" == build ]] || exit 1
+    COMP_WORDS=(wrangler --env staging d1 execute --loc ignored); COMP_CWORD=5
+    _setup_offline_choices
+    [[ "$COMPREPLY" == --local ]] || exit 1
+    rgh -l amber .
   ' > bash-result
   fish --no-config -ic '
     source "$HOME/.config/fish/config.fish"
+    test (command -s gwscli) = "$HOME/bin/gwscli"; or exit 1
     complete -C "fixture-demo ex" | string match -q example; or exit 1
     complete -C "gwscli dr" | string match -q drive; or exit 1
     complete -C "sccache --show-a" | string match -q -- --show-adv-stats; or exit 1
+    complete -C "gwscli drive search_files --show-s" | string match -q -- --show-scopes; or exit 1
+    complete -C "wrangler r2 bucket cr" | string match -q create; or exit 1
     rgh -l amber .
   ' > fish-result
   nu --config ${file nuConfig} -i -c '
     let values = (do $env.config.completions.external.completer {command: ["wrangler" "dep"]})
     if "deploy" not-in $values { error make {msg: "Missing external completion"} }
+    let nested = (do $env.config.completions.external.completer {command: ["wrangler" "r2" "bucket" ""]})
+    if "create" not-in $nested { error make {msg: "Missing nested commands"} }
+    let flags = (do $env.config.completions.external.completer {command: ["gh" "pr" "checks" "--req"]})
+    if "--required" not-in $flags { error make {msg: "Missing generated flag"} }
     rgh -l amber .
   ' > nu-result
   printf "./.hidden\n./normal\n" > expected

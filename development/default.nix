@@ -32,7 +32,8 @@
 let
   inherit (pkgs) lib;
   host = pkgs.stdenv.hostPlatform;
-  llvm = pkgs.llvmPackages;
+  nativeTools = import ./llvm.nix { inherit pkgs; };
+  inherit (nativeTools) llvm;
   # ccache/ccache#1834: Clang 23 adds SDKSettings.json to macOS dependency
   # files. Keep the exact upstream assertions and scope Clang 22 to this build.
   compilerCache = if host.system == "aarch64-darwin" && pkgs.ccache.version == "4.14.4"
@@ -106,7 +107,7 @@ let
       cmake ninja meson pkg-config compilerCache neocmakelsp cppcheck asm-lsp
       (import ./native-libs { inherit pkgs; inherit (additions.expanded) sdkInputs; })
       # llvm-config is split out of the main LLVM tools output.
-      llvm.clang llvm.clang-tools llvm.llvm llvm.llvm.dev llvm.lld llvm.lldb llvm.mlir
+      llvm.clang nativeTools.clangTools llvm.llvm llvm.llvm.dev llvm.lld llvm.lldb llvm.mlir
       samply
     ] ++ lib.optionals host.isLinux [
       gdb perf strace heaptrack mold
@@ -162,13 +163,7 @@ let
     ".config/setup/toolchains/rust-nightly/rust-toolchain.toml" =
       import ./rust-toolchain.nix (rustNightly // { system = host.system; });
   } // lib.optionalAttrs (selected "native") {
-    ".config/setup/toolchains/llvm.cmake" = ''
-      set(CMAKE_C_COMPILER "${llvm.clang}/bin/clang")
-      set(CMAKE_CXX_COMPILER "${llvm.clang}/bin/clang++")
-      ${nativeDefaults}
-      set(LLVM_DIR "${llvm.llvm.dev}/lib/cmake/llvm" CACHE PATH "LLVM package")
-      set(MLIR_DIR "${llvm.mlir.dev}/lib/cmake/mlir" CACHE PATH "MLIR package")
-    '';
+    ".config/setup/toolchains/llvm.cmake" = nativeTools.toolchain + nativeDefaults;
   } // lib.optionalAttrs (selected "native" && host.isDarwin) {
     ".config/setup/toolchains/apple.cmake" = ''
       set(CMAKE_C_COMPILER "/usr/bin/clang")

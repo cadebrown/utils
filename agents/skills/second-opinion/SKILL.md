@@ -25,3 +25,7 @@ Write down a provisional recommendation, its strongest objection, and the condit
 For example, both storage plans may satisfy a 30-minute backup window. If the priority is recovery, compare measured restore times and the consequences of losing a key. A successful backup alone leaves the restore question open.
 
 For empirical claims, see the [National Academies' discussion of reproducibility](https://www.nationalacademies.org/read/25303/chapter/5).
+
+## Review code
+
+For an independent code review, follow an input through callers, the changed branch, downstream consumers and tests. Compare the original failing case with ordinary use. Examine state transitions, load, failure handling and recovery. Identify unnecessary complexity only when a simpler path satisfies the same constraints. Report actionable findings with the triggering input, consequence, exact location and a focused check. Separate verified failures from assumptions and remaining risks.

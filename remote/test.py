@@ -161,6 +161,11 @@ def test_reattach(tmp, env, command, reattach):
         assert query("show-options", "-gv", "destroy-unattached") == "off"
         assert query("show-options", "-sv", "set-clipboard") == "external"
         assert query("show-options", "-gv", "prefix") == "C-b"
+        assert query("show-options", "-gv", "mouse") == "on"
+        assert query("show-options", "-sv", "extended-keys") == "on"
+        assert query("show-options", "-gv", "default-terminal") == "tmux-256color"
+        assert "pane_current_path" in query("list-keys", "-T", "prefix", "c")
+        assert "choose-tree" in query("list-keys", "-T", "prefix", "s")
         query("source-file", str(ROOT / "mux/panes.conf"))
         assert query("show-options", "-gv", "prefix") in {"C-Space", "C-@"}
         assert query("show-options", "-gv", "mouse") == "on"

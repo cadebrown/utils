@@ -47,6 +47,11 @@ let
     ];
     settingsByEditor.cursor."[dockercompose]"."editor.tabSize" = 4;
   }) "cursor";
+  native = import ../development/llvm.nix { inherit pkgs; };
+  clangdPath = "${native.clangTools}/bin/clangd";
+  zed = rendered editor "zed";
+  helix = builtins.fromTOML (builtins.unsafeDiscardStringContext
+    editor.files.".config/setup/templates/helix-languages.toml");
   pythonOnly = rendered (profile { forkExtensions.cursor = [ "ms-python.python" ]; }) "cursor";
   history = "donjayamanne.githistory";
   ltex = "ltex-plus.vscode-ltex-plus";
@@ -72,6 +77,27 @@ assert builtins.all (id: builtins.elem id ids) [
 assert settings."platformio-ide.useBuiltinPIOCore" == false;
 assert settings."platformio-ide.customPATH" == "${pkgs.platformio}/bin";
 assert settings."C_Cpp.intelliSenseEngine" == "disabled";
+assert settings."C_Cpp.formatting" == "disabled" && !settings."C_Cpp.codeAnalysis.clangTidy.enabled";
+assert settings."lldb.library" == "${native.llvm.lldb}/lib/liblldb${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}";
+assert settings."[mdx]"."editor.defaultFormatter" == "unifiedjs.vscode-mdx";
+assert !(settings ? "github.copilot.enable") && !(cursor ? "inlineChat.notebookAgent");
+assert let trustedCode = rendered (profile { trusted = true; }) "vscode"; in
+  trustedCode."github.copilot.nextEditSuggestions.enabled" && !trustedCode."github.copilot.enable".yaml
+  && trustedCode."inlineChat.notebookAgent";
+assert builtins.all (s:
+  s."terminal.integrated.scrollback" == 50000 && s."editor.accessibilitySupport" == "auto" &&
+  s."explorer.confirmDelete" && s."files.enableTrash" && !s."editor.formatOnSave" &&
+  !(s ? "settingsSync.ignoredSettings") && !(s ? "settingsSync.ignoredExtensions") &&
+  !(s ? "cmake.configureEnvironment")
+) [ code cursor antigravity ];
+assert zed.lsp.clangd.binary == { path = clangdPath; arguments = settings."clangd.arguments"; };
+assert zed.languages.Python.language_servers == [ "ty" "ruff" ];
+assert helix.language-server.clangd == { command = clangdPath; args = settings."clangd.arguments"; };
+assert builtins.all (name: builtins.any (lang:
+  lang.name == name && lang.language-servers == [ "clangd" ] &&
+  lang.debugger.command == "${native.llvm.lldb}/bin/lldb-dap" &&
+  map (t: t.request) lang.debugger.templates == [ "launch" "attach" ]
+) helix.language) [ "c" "cpp" ];
 assert settings."python.languageServer" == "None";
 assert settings."extensions.autoUpdate" == "off";
 assert builtins.all (id: builtins.elem id ids) [ history ltex ];
@@ -125,7 +151,10 @@ assert builtins.all (s:
   s."[cpp]"."editor.semanticHighlighting.enabled" && s."[cpp]"."editor.wordBasedSuggestions" == "off" &&
   s."[cpp]"."editor.suggest.insertMode" == "replace" &&
   !s."cmake.configureOnOpen" && !s."cmake.configureOnEdit" && !s."cmake.automaticReconfigure" &&
-  s."cmake.skipConfigureIfCachePresent" && !(s ? "cmake.configureArgs") &&
+  s."cmake.skipConfigureIfCachePresent" && s."cmake.configureArgs" == [] &&
+  s."cmake.useCMakePresets" == "auto" && s."cmake.preferredGenerators" == [ "Ninja" ] &&
+  s."cmake.environment" == { inherit (native.paths) CC CXX; } &&
+  s."cmake.configureSettings".CMAKE_EXPORT_COMPILE_COMMANDS &&
   s."python-envs.terminal.autoActivationType" == "off" && s."python-envs.alwaysUseUv" &&
   !(s ? "python.terminal.activateEnvironment") && !(s ? "python.defaultInterpreterPath") &&
   s."astro.content-intellisense" && s."claudeCode.preferredLocation" == "sidebar" &&
@@ -140,12 +169,14 @@ assert builtins.all (s: builtins.all (key: !(builtins.hasAttr key s)) [
   "remote.SSH.remotePlatform" "cmake.configureOnOpen" "astro.content-intellisense" "[dockercompose]"
   "python-envs.terminal.autoActivationType" "claudeCode.preferredLocation"
 ]) [ noExtensions cursor antigravity ];
-assert !(noExtensions ? "[cpp]") && !(noExtensions ? "clangd.path");
+assert !(noExtensions ? "[cpp]") && !(noExtensions ? "clangd.path") && !(noExtensions ? "lldb.library");
 assert cursor."editor.rulers" == [ 90 ] && !(cursor."[python]"."editor.formatOnSave");
 assert cursor."editor.fontSize" == 14 && antigravity."editor.fontSize" == 16;
 assert cursor."extensions.autoUpdate" == false && antigravity."extensions.autoUpdate" == false;
 assert builtins.all (s:
-  s."clangd.path" == "clangd" && s."C_Cpp.intelliSenseEngine" == "disabled" &&
+  s."clangd.path" == clangdPath && s."C_Cpp.intelliSenseEngine" == "disabled" &&
+  s."clangd.arguments" == [ "--background-index" "--clang-tidy" ] && !s."clangd.useScriptAsExecutable" &&
+  s."[c]"."editor.defaultFormatter" == clangd && s."[objective-cpp]" == s."[cpp]" &&
   s."workbench.colorTheme" == "Tokyo Night" &&
   s."[python]"."editor.defaultFormatter" == ruff &&
   s."[python]"."editor.codeActionsOnSave"."source.organizeImports.ruff" == "explicit"

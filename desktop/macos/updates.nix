@@ -1,5 +1,4 @@
-# Opt-in updater preferences for known Sparkle app bundles. See updates.md for
-# tested versions and limitations. Package names are profile names, not paths.
+# Selection alone never installs an MDM profile or grants a permission.
 { packages, ... }:
 let
   domains = {
@@ -14,7 +13,10 @@ let
     rex-app = "com.superlogical.rex";
     tailscale-installer = "io.tailscale.ipn.macsys";
   };
-  selected = builtins.filter (name: builtins.elem name packages) (builtins.attrNames domains);
+  has = name: builtins.elem name packages;
+  selected = builtins.filter has (builtins.attrNames domains);
+  google = (if has "google-chrome" then { "com.google.Chrome".UpdateDefault = 2; } else {})
+    // (if has "google-drive" then { "com.google.drivefs".UpdateDefault = 2; } else {});
 in
 assert builtins.isList packages && builtins.all builtins.isString packages
   || throw "updates.nix: packages must be a list of package-name strings";
@@ -30,4 +32,22 @@ assert builtins.isList packages && builtins.all builtins.isString packages
         RexAppUpdateAutomation = "notify";
       } else {});
   }) selected);
+
+  # An explicit, system-wide nix-darwin selection. Never mix system values
+  # into the per-user preference transaction.
+  systemPreferences = if has "firefox-bin" then {
+    "/Library/Preferences/org.mozilla.firefox" = {
+      EnterprisePoliciesEnabled = true;
+      ManualAppUpdateOnly = true;
+    };
+  } else {};
+
+  # Review inputs for an eligible, enrolled device. These are payload
+  # fragments, not ordinary user defaults or installable profiles.
+  managedPayloads =
+    (if has "raycast" then { "com.raycast.macos".DisableAutomaticUpdates = true; } else {})
+    // (if has "claude-desktop" then {
+      "com.anthropic.claudefordesktop".disableAutoUpdates = true;
+    } else {})
+    // (if google != {} then { "com.google.Keystone".updatePolicies = google; } else {});
 }

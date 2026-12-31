@@ -140,6 +140,10 @@ with tempfile.TemporaryDirectory(prefix="git-profile-") as tmp:
     at(second, "commit", "-qm", "local")
     old_local = at(second, "rev-parse", "HEAD")
     at(second, "branch", "keep-local", old_local)
+    at(second, "fetch", "-q")
+    assert "remote" in at(second, "behind")
+    assert "local" in at(second, "ahead")
+    assert "origin/main" in at(second, "branches")
     (second / "dirty").write_text("unstaged\n")
     at(second, "pull", "-q")
     assert at(second, "rev-parse", "HEAD^") == remote_commit

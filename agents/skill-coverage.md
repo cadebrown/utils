@@ -44,6 +44,32 @@ These are synthetic exercises for the skills in this directory. See the [agent g
 
 ## Check a skill in a client
 
+Before a live exercise, check `setup agents list skills --find TERM` and
+`setup agents skills`. Use `setup tools --commands TERM` to find executables,
+then check the process that will actually run them. A named skill does not
+provide an account, a running editor, profiling permission or a GPU.
+
+### Workstation exercises
+
+| Skill | Exercise and acceptance check | Control or missing prerequisite |
+| --- | --- | --- |
+| [binary-inspection](skills/binary-inspection/SKILL.md) | Compile a small function with debug information. Verify the correct architecture, exported name and debug records. | Recompile without debug information. A matching symbol alone cannot recover line tables. |
+| [concurrency-debug](skills/concurrency-debug/SKILL.md) | Explain a fixture where a worker holds a mutex while waiting for a callback requiring it. Trace both ownership edges. | A thread waiting for an independent timer has no such cycle. |
+| [performance-tracing](skills/performance-tracing/SKILL.md) | Attribute repeated helper growth to parent and start time before and after an idle period. | A single shared service surviving intentionally is separate from one new process per invocation. |
+| [compiler-development](skills/compiler-development/SKILL.md) | Simplify an IR function returning the sum of a variable and zero. Verify the returned variable. | Ensure FileCheck rejects the same function returning a constant. |
+| [gpu-kernels](skills/gpu-kernels/SKILL.md) | Test a vector kernel on a partial last tile. Verify the final element independently before measuring duration. | A skipped tail must fail. On a host without a device, report the missing run. |
+| [blender-live](skills/blender-live/SKILL.md) | Add one generated object to a scene copy, rerun and reopen. Count the objects and inspect a preview. | A background result cannot prove a change in an open editor. |
+| [media-delivery](skills/media-delivery/SKILL.md) | Inspect stream metadata and decode a one-second silent fixture. | A successful video decode says nothing about audio synchronization. |
+| [mathematical-workbench](skills/mathematical-workbench/SKILL.md) | Simplify a rational expression and preserve the excluded input. | A numerical sample away from the singular point cannot establish the domain. |
+| [scientific-simulation](skills/scientific-simulation/SKILL.md) | Compare constant acceleration against an analytic solution at three time steps. | Deliberately change the sign of acceleration. Refining the step must not hide the discrepancy. |
+| [property-testing](skills/property-testing/SKILL.md) | Test ordering and multiplicity together on a short list with duplicates. | A sorted set passes ordering but fails multiplicity. |
+| [web-delivery](skills/web-delivery/SKILL.md) | Build a small documentation project and check a deep link at two widths, including a fresh page load. | If only the dev server is available, leave production routing unverified. |
+| [diagrams-and-data](skills/diagrams-and-data/SKILL.md) | Draw a build and test graph with a diagnostic branch. Check its rendered edges against the input. | Reversing a dependency must fail the semantic check even if the output is readable. |
+| [language-tooling](skills/language-tooling/SKILL.md) | Compare parsing a chain of subtractions with an incremental edit. Check the resulting tree. | A parse without an error can still be associated incorrectly. |
+| [interactive-systems](skills/interactive-systems/SKILL.md) | Replay an impact at two display rates with the same simulation clock. Verify the final position. | A near miss must not collide. Keep device performance open without a real adapter. |
+
+### Acceptance procedure
+
 1. In a disposable workspace, give the client the exercise without the skill name or expected result. Check which instructions actually loaded, the actions taken and the resulting artifact. If the client cannot show the selection, record it as unknown. A listed skill establishes discovery only.
 2. Try the nearby request in a fresh context. Check for unnecessary work or side effects. For a controlled comparison hold the client, model, settings, input and tool access fixed. Record each run's actual environment.
 3. Remove a relevant prerequisite in the fixture. With no browser driver, a screenshot can support a visual review but a click remains untested. With no job handle or access to the runner, job status is unknown. With no usage records, a zero bill would be unsupported.

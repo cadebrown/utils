@@ -57,3 +57,37 @@ Exit 0 means the scan completed without a finding. Optional clients and absent f
 The Nix module accepts `packageNames` and a custom `registry`. It installs the registry under `~/.config/agents/harnesses.json` and provides `harness-inspect` for scripts using the previous JSON layout. The Rust commands embed the stock registry. Pass `--registry "$HOME/.config/agents/harnesses.json"` to use a customized profile directly. The compatibility wrapper uses the profile registry and retains the old in-band failure convention. It drops optional scalar settings fields and requires the Rust binary. To exercise it from a checkout, run `SETUP_BIN=target/debug/setup python3 harnesses/harness_inspect.py --registry harnesses/registry.json`.
 
 Run `cargo nextest run --locked -p setup --test harness` for isolated format, alias, safety and failure tests. A registry describes expected locations. It does not select or install clients. Check the publisher's licensing and account requirements before adding packages.
+
+## Rebuild a plugin selection
+
+Use the shared workstation preset with a reviewed plugin selection. The six original Codex and six original Claude choices remain available without optional third-party sources.
+
+```nix
+agentOptions = {
+  withPlugins = true;
+  expandedPlugins = true;
+  claudeExtraPlugins = [ "rust-review@trailofbits" ];
+};
+```
+
+The [policy](plugin-policy.nix) feeds the generated catalog, native preferences and `~/.config/agents/plugin-policy.json`. The example selects one additional Claude plugin. A caller can select another reviewed identifier, omit the additional list or disable expanded coverage. Unknown or repeated selections fail evaluation.
+
+```sh
+harness-inspect --plugin-plan
+setup agents list plugins
+setup agents diff
+```
+
+For a candidate use `harness-inspect --plugin-plan --policy /path/to/plugin-policy.json`. The plan reads the native settings scanner, selected names, Codex cache directories and Claude’s user receipts. It starts no client and prints no installation paths, account state or settings values. Missing evidence can also mean a nonstandard client directory. A recorded preference, a cache and a successful call are three different checks.
+
+| Mode | Owner | Clean-account check |
+| --- | --- | --- |
+| native | Client plugin manager | Review a missing entry in the client. Verify the exact marketplace and payload, then check the loaded plugin after a normal restart. |
+| bundled | Desktop host | Check availability in that host. Keep bundled and primary-runtime entries out of an independent install queue. |
+| review | Possible alternative or overlapping provider | Compare functionality before selecting an extra. The profile requests no change to its current enabled flag. |
+
+For [Codex](https://developers.openai.com/codex/plugins/), open `/plugins`, select the marketplace named in the policy, inspect the plugin and install it if approved. Reopen a session and check skill discovery. An enabled flag alone does not install the plugin.
+
+For [Claude Code](https://code.claude.com/docs/en/plugins/loading), review the generated `extraKnownMarketplaces` and `enabledPlugins` first. The selected marketplaces request `autoUpdate = false`. [GitHub commit pins](https://code.claude.com/docs/en/plugins/marketplace-reference) require Claude Code 2.1.324 or newer. The official marketplace cannot be pinned this way. A pinned index may reference separately maintained downloads. Review their licenses and code before enabling a new plugin or updating a pin.
+
+After authorizing and adopting the setting, confirm the source in `claude plugin marketplace list` and use `claude plugin list` to check installation. If an approved selection is missing, for example the optional Rust review plugin above, install that entry with `claude plugin install rust-review@trailofbits --scope user`. Treat installation as a separate action that may fetch or execute third-party code. Never replay a list of installed plugins blindly. Review effective tools in the client and use a harmless fixture. To undo a choice, first restore the prior preference selection and review its diff. Uninstall only the specific plugin you deliberately added if no other profile depends on it.

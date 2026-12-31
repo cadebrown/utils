@@ -19,6 +19,8 @@ struct Catalog {
 #[derive(Deserialize, Serialize)]
 struct Group {
     description: String,
+    #[serde(default)]
+    workflow: String,
     packages: Vec<String>,
     #[serde(default)]
     external: Vec<String>,
@@ -38,6 +40,14 @@ struct Package {
     skill: Option<String>,
     #[serde(default, rename = "hasInput")]
     has_input: bool,
+    #[serde(default, rename = "inputKind")]
+    input_kind: Option<String>,
+    #[serde(default, rename = "hasBinary")]
+    has_binary: bool,
+    #[serde(default, rename = "manualPages")]
+    manual_pages: Vec<String>,
+    #[serde(default)]
+    examples: Vec<String>,
 }
 
 fn invalid(message: &str) -> io::Error {
@@ -176,6 +186,7 @@ pub fn run(
                     &[
                         name,
                         &group.description,
+                        &group.workflow,
                         &group.external.join(" "),
                         &details,
                     ],
@@ -184,7 +195,7 @@ pub fn run(
             .collect();
         if json {
             let rows: Vec<_> = rows.iter().map(|(name, group)| {
-                serde_json::json!({"name":name,"description":group.description,"count":group.packages.len(),"external":group.external})
+                serde_json::json!({"name":name,"description":group.description,"count":group.packages.len(),"external":group.external,"workflow":group.workflow})
             }).collect();
             serde_json::to_writer_pretty(
                 &mut out,
@@ -236,6 +247,11 @@ pub fn run(
                 &package.description,
                 &group_text,
                 &package.commands.join(" "),
+                &if docs {
+                    package.manual_pages.join(" ")
+                } else {
+                    String::new()
+                },
             ],
         ) {
             rows.push((name, package, group_names));
@@ -303,6 +319,10 @@ pub fn run(
                         "homepage": package.homepage,
                         "skill": package.skill,
                         "hasInput": package.has_input,
+                        "inputKind": package.input_kind,
+                        "hasBinary": package.has_binary,
+                        "manualPages": package.manual_pages,
+                        "examples": package.examples,
                     })
                 })
                 .collect();
@@ -317,6 +337,9 @@ pub fn run(
         } else {
             if let (Some(name), Some(g)) = (&group, selected) {
                 writeln!(out, "{name}: {}", g.description)?;
+                if docs && !g.workflow.is_empty() {
+                    writeln!(out, "  workflow: {}", g.workflow)?;
+                }
             }
             for (name, package, _) in rows {
                 writeln!(
@@ -325,14 +348,59 @@ pub fn run(
                     name, package.version, package.description
                 )?;
                 if docs {
+                    if !package.manual_pages.is_empty() {
+                        let filter = query.to_lowercase();
+                        let pages: Vec<_> = package
+                            .manual_pages
+                            .iter()
+                            .filter(|page| page.to_lowercase().contains(&filter))
+                            .collect();
+                        let mut sample = pages;
+                        if sample.is_empty() {
+                            sample.extend(package.manual_pages.iter().take(8));
+                        }
+                        let n = package.manual_pages.len();
+                        let names = sample
+                            .iter()
+                            .take(8)
+                            .map(|name| name.as_str())
+                            .collect::<Vec<_>>();
+                        writeln!(
+                            out,
+                            "  manual pages ({n}): {}{}",
+                            names.join(", "),
+                            if n > names.len() {
+                                " · see --json for all"
+                            } else {
+                                ""
+                            }
+                        )?;
+                    }
                     for doc in &package.docs {
-                        writeln!(out, "  docs: {doc}")?;
+                        let kind = if doc.ends_with(".nix") {
+                            "recipe"
+                        } else {
+                            "docs"
+                        };
+                        writeln!(out, "  {kind}: {doc}")?;
                     }
                     if let Some(skill) = &package.skill {
                         writeln!(out, "  guide: {skill}")?;
                     }
                     if package.has_input {
-                        writeln!(out, "  pinned input: {name} (source or release archive)")?;
+                        let kind = match package.input_kind.as_deref() {
+                            Some("repository") => "repository snapshot",
+                            Some("archive") => "archive",
+                            Some("file") => "fixed file",
+                            _ => "source or release archive",
+                        };
+                        writeln!(out, "  pinned input: {name} ({kind})")?;
+                    }
+                    if package.has_binary {
+                        writeln!(out, "  package metadata reports prebuilt components")?;
+                    }
+                    for example in &package.examples {
+                        writeln!(out, "  example: {example}")?;
                     }
                     if let Some(homepage) = &package.homepage {
                         writeln!(out, "  upstream: {homepage}")?;

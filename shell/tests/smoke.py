@@ -2,6 +2,7 @@
 """Exercise managed startup files in disposable homes with locally installed tools."""
 import argparse
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -28,9 +29,9 @@ with tempfile.TemporaryDirectory(prefix="shell-smoke-") as directory:
     shutil.copy(ROOT / "ripgrep-hidden", config / "ripgrep/hidden")
     shutil.copy(ROOT / "config.fish", config / "fish/config.fish")
     shutil.copy(ROOT / "atuin.toml", config / "atuin/config.toml")
-    shutil.copy(ROOT / "bashrc", home / ".bashrc")
+    for name in ("bashrc", "zshrc"):
+        (home / ("." + name)).write_text((ROOT / name).read_text() + (ROOT / "navigation.sh").read_text())
     shutil.copy(ROOT / "inputrc", home / ".inputrc")
-    shutil.copy(ROOT / "zshrc", home / ".zshrc")
     (home / ".bash_profile").write_text('case $- in *i*) [ ! -r "$HOME/.bashrc" ] || . "$HOME/.bashrc" ;; esac\n')
     # Start inside the sandbox so direnv sees no real project. In particular
     # never inherit BASH_ENV, custom history files, SSH sockets or user hooks.
@@ -94,6 +95,28 @@ with tempfile.TemporaryDirectory(prefix="shell-smoke-") as directory:
     p = run(["nu", "--config", str(nu_config), "-i", "-c", 'print ((which z | length) > 0); print ((which y | length) > 0); print $env.VIRTUAL_ENV'], env)
     assert p.stdout.splitlines()[-3:] == ["true", "true", str(home / "venv")], (p.stdout, p.stderr)
     print("Nushell: upstream Atuin/fzf/zoxide scripts, isolated startup, noninteractive silence passed")
+
+    # Navigation happens in the caller. Spaces and shell metacharacters
+    # belong to the directory name. Invalid levels leave the caller in place.
+    navigation = home / "navigation"
+    run(["git", "init", "-q", str(navigation)], env)
+    for name, prefix, invalid in [
+        ("bash", ["bash", "--noprofile", "--rcfile", str(home / ".bashrc"), "-ic"], "up 0 2>/dev/null"),
+        ("zsh", ["zsh", "-ic"], "up 0 2>/dev/null"),
+        ("fish", ["fish", "-ic"], "up 0 2>/dev/null"),
+        ("nu", ["nu", "--config", str(nu_config), "-i", "-c"], "try { up 0 } catch {}"),
+    ]:
+        def show(cmd):
+            return f"print ({cmd})" if name == "nu" else cmd
+        commands = ["cd navigation", "mkcd 'space & punctuation/sub'", show("pwd"), invalid, show("pwd"),
+                    "up 2", show("pwd"), "mkcd 'space & punctuation'", "groot",
+                    show("pwd"), show("datestamp"), show("timestamp")]
+        result = run([*prefix, "; ".join(commands)], env)
+        lines = result.stdout.strip().splitlines()[-6:]
+        nested = navigation / "space & punctuation/sub"
+        assert [Path(p).resolve() for p in lines[:4]] == [nested.resolve()] * 2 + [navigation.resolve()] * 2, (name, lines)
+        assert re.fullmatch(r"[0-9]{8}", lines[4]) and re.fullmatch(r"[0-9]{14}", lines[5]), lines
+    print("Shared navigation, Git root, invalid levels and timestamp formats passed")
 
     p = run(["nu", "-n", "-i", "-c", 'print (which y | is-empty)'], disabled)
     assert p.stdout.strip() == "true", p.stdout

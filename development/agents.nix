@@ -3,6 +3,8 @@
 { pkgs, enable }:
 let
   inherit (pkgs) lib;
+  nativeTools = import ./llvm.nix { inherit pkgs; };
+  mlirBin = "${nativeTools.llvm.mlir}/bin";
   server = command: args: extensionToLanguage: { inherit command args extensionToLanguage; };
   extensions = language: suffixes: lib.genAttrs suffixes (_: language);
   python = extensions "python" [ ".py" ".pyi" ];
@@ -22,7 +24,7 @@ let
       then server "tsc" [ "--lsp" "--stdio" ] typescript
       else server "typescript-language-server" [ "--stdio" ] typescript;
     native = {
-      clangd = server "clangd" [ ] (
+      clangd = server "${nativeTools.clangTools}/bin/clangd" [ ] (
         extensions "c" [ ".c" ".h" ]
         // extensions "cpp" [ ".cc" ".cpp" ".cxx" ".c++" ".hh" ".hpp" ".hxx" ".h++" ".ipp" ".tpp" ]
         // extensions "objective-c" [ ".m" ]
@@ -30,9 +32,9 @@ let
         // extensions "cuda-cpp" [ ".cu" ".cuh" ]
       );
       cmake = server "neocmakelsp" [ "stdio" ] (extensions "cmake" [ ".cmake" ]);
-      mlir = server "mlir-lsp-server" [ ] (extensions "mlir" [ ".mlir" ]);
-      pdll = server "mlir-pdll-lsp-server" [ ] (extensions "pdll" [ ".pdll" ]);
-      tablegen = server "tblgen-lsp-server" [ ] (extensions "tablegen" [ ".td" ]);
+      mlir = server "${mlirBin}/mlir-lsp-server" [ ] (extensions "mlir" [ ".mlir" ]);
+      pdll = server "${mlirBin}/mlir-pdll-lsp-server" [ ] (extensions "pdll" [ ".pdll" ]);
+      tablegen = server "${mlirBin}/tblgen-lsp-server" [ ] (extensions "tablegen" [ ".td" ]);
       asm = server "asm-lsp" [ ] (extensions "asm" [ ".asm" ".s" ".S" ]);
     };
     go.gopls = server "gopls" [ ] (extensions "go" [ ".go" ]);

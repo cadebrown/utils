@@ -24,7 +24,41 @@ Direct use works with `import ./development { inherit pkgs; enable = [ "web" ]; 
 
 ## Native builds
 
+The full workstation uses [one Nix LLVM selection](llvm.nix). `CC` and
+`CXX` point to its Clang drivers. `LLVM_CONFIG`, `LLVM_DIR`, `MLIR_DIR`
+and `LIBCLANG_PATH` point at the same release. Use `clang-format` and
+`clang-tidy` from that profile and select `lldb` or `lldb-dap` for native
+debugging. The LLVM CMake file also selects LLD, `llvm-ar`, `llvm-ranlib`
+and `llvm-nm`. The NixOS linker wrapper retains runtime library paths.
+For a custom profile, select the native and Rust groups and merge
+`(import ./development/llvm.nix { inherit pkgs; }).packageSettings`.
+
+On macOS, clangd uses the actual compiler in the compilation database to
+discover SDK headers. Its [driver allowlist](https://clangd.llvm.org/guides/system-headers)
+contains exact compiler paths from the selected Nix Clang and the Apple
+command-line tools. A client that supplies its own `--query-driver` owns
+the complete list. Keep writable checkout paths out of it. Standalone
+`clang-tidy` honors `SDKROOT` or asks `xcrun` for the selected macOS SDK.
+Choose checks in the project’s `.clang-tidy` or with `--checks`. On Linux
+the Nixpkgs wrapper provides C++ headers even for loose source files.
+
+The native Cargo target uses a Clang driver and LLD. On macOS install
+Apple's developer tools for the SDK. The linker reads the SDK selected
+by `xcrun --sdk macosx --show-sdk-path` to resolve system libraries such
+as libiconv. Cross targets still need their own linker and SDK. To use
+a project-specific Cargo linker instead, override the corresponding
+`CARGO_TARGET_<TRIPLE>_LINKER` variable in that environment.
+
 Keep project presets authoritative. For an independent build, the LLVM toolchain selects the locked Clang, LLVM and MLIR paths. On macOS use `apple.cmake` from the same directory when an Apple SDK compiler is required. Use a separate build directory for each toolchain. Both files enable [ccache launchers](https://cmake.org/cmake/help/latest/variable/CMAKE_LANG_COMPILER_LAUNCHER.html) for Ninja and Make. Pass `-DCMAKE_C_COMPILER_LAUNCHER= -DCMAKE_CXX_COMPILER_LAUNCHER=` to disable them in a fresh build, or set `options.development.cacheNativeBuilds = false`. Inspect local hits with `ccache -s`. These files leave other projects' compiler choices alone.
+
+Run `bash development/test-llvm.sh` from the repository root to configure,
+compile and run a C++20 project, link a real LLVM and MLIR client, open the
+compilation database with clangd and check a loose file. The test also
+exercises the Apple compiler route on macOS. You can pass an absolute
+toolchain directory to test a staged profile with its own tools on PATH.
+The [sample CMake target](test-llvm.sh) honors `LLVM_LINK_LLVM_DYLIB`.
+Mixing a static LLVM component library and the shared LLVM library can
+cause duplicate option registration at startup.
 
 The [native group](native-libs/README.md) includes OpenMP, FFTW, GLFW, Cairo, Pango, Vulkan and OpenCL headers. Use `native-libs --check` to compile and run a scratch example. Prefix a command with `native-libs --` to put these libraries on its build paths, for example `native-libs -- pkg-config --modversion fftw3`. The application can choose its own runtime and graphics device.
 

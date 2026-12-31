@@ -12,6 +12,13 @@
 }:
 let
   name = value: builtins.isString value && builtins.match "[A-Za-z0-9_.-]+" value != null;
+  native = import ../../development/llvm.nix { inherit pkgs; };
+  binaries = pkgs.lib.filterAttrs (key: _: builtins.elem key servers) {
+    clangd = "${native.clangTools}/bin/clangd";
+    mlir_lsp_server = "${native.llvm.mlir}/bin/mlir-lsp-server";
+    mlir_pdll_lsp_server = "${native.llvm.mlir}/bin/mlir-pdll-lsp-server";
+    tblgen_lsp_server = "${native.llvm.mlir}/bin/tblgen-lsp-server";
+  };
 in
 assert name colorscheme && builtins.isList servers && builtins.all name servers;
 pkgs.wrapNeovim pkgs.neovim-unwrapped {
@@ -26,7 +33,7 @@ pkgs.wrapNeovim pkgs.neovim-unwrapped {
       tokyonight-nvim mini-pick mini-extra nvim-lspconfig
     ]) ++ extraPlugins;
     customLuaRC = ''
-      local defaults = vim.json.decode([=[${builtins.toJSON { inherit colorscheme servers; }}]=])
+      local defaults = vim.json.decode([=[${builtins.toJSON { inherit colorscheme servers binaries; }}]=])
       ${builtins.readFile ./init.lua}
       ${extraLua}
     '';

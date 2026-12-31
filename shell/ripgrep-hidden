@@ -10,3 +10,6 @@
 --glob=!.env.*
 --glob=!*.pem
 --glob=!*.key
+--smart-case
+--max-columns=240
+--max-columns-preview

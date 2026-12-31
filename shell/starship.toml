@@ -12,3 +12,7 @@ min_time = 2000
 
 [hostname]
 ssh_only = true
+
+[jobs]
+threshold = 1
+number_threshold = 1

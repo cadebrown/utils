@@ -5,6 +5,7 @@
 , tmuxEntry ? "xdg"
 , paneKeys ? false
 , allowApplicationClipboard ? false
+, scrollbackLines ? 50000
 , ssh ? {}
 , interactiveShell ? null
 , ghosttyTerminfo ? false
@@ -13,12 +14,14 @@
 let
   inherit (pkgs) lib;
   terminal = import ./rex (rex // { inherit pkgs; });
-  alternative = if zellij then import ./mux/zellij.nix { inherit pkgs; shellName = if interactiveShell == null then "zsh" else interactiveShell; }
+  alternative = if zellij then import ./mux/zellij.nix { inherit pkgs scrollbackLines; shellName = if interactiveShell == null then "zsh" else interactiveShell; }
     else { packages = []; files = {}; };
   client = import ./ssh (ssh // { inherit pkgs; });
   shell = import ../shell/interpreter.nix { inherit pkgs; name = interactiveShell; };
   entry = if tmuxEntry == "home" then ".tmux.conf" else ".config/tmux/tmux.conf";
-  settings = builtins.readFile ./tmux.conf
+  settings = builtins.replaceStrings
+    [ "history-limit 50000" ] [ "history-limit ${toString scrollbackLines}" ]
+    (builtins.readFile ./tmux.conf)
     + lib.optionalString allowApplicationClipboard "set -s set-clipboard on\n"
     + lib.optionalString (interactiveShell != null) ''
       set -g default-shell "${shell.path}"
@@ -27,6 +30,7 @@ let
   useKeychain = ssh.macKeychain or false;
 in
 assert builtins.isBool manageTmux && builtins.isBool paneKeys && builtins.isBool allowApplicationClipboard;
+assert builtins.isInt scrollbackLines && scrollbackLines > 0 && scrollbackLines <= 1000000;
 assert builtins.elem tmuxEntry [ "home" "xdg" ];
 {
   packages = [

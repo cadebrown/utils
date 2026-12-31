@@ -3,7 +3,7 @@ let
   guide = description: workflow: { inherit description workflow; };
 in {
   core = guide "Find the workstation CLI, task runner and output helpers."
-    "Use setup status for the current machine. Inspect just --list before choosing a recipe. Keep the original output when diagnosing a failure.";
+    "Use setup status for the current machine. Inspect just --list before choosing a recipe. Look up a manual by section with setup tools --docs 'rg(1)' and use --json for the complete list. Check the recipe and pinned input kind before assuming the source is available. Keep the original output when diagnosing a failure.";
   extras = guide "Check host additions, backup clients and local inspection tools."
     "Check the selected commands and the active account separately. Verify the source and intended destination before moving personal data.";
   shell = guide "Choose a shell, inspect completion, or find history and navigation commands."
@@ -15,7 +15,7 @@ in {
   editors = guide "Choose graphical or terminal editors, extension checks and file viewers."
     "Use setup settings diff, setup extensions diff and setup openers diff separately. Reconcile manual edits before applying an editor template.";
   monitoring = guide "Inspect resource use, local disk and GPU visibility."
-    "Check btop and setup status for a live sample. The full workstation includes local glances, plus nvitop on CUDA Linux. Keep web and export services off unless requested. A missing sensor can reflect a driver, permission or platform limit.";
+    "Check btop and setup status for a live sample. The full workstation includes local glances, plus nvitop on CUDA Linux. Find performance-tracing with setup agents list skills before collecting a trace. Keep web and export services off unless requested. A missing sensor can reflect a driver, permission or platform limit.";
   remote = guide "Select a remote terminal, transport or persistent session."
     "Use plain SSH for commands and editor connections. For a persistent session check its server, account and identity before attaching. A connection timeout does not stop the remote job.";
   agents = guide "Find installed assistants, role guides and agent workflow commands."
@@ -23,7 +23,7 @@ in {
   harnesses = guide "Find alternate coding clients and their local configuration conventions."
     "Check the exact client and its version before editing a configuration. Confirm which plugin or agent adapter is active. Avoid duplicate registrations.";
   media = guide "Choose document converters, multimedia codecs and creative applications."
-    "Inspect input metadata first. Keep originals untouched and render into a new location. Verify output with a second reader and test playback where relevant.";
+    "Inspect input metadata first. Keep originals untouched and render into a new location. Verify output with a second reader and test playback where relevant. Look up media-delivery for exports and blender-live for interactive changes in the skill catalog.";
   data = guide "Choose an embedded database, relational database or file-query tool."
     "Use SQLite for a local transactional file, DuckDB for scans and PostgreSQL for shared state. Start services only for the task. Check database identity before writes.";
   containers = guide "Choose a container engine, registry inspector or local virtual machine."
@@ -35,11 +35,11 @@ in {
   rust = guide "Build, test, profile and inspect Rust crates."
     "Follow rust-toolchain.toml when present. For an approved fresh install run rustup toolchain install --no-self-update in ~/.config/setup/toolchains/rust. Prefer Cargo with the existing lock, nextest for ordinary tests and cargo test --doc for library doctests.";
   lean = guide "Choose a Lean toolchain and open a math scratchpad."
-    "Read lean-toolchain and lake-manifest.json before building. Use lake env in a project. Check lean-workstation status for the Nix compiler. Use lean-pad for an independent scratch file. Preserve the project's proof acceptance checks.";
+    "Read lean-toolchain and lake-manifest.json before building. Use lake env in a project. Check lean-workstation status for the Nix compiler. Use lean-pad for an independent scratch file. Look up mathematical-workbench for experiments. Preserve the project's proof acceptance checks.";
   web = guide "Build TypeScript sites, workers and browser applications."
-    "Honor the lockfile and packageManager field. Prefer pnpm for new TypeScript projects. Test the production build and use Wrangler in local mode before any approved deployment.";
+    "Honor the lockfile and packageManager field. Prefer pnpm for new TypeScript projects. Test the production build and use Wrangler in local mode before any approved deployment. Check setup agents list skills for web-delivery, diagrams-and-data and workers-best-practices.";
   native = guide "Build native code with LLVM, Clang, MLIR, CMake and platform debuggers."
-    "Read the project's compiler settings. For a scratch CMake build use Ninja with --toolchain ~/.config/setup/toolchains/llvm.cmake or apple.cmake for an Apple SDK. Use native-libs --check to verify scientific and graphics SDKs. Use separate build directories and verify the target architecture.";
+    "Read the project's compiler settings. For a scratch CMake build use Ninja with --toolchain ~/.config/setup/toolchains/llvm.cmake or apple.cmake for an Apple SDK. Use native-libs --check to verify scientific and graphics SDKs. Use separate build directories and verify the target architecture. Check setup agents list skills for compiler-development, native-debug and gpu-kernels.";
   go = guide "Inspect Go modules and run Go testing or profiling."
     "Use the project's go.mod and workspace. Check go env GOMOD before testing a package. Match build tags when reproducing a failure.";
   zig = guide "Identify the matching Zig compiler and language server."

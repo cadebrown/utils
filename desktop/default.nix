@@ -59,7 +59,8 @@ assert !workstation || interactiveShell != null;
       in [ bundle.chatgpt bundle.claude bundle.tailscale
         (import ../development/groups/studio/peekaboo.nix { inherit pkgs; })
         (import ../development/groups/studio/nsight-systems.nix { inherit pkgs; })
-      ])
+      ] ++ lib.optionals (pkgs.stdenv.hostPlatform.system == "aarch64-darwin")
+        (import ./macos/managed-apps/portfolio.nix { inherit pkgs; }).packages)
     ++ (if workstation then complete.packages else lib.optionals linux basic);
   files = {
     ".config/setup/keys.json" = keymap.guide;

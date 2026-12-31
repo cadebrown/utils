@@ -15,6 +15,10 @@ With a stopped LLDB target, inspect `thread backtrace all`, select the relevant 
 
 Trace the observed failure back to the first broken program invariant. A final assertion may only report an earlier invalid state. For a hang, compare stacks from separate observations and identify which thread could make progress. A single waiting frame rarely identifies the cause.
 
+In a trusted GDB session on a project fixture, start with `info threads`, `thread apply all bt`, then select the relevant thread and frame before `info line` and `info locals`. Inspect only the values necessary to explain the failure. Preserve the original optimization level for the first reproduction. For an extra diagnostic build, add debug information to the target and its dependencies, retain frame pointers when appropriate and keep the matching symbols. Confirm a breakpoint maps to the expected line and artifact. Do not treat failure to reproduce at a different optimization level as a fix.
+
+Use `binary-inspection` for an ABI or symbol mismatch, `concurrency-debug` for progress and synchronization, and `performance-tracing` for process and resource costs. When debugger access is unavailable, report the failed prerequisite and continue with existing reports and offline symbols.
+
 ## Slowdown
 
 Define one metric and a repeatable workload. Keep optimization, warmup, input, and hardware comparable. Measure a baseline before instrumenting. Use a sampling profiler such as Instruments Time Profiler for active CPU time. Investigate scheduler or I/O waits separately when wall time grows without extra CPU time. Compare self time with inclusive time and inspect hot callers before changing code.

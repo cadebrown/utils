@@ -13,6 +13,14 @@ local function check()
   assert(vim.g.mapleader == ' ' and type(vim.ui.select) == 'function')
   assert(vim.fn.executable('fd') == 1 and vim.fn.executable('rg') == 1)
   assert(not vim.lsp.is_enabled('gopls'))
+  for name, binary in pairs({
+    clangd = 'clangd', mlir_lsp_server = 'mlir-lsp-server',
+    mlir_pdll_lsp_server = 'mlir-pdll-lsp-server', tblgen_lsp_server = 'tblgen-lsp-server',
+  }) do
+    local path = vim.lsp.config[name].cmd[1]
+    assert(vim.startswith(path, '/nix/store/') and vim.endswith(path, '/bin/' .. binary), name)
+    assert(vim.fn.executable(path) == 1 and vim.lsp.is_enabled(name), name)
+  end
   for ext, filetype in pairs({ mlir = 'mlir', pdll = 'pdll', td = 'tablegen', sv = 'systemverilog' }) do
     assert(vim.filetype.match({ filename = 'example.' .. ext }) == filetype)
   end

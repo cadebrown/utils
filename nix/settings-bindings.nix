@@ -73,6 +73,7 @@ in {
   helix = templates [ "helix.toml" "helix-languages.toml" ];
   neovim = manual "The package includes its own settings. Keep existing user plugins separate and review the active editor and language clients.";
   vscode = {
+    manual = [ "In Settings Sync: Configure, turn off Settings and Extensions when this profile owns both. Leave other categories as chosen on this device." ];
     templates = (templates [ "vscode-settings.json" "vscode-extensions.json" ]).templates
       ++ (agent [ "vscode-mcp.json" ]).templates;
   };

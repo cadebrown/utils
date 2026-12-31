@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Exercise the defaults selection without changing macOS preferences."""
 import hashlib
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 import os
 from pathlib import Path
+import plistlib
+import runpy
 import subprocess
+import tempfile
 import unittest
 
 MODULE = Path(__file__).with_name("darwin.nix")
@@ -20,6 +25,104 @@ def evaluate(sections=None, check=True):
 
 
 class DarwinDefaults(unittest.TestCase):
+    def test_workstation_list_views_and_date_defaults(self):
+        command = """let w = import ./macos/workstation.nix {};
+            in import ./darwin.nix { inherit (w) sections finderList; }"""
+        settings = json.loads(subprocess.check_output(
+            [NIX, "eval", "--impure", "--json", "--expr", command], cwd=MODULE.parent))
+        custom = settings["CustomUserPreferences"]
+        self.assertEqual(custom["NSGlobalDomain"]["AppleICUDateFormatStrings"], {"1": "y-MM-dd"})
+        self.assertIs(custom["NSGlobalDomain"]["AppleICUForce24HourTime"], True)
+        finder = custom["com.apple.finder"]
+        base = finder["StandardViewSettings"]["ExtendedListViewSettingsV2"]
+        self.assertFalse(base["useRelativeDates"])
+        self.assertEqual([c["identifier"] for c in base["columns"] if c["visible"]],
+                         ["name", "dateModified", "size", "kind"])
+        shared = {k: v for k, v in base.items() if k not in {"sortColumn", "viewOptionsVersion"}}
+        for key in ("ComputerViewSettings", "NetworkViewSettings", "PackageViewSettings",
+                    "SearchRecentsViewSettings", "SearchViewSettings", "TrashViewSettings",
+                    "FK_StandardViewSettings"):
+            self.assertEqual(finder[key], {"ExtendedListViewSettingsV2": shared})
+        for key in ("FK_DefaultListViewSettingsV2", "FK_SearchListViewSettingsV2"):
+            self.assertEqual(finder[key], shared)
+        self.assertNotEqual(evaluate(["finder-locations"], check=False).returncode, 0)
+
+    def test_display_check_fails_closed_without_names_or_serials(self):
+        def check(items):
+            report = {"SPDisplaysDataType": [{"spdisplays_ndrvs": items}]}
+            return subprocess.run(["jq", "-ef", "macos/finder-display.jq"], cwd=MODULE.parent,
+                                  input=json.dumps(report), capture_output=True, text=True)
+        off = {"_name": "fixture", "spdisplays_ambient_brightness": "spdisplays_no"}
+        on = {"spdisplays_ambient_brightness": "spdisplays_yes"}
+        ok = check([off, off])
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertNotIn("fixture", ok.stdout)
+        for items in ([], [off, {}], [off, on]):
+            self.assertEqual(check(items).returncode, 1)
+
+    def test_finder_action_forwards_selection_to_managed_code(self):
+        directory = "Applications/Code & tools' folder"
+        expression = """let pkgs = (import ../nix/test-nixpkgs.nix).legacyPackages.aarch64-darwin;
+            in import ./macos/finder-action.nix { inherit (pkgs) lib; directory = %s; }"""
+        def render(path):
+            return subprocess.run([NIX, "eval", "--impure", "--json", "--expr", expression % json.dumps(path)],
+                                  cwd=MODULE.parent, capture_output=True, text=True)
+        result = render(directory)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        files = {Path(k).name: plistlib.loads(v["text"].encode()) for k, v in json.loads(result.stdout).items()}
+        service, = files["Info.plist"]["NSServices"]
+        self.assertEqual(service["NSRequiredContext"]["NSApplicationIdentifier"], "com.apple.finder")
+        self.assertEqual(service["NSSendFileTypes"], ["public.item"])
+        job = files["document.wflow"]["actions"][0]["action"]["ActionParameters"]
+        self.assertEqual(job["inputMethod"], 1)
+        self.assertEqual(job["shell"], "/bin/sh")
+        with tempfile.TemporaryDirectory() as home:
+            code = Path(home) / directory / "Visual Studio Code.app/Contents/Resources/app/bin/code"
+            code.parent.mkdir(parents=True)
+            code.write_text('#!/bin/sh\nprintf "%s\\0" "$@"\n')
+            code.chmod(0o700)
+            def call(*args):
+                return subprocess.run([job["shell"], "-c", job["COMMAND_STRING"], "workflow", *args],
+                                      env={"HOME": home}, capture_output=True)
+            selection = ["/tmp/hello world", "/tmp/line\nbreak", "/tmp/`uname`", "/tmp/-z", "/tmp/ß"]
+            sent = call(*selection)
+            self.assertEqual(sent.returncode, 0, sent.stderr)
+            self.assertEqual(sent.stdout.decode().split("\0"), ["--reuse-window", *selection, ""])
+            self.assertEqual(call().stdout, b"")
+            self.assertNotEqual(call("--help").returncode, 0)
+        for bad in ("../apps", "/Applications", "Apps/../untracked"):
+            self.assertNotEqual(render(bad).returncode, 0)
+
+    def test_q12_backup_is_the_original_keymap(self):
+        source = MODULE.parent / "keyboard/q12-max-southpaw.json"
+        self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(),
+                         "e46c25ad158d20bf46a743a9e5818ac9fcb8d4804bca28d69e2e478cde11fb6f")
+        layout = json.loads(source.read_bytes())
+        self.assertEqual(set(layout), {"id", "version", "keymap", "MD5", "knob"})
+        self.assertEqual(layout["id"], 0x343408C3)
+        self.assertEqual(len(layout["keymap"]), 4)
+        for layer in layout["keymap"]:
+            self.assertEqual([(e["row"], e["col"]) for e in layer], [divmod(i, 19) for i in range(126)])
+            self.assertEqual(sum(e["val"] != 0 for e in layer), 103)
+            self.assertTrue(all(e["val"] == 0 for e in layer[114:]))
+        self.assertEqual(layout["knob"], [{"left": "KC_VOLD", "right": "KC_VOLU"},
+                                          {"left": "RGB_VAD", "right": "RGB_VAI"}] * 2)
+
+    def test_keyboard_preflight_rejects_mismatch_and_ambiguity(self):
+        module = runpy.run_path(str(MODULE.parent / "keyboard/check.py"))
+        record = {"VendorID": 0x3434, "ProductID": 0x08C3, "PrimaryUsagePage": 1,
+                  "PrimaryUsage": 6, "Transport": "USB", "SerialNumber": "discard"}
+        def check(*devices):
+            result = StringIO()
+            with redirect_stdout(result):
+                code = module["check"]({"id": 0x343408C3}, module["mac_keyboards"](devices))
+            self.assertNotIn("discard", result.getvalue())
+            return code
+        self.assertEqual(check(record, dict(record, PrimaryUsage=2)), 0)
+        self.assertEqual(check(), 1)
+        self.assertEqual(check(dict(record, ProductID=0x0BC0)), 1)
+        self.assertEqual(check(record, record), 1)
+
     def test_desktop_sections_are_independent(self):
         chosen = json.loads(evaluate(["quiet-desktop", "finder-list", "web-development",
                                       "short-screenshot-name"]).stdout)

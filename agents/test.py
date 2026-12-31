@@ -11,6 +11,10 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parent
 SKILLS = {
+    "binary-inspection", "concurrency-debug", "performance-tracing", "compiler-development",
+    "gpu-kernels", "blender-live", "media-delivery", "mathematical-workbench",
+    "scientific-simulation", "property-testing", "web-delivery", "diagrams-and-data",
+    "language-tooling", "interactive-systems",
     "agent-usage", "tool-routing", "browser-workflow", "capture-eval", "delegate", "desktop-control",
     "domain-modeling", "explain-results", "long-running-work", "research",
     "runtime-tools", "scientific-review", "deslop", "environment", "handoff", "tldr", "lean", "git-workflow", "native-debug", "mlir", "second-opinion", "source-review", "pull-request",

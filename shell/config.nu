@@ -7,6 +7,29 @@ alias gds = git diff --stat
 alias gdc = git diff --cached
 alias gl = git log --oneline --decorate --graph
 alias gco = git checkout
+alias gb = git branch -vv --sort=-committerdate
+alias gahead = git log --oneline --decorate '@{upstream}..HEAD'
+alias gbehind = git log --oneline --decorate 'HEAD..@{upstream}'
+def datestamp [] { date now | format date '%Y%m%d' }
+def timestamp [] { date now | format date '%Y%m%d%H%M%S' }
+
+def --env mkcd [dir: string] {
+  if ($dir | is-empty) { error make {msg: "usage: mkcd DIRECTORY"} }
+  let target = ($dir | path expand --no-symlink)
+  mkdir $target
+  cd $target
+}
+
+def --env up [levels: int = 1] {
+  if $levels < 1 or $levels > 99 { error make {msg: "usage: up [1..99]"} }
+  cd ($env.PWD | path dirname --num-levels $levels)
+}
+
+def --env groot [] {
+  let root = (^git rev-parse --show-toplevel | complete)
+  if $root.exit_code != 0 { error make {msg: "No Git worktree here"} }
+  cd ($root.stdout | str trim --right --char (char newline))
+}
 alias ll = eza -la --group-directories-first
 alias la = eza -a
 

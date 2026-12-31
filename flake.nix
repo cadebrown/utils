@@ -23,7 +23,18 @@
           profile-links = import ./development/check-profile-links.nix { inherit pkgs; };
           shells = import ./shell/check.nix { inherit pkgs; };
           inventory = pkgs.writeText "inventory.json" (builtins.deepSeq profile.files (builtins.toJSON profile.inventory));
+        } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+          # Only the metadata and command are needed for the negative tests.
+          # No vendor DMGs, credentials or user data enter this build.
+          mac-apps = let
+            testPkgs = import nixpkgs {
+              inherit system;
+              config.allowUnfreePredicate = p: pkgs.lib.getName p == "ollama";
+            };
+          in assert import ./desktop/macos/managed-apps/test-portfolio.nix { pkgs = testPkgs; };
+            builtins.head (import ./desktop/macos/managed-apps/portfolio.nix { inherit pkgs; }).packages;
         } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          firefox-extensions = import ./desktop/linux/test-firefox.nix { inherit pkgs; };
           clipboard = import ./desktop/clipboard/linux/check.nix { inherit pkgs; };
           document-types = (import ./editors/openers { inherit pkgs; }).package;
           niri = let

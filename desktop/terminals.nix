@@ -10,6 +10,12 @@ in
     background = ${theme.background}
     foreground = ${theme.foreground}
     cursor-color = ${theme.accent}
+    cursor-style = bar
+    cursor-style-blink = false
+    mouse-hide-while-typing = true
+    bell-features = no-system,no-audio,no-attention,no-title,no-border
+    scrollback-limit-bytes = 50000000
+    scrollback-limit-lines = 50000
     background-opacity = ${builtins.toJSON theme.opacity}
     quick-terminal-position = top
     quick-terminal-size = 100%,100%
@@ -22,6 +28,7 @@ in
     clipboard-read = ask
     command = ${shell.path} -l
     shell-integration = ${shell.integration}
+    shell-integration-features = no-cursor,title
   '';
   foot = ''
     [main]

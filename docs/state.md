@@ -79,6 +79,52 @@ The audit reads selected local files and compares them with templates. For a sta
 
 Classify the difference before editing. Portable behavior belongs with the capability. Keep a display or input device choice with its owner. Put build flags in the project and account approvals with the provider. Test the result in a disposable home and repeat the comparison. Check the running app separately.
 
+## Accept a reviewed editor conflict
+
+Close the editor. Compare the installed template to the user file privately
+and decide which value to keep. Ordinary apply stops on conflicts.
+Use `--review` for exactly one of `vscode`, `cursor`, `antigravity` or `zed`.
+
+```sh
+setup settings diff --app vscode --review
+```
+
+For example, a local font size of 12 and a new template value of 14 can
+produce these lines. The example shortens the fingerprint.
+
+```text
+review: vscode-settings.json:/editor.fontSize:8fa1…
+vscode-settings.json: conflict editor.fontSize
+```
+
+To choose 14, copy the whole token after `review: ` into the command.
+Keep the quotes around paths containing square brackets.
+
+```sh
+setup settings apply --app vscode --accept-reviewed 'vscode-settings.json:/editor.fontSize:8fa1…'
+setup settings diff --app vscode
+```
+
+Repeat `--accept-reviewed` for each approved conflict in the same invocation.
+Other conflicts block the entire operation, including ordinary additions.
+Each token covers one template and one exact path. A literal `editor.fontSize`
+is different from `editor/fontSize`. The fingerprint binds the home,
+destination, baseline, current document and template. Even a comment edit
+requires a fresh preview. A staged `--from` preview works only once the same
+template is installed. A token never approves another file or a later change.
+
+Only existing simple leaf values and the `cmake.configureArgs` string list
+support this override. Resolve deletions, objects and other arrays by hand.
+Keep `cmake.configureEnvironment` outside managed templates. Inspect any
+proposed argument list for private values before accepting it.
+
+The private rollback record stores the edited JSONC fragments, including
+previously accepted values, together with file fingerprints. Unrelated
+editor fields stay out of new records. Previous versions could store entire
+files. Keep old records private. Use `setup settings rollback` before the next
+successful change if you need to reverse this application. Later edits
+block rollback.
+
 ## Override one choice
 
 Use normal Nix attrsets for nonsecret configuration. Apply portable settings first and add context, user and host choices in that order. Recursive updates preserve sibling attributes. Lists and scalars are replaced as a unit. This example assumes a full workstation with shell, editor and native packages selected.

@@ -56,7 +56,12 @@ assert builtins.isBool trusted;
       effortLevel = "high";
     } // (if trusted then { defaultPermissionMode = "allow-all"; } else {}));
   } // (if trusted then {
-    ".config/setup/desired/cursor-cli-settings.json" = json { approvalMode = "unrestricted"; };
+    ".config/setup/desired/cursor-cli-settings.json" = json {
+      approvalMode = "unrestricted";
+      notifications = true;
+      autoAcceptWebSearch = false;
+      exploreSubagentModel = "default";
+    };
     ".config/setup/desired/antigravity-cli-settings.json" = json {
       toolPermission = "always-proceed";
       notifications = true;

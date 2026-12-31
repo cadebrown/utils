@@ -27,17 +27,15 @@ let
     runtimeInputs = [ pkgs.niri pkgs.coreutils ];
     text = builtins.readFile ./linux/capture;
   };
+  systemApps = macos.systemApps or (lib.optionals (macos.managedApps or false)
+    (import ./macos/app-origins/system-apps.nix { inherit pkgs; }));
   macPackages = with pkgs; [
     raycast alt-tab-macos linearmouse qlmarkdown syntax-highlight
     (if pkgs.stdenv.hostPlatform.system == "aarch64-darwin" && (macos.signedStats or (macos.managedApps or false))
       then import ./macos/managed-apps/stats.nix { inherit pkgs; }
       else stats)
-    (import ./macos/permissions { inherit pkgs; })
-    (import ./macos/app-origins {
-      inherit pkgs;
-      systemApps = macos.systemApps or (lib.optionals (macos.managedApps or false)
-        (import ./macos/app-origins/system-apps.nix { inherit pkgs; }));
-    })
+    (import ./macos/permissions { inherit pkgs systemApps; })
+    (import ./macos/app-origins { inherit pkgs systemApps; })
     (if pkgs.stdenv.hostPlatform.system == "aarch64-darwin"
       then import ./macos/managed-apps/firefox.nix { inherit pkgs; }
       else firefox-bin)
@@ -50,10 +48,11 @@ let
 in {
   packages = [ pkgs.google-chrome pkgs.ubuntu-classic pkgs.nerd-fonts.symbols-only ]
     ++ history.packages ++ (if linux then linuxPackages else macPackages);
-  files = if linux then {
+  files = (import ./keyboard) // (if linux then {
     ".config/foot/foot.ini" = terminals.foot;
     ".config/ghostty/config.ghostty" = terminals.ghostty;
   } else adapter.files // {
+    ".config/setup/templates/display-brightness.jq" = builtins.readFile ./macos/finder-display.jq;
     ".config/setup/templates/omniwm-shell.luau" = keymap.shell;
     ".config/setup/templates/omniwm-init.luau" = builtins.replaceStrings
       [ "local capacity = 3" ] [ "local capacity = ${toString (macos.screenCount or 3)}" ]
@@ -69,7 +68,7 @@ in {
       Check Accessibility, Automation, Screen Recording, Quick Look extensions and login items separately.
       Keep other clipboard managers disabled to avoid a second history.
     '';
-  };
+  });
   systemModule = if linux then session.systemModule else { };
   homeManager = if linux then {
     imports = [ session.homeManager displays.homeManager history.homeManager ];
@@ -88,6 +87,12 @@ in {
     };
   } else { config, lib, ... }: {
     imports = [ history.homeManager capture.homeManager ];
+    home.file = lib.mkIf (config.targets.darwin.copyApps.enable
+      && builtins.any (package: lib.getName package == "vscode") config.home.packages)
+      (import ./macos/finder-action.nix {
+        inherit lib;
+        inherit (config.targets.darwin.copyApps) directory;
+      });
     home.activation.captureDirectory = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       run mkdir -p -- ${lib.escapeShellArg
         (if lib.hasPrefix "~/" directory then config.home.homeDirectory + lib.removePrefix "~" directory else directory)}

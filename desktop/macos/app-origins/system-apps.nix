@@ -4,7 +4,9 @@
 let
   onepassword = import ../managed-apps/onepassword.nix { inherit pkgs; };
   vendor = import ../managed-apps { inherit pkgs; };
-in pkgs.lib.optionals (pkgs.stdenv.hostPlatform.system == "aarch64-darwin") [
+  portfolio = import ../managed-apps/portfolio.nix { inherit pkgs; };
+  vlc = import ../../../development/groups/studio/vlc.nix { inherit pkgs; };
+in pkgs.lib.optionals (pkgs.stdenv.hostPlatform.system == "aarch64-darwin") ([
   {
     name = "1Password";
     id = "com.1password.1password";
@@ -17,4 +19,10 @@ in pkgs.lib.optionals (pkgs.stdenv.hostPlatform.system == "aarch64-darwin") [
     version = vendor.tailscale.version;
     team = "W5364U7YZB";
   }
-]
+  {
+    name = "VLC";
+    id = "org.videolan.vlc";
+    version = vlc.version;
+    team = "75GAHG3SZQ";
+  }
+] ++ portfolio.systemApps)

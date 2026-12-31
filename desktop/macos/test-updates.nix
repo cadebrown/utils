@@ -1,8 +1,29 @@
 let
   settings = packages: (import ./updates.nix { inherit packages; }).preferences;
+  policies = packages: import ./updates.nix { inherit packages; };
+  all = policies [ "google-chrome" "google-drive" "firefox-bin" "raycast" "claude-desktop" ];
   expected = { SUEnableAutomaticChecks = false; SUAutomaticallyUpdate = false; };
   invalid = packages: !(builtins.tryEval (builtins.deepSeq (settings packages) true)).success;
 in
+assert all.preferences == {};
+assert (policies []).systemPreferences == {};
+assert (policies []).managedPayloads == {};
+assert all.systemPreferences == {
+  "/Library/Preferences/org.mozilla.firefox" = {
+    EnterprisePoliciesEnabled = true;
+    ManualAppUpdateOnly = true;
+  };
+};
+assert all.managedPayloads == {
+  "com.google.Keystone".updatePolicies = {
+    "com.google.Chrome".UpdateDefault = 2;
+    "com.google.drivefs".UpdateDefault = 2;
+  };
+  "com.raycast.macos".DisableAutomaticUpdates = true;
+  "com.anthropic.claudefordesktop".disableAutoUpdates = true;
+};
+assert (policies [ "google-chrome" ]).managedPayloads."com.google.Keystone".updatePolicies
+  == { "com.google.Chrome".UpdateDefault = 2; };
 assert settings [] == {};
 assert settings [ "unknown" ] == {};
 assert settings [ "rex-app" ] == { "com.superlogical.rex" = expected // {

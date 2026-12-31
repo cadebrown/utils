@@ -3,10 +3,11 @@
 import contextlib
 import io
 import json
-from pathlib import Path
 import plistlib
+import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import permissions
@@ -42,12 +43,28 @@ class Tests(unittest.TestCase):
         self.assertEqual(data["schemaVersion"], 1)
         self.assertEqual(data["permissionStatus"], "unknown")
         self.assertEqual(data["readings"], "not-probed")
-        self.assertEqual(set(data["apps"]), {
-            "stats", "omniwm", "alttab", "thaw", "linearmouse", "raycast", "hammerspoon", "rex"})
+        required = {
+            "stats", "omniwm", "alttab", "thaw", "linearmouse", "raycast", "hammerspoon", "rex",
+            "chrome", "firefox", "1password", "chatgpt", "codex-computer-use", "skydive", "claude",
+            "code", "cursor", "antigravity", "zed", "unity", "unity-hub", "steam", "fl-studio",
+            "touchdesigner", "balenaetcher", "ollama", "google-drive", "vlc", "instantview",
+            "automounter", "the-unarchiver", "cinema4d", "tailscale", "obs", "peekaboo",
+        }
+        self.assertTrue(required <= set(data["apps"]))
+        self.assertEqual(len({a["bundleId"] for a in data["apps"].values()}), len(data["apps"]))
         actions = data["apps"]["hammerspoon"]["checks"]
         self.assertTrue(any("Screen & System Audio Recording" in item["setting"] for item in actions))
         for app in data["apps"].values():
             self.assertEqual(app["copies"], [])
+            self.assertEqual(app["availability"], "unavailable")
+            self.assertRegex(app["bundleId"], r"^[A-Za-z0-9.-]+$")
+            for team in app.get("teams", [app["team"]] if "team" in app else []):
+                self.assertRegex(team, r"^[A-Z0-9]{10}$")
+            for component in [app["name"], app.get("relativeParent", ""), app.get("versionedFolders", ""),
+                              *app.get("alternateNames", [])]:
+                self.assertFalse(Path(component).is_absolute())
+                self.assertNotIn("..", Path(component).parts)
+            self.assertTrue(app["updateMode"] and app["updateCheck"])
             self.assertTrue(app["checks"])
             self.assertTrue(all(url.startswith("https://") for url in app["sources"]))
             for check in app["checks"]:
@@ -121,6 +138,116 @@ class Tests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as err:
             self.run_cli("--app", "../unknown")
         self.assertEqual(err.exception.code, 2)
+
+
+    def test_named_variants_and_embedded_helpers(self):
+        variants = [
+            ("fl-studio", "FL Studio 2026", "com.image-line.flstudio", "26.2.3.5744"),
+            ("cinema4d", "Maxon Cinema 4D 2025/Cinema 4D", "net.maxon.cinema4d", "2025.3"),
+            ("unity", "Unity/Hub/Editor/6000.0.1f1/Unity", "com.unity3d.UnityEditor5.x", "Unity version 6000.0.1f1"),
+            ("balenaetcher", "balenaEtcher", "io.balena.etcher", "2.1.9"),
+            ("codex-computer-use", "ChatGPT.app/Contents/Resources/cua_node/lib/node_modules/@oai/sky/Codex Computer Use",
+             "com.openai.sky.CUAService", "1.2.3"),
+        ]
+        for key, name, bundle, version in variants:
+            with self.subTest(app=key):
+                self.bundle(self.system, name, CFBundleIdentifier=bundle, CFBundleShortVersionString=version)
+                item = json.loads(self.run_cli("--json", "--app", key))["apps"][key]
+                self.assertEqual(item["availability"], "unverified")
+                self.assertEqual(item["copies"][0]["version"], version.removeprefix("Unity version "))
+        self.bundle(self.system, "FL Studio 2025", CFBundleIdentifier="com.image-line.flstudio")
+        self.bundle(self.system, "FL Studio private", CFBundleIdentifier="com.image-line.flstudio")
+        result = json.loads(self.run_cli("--json", "--app", "fl-studio"))["apps"]["fl-studio"]
+        self.assertEqual(len(result["copies"]), 2)
+        self.assertEqual(result["availability"], "review-identity")
+
+    def test_unmapped_selections_do_not_leak_unreviewed_names(self):
+        inventory = {
+            "sensitive": {"expected": {"path": "sensitive"}},
+            "unrelated": {"copies": []},
+            "eu.exelban.Stats": {"expected": {"path": "expected"}},
+        }
+        with patch.object(permissions, "origins", return_value=inventory):
+            text = self.run_cli("--app", "raycast", "--verify", "--json")
+        self.assertEqual(json.loads(text)["selectedWithoutChecklist"], 1)
+        self.assertNotIn("sensitive", text)
+
+    def test_signature_and_running_copy_are_separate_from_consent(self):
+        self.bundle(self.managed)
+        def fake(args, timeout):
+            self.assertEqual(args[0], "/usr/bin/codesign")
+            self.assertIn('--strict', args)
+            self.assertIn('identifier "eu.exelban.Stats"', args[-2])
+            self.assertIn('subject.OU] = "RP2S87B72W"', args[-2])
+            return subprocess.CompletedProcess(args, 0, b"", b"private details")
+
+        path = "~/Applications/Home Manager Apps/Stats.app"
+        origin = {"eu.exelban.Stats": {"copies": [{"path": path, "running": True}],
+                  "expected": {"path": path, "info": {"version": "3.1.5"}},
+                  "issues": ["version-mismatch", "private details"]}}
+        with patch.object(permissions, "origins", return_value=origin), \
+                patch.object(permissions, "execute", side_effect=fake), \
+                patch.object(permissions, "preference", return_value="matches"):
+            text = self.run_cli("--app", "stats", "--verify", "--json")
+        self.assertNotIn("private details", text)
+        data = json.loads(text)
+        app = data["apps"]["stats"]
+        copy = app["copies"][0]
+        self.assertTrue(copy["running"] and copy["expectedLocation"])
+        self.assertFalse(copy["matchesPin"])
+        self.assertEqual(copy["signature"], "team-matches")
+        self.assertEqual(app["originIssues"], ["version-mismatch"])
+        self.assertEqual(app["availability"], "review-identity")
+        self.assertEqual(data["permissionStatus"], "unknown")
+        self.assertEqual(app["updateChecks"], {"update-interval": "matches"})
+
+    def test_link_or_wrong_identity_never_runs_codesign(self):
+        target = self.bundle(self.root / "untrusted")
+        self.system.mkdir()
+        (self.system / "Stats.app").symlink_to(target.parents[1])
+        self.bundle(self.managed, CFBundleIdentifier="other")
+        with patch.object(permissions, "origins", return_value=None), \
+                patch.object(permissions, "signing", side_effect=AssertionError), \
+                patch.object(permissions, "preference", return_value="unknown"):
+            data = json.loads(self.run_cli("--app", "stats", "--verify", "--json"))
+        self.assertEqual(data["originStatus"], "unavailable")
+        self.assertEqual([c["status"] for c in data["apps"]["stats"]["copies"]],
+                         ["unexpected-identifier", "unexpected-link"])
+
+    def test_bad_signature_is_not_a_permission_result(self):
+        self.bundle(self.system, "Firefox", CFBundleIdentifier="org.mozilla.firefox")
+        failed = subprocess.CompletedProcess([], 1, b"", b"private diagnostic")
+        with patch.object(permissions, "origins", return_value={}), \
+                patch.object(permissions, "execute", return_value=failed):
+            text = self.run_cli("--app", "firefox", "--verify", "--json")
+        self.assertNotIn("private diagnostic", text)
+        app = json.loads(text)["apps"]["firefox"]
+        self.assertEqual(app["copies"][0]["signature"], "verification-failed")
+        self.assertEqual(app["availability"], "review-identity")
+
+    def test_preference_type_and_unavailable_verifier(self):
+        def result(text):
+            return subprocess.CompletedProcess([], 0, text, b"")
+        for kind, value, expected in [(b"boolean", b"0", "matches"),
+                                      (b"string", b"0", "different-type"),
+                                      (b"boolean", b"1", "different")]:
+            with patch.object(permissions, "execute", side_effect=[result(b"Type is "+kind), result(value)]):
+                self.assertEqual(permissions.preference("org.example.app", "test", False), expected)
+        with patch.object(permissions, "execute", return_value=None):
+            self.assertEqual(permissions.preference("org.example.app", "test", False), "unknown")
+            self.assertEqual(permissions.signing(Path("/example"), {}), "unavailable")
+
+    def test_origin_findings_are_valid_json_even_with_nonzero_exit(self):
+        sample = {"schemaVersion": 1, "apps": [{"id": "org.example.app", "issues": ["duplicate"]}]}
+        with patch.object(permissions, "ORIGINS", "/example/bin/origins"), \
+                patch.object(permissions, "execute", side_effect=[
+                    subprocess.CompletedProcess([], 1, json.dumps(sample).encode(), b""),
+                    subprocess.CompletedProcess([], 2, b'{}', b''),
+                    subprocess.CompletedProcess([], 0, b'invalid', b''),
+                ]):
+            self.assertEqual(permissions.origins()["org.example.app"]["issues"], ["duplicate"])
+            self.assertIsNone(permissions.origins())
+            self.assertIsNone(permissions.origins())
 
 
 if __name__ == "__main__":
