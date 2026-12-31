@@ -38,9 +38,12 @@ jobs:
         run: nix build --no-link --no-update-lock-file ".#checks.$(nix eval --impure --raw --expr builtins.currentSystem).shells"
       - name: Validate niri with clipboard history off and on
         if: runner.os == 'Linux'
-        run: nix build --no-link --no-update-lock-file .#checks.x86_64-linux.niri
+        run: nix build --no-link --no-update-lock-file .#checks.x86_64-linux.niri .#checks.x86_64-linux.firefox-extensions
       - name: Check native utilities with synthetic inputs
         if: runner.os == 'macOS'
-        run: bash desktop/macos/test-native
+        run: |
+          bash desktop/macos/test-native
+          app_tools=$(nix build --no-link --no-update-lock-file --print-out-paths .#checks.aarch64-darwin.mac-apps)
+          bash desktop/macos/managed-apps/test-portfolio.sh "$app_tools/bin/workstation-mac-apps"
       - run: nix build --no-update-lock-file .#setup
       - run: ./result/bin/setup status --json | jq -e 'has("schemaVersion")'
