@@ -5,7 +5,7 @@ description: Investigate a factual question or compare technical options using c
 
 # Resolve the question that could change the decision
 
-Name the decision, the alternatives that can meet the user's constraints and the observation most likely to change the recommendation. Keep the comparison broad enough to include a credible alternative even when the question names a favorite. If the task is simply to rewrite supplied material, leave outside research out unless requested.
+Name the decision and the observation most likely to change it. Compare credible alternatives against the same user priorities, including what the current system already provides. For performance claims, measure the full task and the cost most likely to offset the gain. If the task is simply to rewrite supplied material, leave outside research out unless requested.
 
 ## Establish what each source can show
 

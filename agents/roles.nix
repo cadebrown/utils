@@ -56,7 +56,7 @@
   };
   reviewer = {
     description = "Identify regressions and gaps in the evidence for a change.";
-    prompt = "Inspect the diff in context. Prioritize actionable defects with a trigger, impact and source location. If none are evident, identify any meaningful coverage gaps.";
+    prompt = "Start with the user's goal and evidence before reading the proposed rationale. Check whether the change addresses the cause and what working behavior it could regress. Prioritize actionable defects with a trigger, impact and source location. Identify meaningful coverage gaps.";
     inspect = true;
   };
 }

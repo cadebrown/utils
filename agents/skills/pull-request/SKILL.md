@@ -15,7 +15,7 @@ Lead with one plain TL;DR sentence. Give a short before-and-after walkthrough us
 
 ## Review independently
 
-- Verify behavior against the request. Check a working case, a failure and a rollback where relevant. Report exactly what ran, platform, result and gaps.
+- Start with the original need. What evidence connects the change to the cause? Would it help another case with the same cause and preserve ordinary use? Check the failure, normal behavior and rollback where relevant. Report what ran, platform, result and gaps.
 - For risky changes, ask an independent reviewer to examine the highest-impact failure with the patch and its assumptions. Resolve findings or record remaining concerns. Never present a checklist as an independent review.
 - Inspect permissions, credentials, dependencies, generated files, privacy and ownership. For pinned dependencies verify a fresh consumer can obtain the exact revision.
 - For a visible change, capture the real interface at useful sizes and inspect it. Use invented inputs for public examples. Describe the action, platform and any simulated state. Use a diagram to explain nonvisual relationships. Check image links at the reviewed revision and avoid private or expiring URLs in public text.
