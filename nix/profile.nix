@@ -111,6 +111,10 @@ let
   reviewed = lib.optionalAttrs reviewUserDefaults {
     ".config/setup/templates/macos-defaults.json" = builtins.toJSON nativePreferences + "\n";
   };
+  obsTemplate = lib.optionalAttrs (pkgs.stdenv.hostPlatform.isDarwin
+    && manageAppUpdates && inventory.versions ? obs-studio) {
+    ".config/setup/templates/obs-updates.ini" = "[General]\nEnableAutoUpdates=false\n";
+  };
   generatedFiles = lib.foldl' add {
     ".config/agents/references.md" = ''
       # Package references
@@ -122,7 +126,7 @@ let
       ${lib.concatMapStringsSep "\n" reference packages}
     '';
     ".config/setup/inventory.json" = builtins.toJSON inventory;
-  } ([ lsp.files reviewed ] ++ map (p: p.files) chosen);
+  } ([ lsp.files reviewed obsTemplate ] ++ map (p: p.files) chosen);
   bindings = import ./package-settings.nix {
     inherit lib generatedFiles nativePreferences excludedFiles;
     inherit (inventory) versions;

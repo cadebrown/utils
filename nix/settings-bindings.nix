@@ -48,6 +48,8 @@ in {
   hammerspoon = native "org.hammerspoon.Hammerspoon" // templates [ "automation.lua" "hammerspoon-init.lua" ];
   linearmouse = native "com.lujjjh.LinearMouse" // templates [ "linearmouse.json" ];
   stats = native "eu.exelban.Stats" // manual "Verify Location Services and Bluetooth for this copy in System Settings.";
+  peekaboo = native "boo.peekaboo.mac";
+  obs-studio = native "com.obsproject.obs-studio" // templates [ "obs-updates.ini" ];
   thaw = native "com.stonerl.Thaw";
   qlmarkdown = native "org.sbarex.QLMarkdown";
   syntax-highlight = native "org.sbarex.SourceCodeSyntaxHighlight";

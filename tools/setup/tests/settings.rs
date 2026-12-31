@@ -328,3 +328,94 @@ fn claude_desktop_is_opt_in_preserves_unmanaged_fields_and_refuses_conflicts() {
     assert!(run(h, &["settings", "apply", "--app", "claude-desktop"], 1).contains("conflict"));
     assert!(read(h, target).contains("other"));
 }
+
+#[cfg(target_os = "macos")]
+mod obs_updates {
+    use super::*;
+    const SOURCE: &str = ".config/setup/templates/obs-updates.ini";
+    const TARGET: &str = "Library/Application Support/obs-studio/global.ini";
+    const WANTED: &str = "[General]\nEnableAutoUpdates=false\n";
+
+    fn obs(home: &Path, action: &str, status: i32) -> String {
+        let text = run(home, &["settings", action, "--app", "obs"], status);
+        assert!(!text.contains("NEVER_SHOW"));
+        text
+    }
+
+    #[test]
+    fn explicit_only_preserves_other_sections_bom_and_crlf() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = dir.path();
+        let before = "\u{feff}[Other]\r\nEnableAutoUpdates=true\r\n[General]\r\n# comment\r\nOther=NEVER_SHOW";
+        write(h, SOURCE, WANTED);
+        write(h, TARGET, before);
+        assert!(run(h, &["settings", "apply"], 3).contains("no selected templates"));
+        assert!(obs(h, "diff", 0).contains("set General.EnableAutoUpdates"));
+        assert_eq!(read(h, TARGET), before);
+        obs(h, "apply", 0);
+        assert_eq!(
+            read(h, TARGET),
+            before.replace("[General]\r\n", "[General]\r\nEnableAutoUpdates=false\r\n")
+        );
+        assert!(obs(h, "apply", 0).contains("unchanged"));
+        obs(h, "audit", 0);
+        run(h, &["settings", "rollback"], 0);
+        assert_eq!(read(h, TARGET), before);
+    }
+
+    #[test]
+    fn fresh_home_missing_header_and_drift() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = dir.path();
+        write(h, SOURCE, WANTED);
+        obs(h, "apply", 0);
+        assert_eq!(read(h, TARGET), WANTED);
+        run(h, &["settings", "rollback"], 0);
+        assert!(!h.join(TARGET).exists());
+        write(h, TARGET, "[Other]\nData=NEVER_SHOW");
+        obs(h, "apply", 0);
+        assert_eq!(
+            read(h, TARGET),
+            format!("[Other]\nData=NEVER_SHOW\n{WANTED}")
+        );
+        let drift = "[General]\nEnableAutoUpdates=true\n";
+        write(h, TARGET, drift);
+        assert!(obs(h, "diff", 0).contains("keep local"));
+        obs(h, "audit", 1);
+        assert!(run(h, &["settings", "rollback"], 1).contains("rollback refused"));
+        assert_eq!(read(h, TARGET), drift);
+    }
+
+    #[test]
+    fn keep_existing_choice_and_refuse_ambiguous_inputs() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = dir.path();
+        write(h, SOURCE, WANTED);
+        let current = "[General]\nEnableAutoUpdates=true\n";
+        write(h, TARGET, current);
+        assert!(obs(h, "apply", 1).contains("conflict"));
+        assert_eq!(read(h, TARGET), current);
+        for input in [
+            "[General]\nEnableAutoUpdates=NEVER_SHOW\n",
+            "[General]\nEnableAutoUpdates=false\nEnableAutoUpdates=true",
+            "[General]\n[General]\n",
+            "[General\n",
+            "[general]\n",
+            "[General]\n EnableAutoUpdates=true",
+            "[General]\0\n",
+        ] {
+            write(h, TARGET, input);
+            obs(h, "apply", 3);
+            assert_eq!(read(h, TARGET), input);
+        }
+        write(h, TARGET, current);
+        write(
+            h,
+            SOURCE,
+            "[General]\nEnableAutoUpdates=false\nExtra=NEVER_SHOW\n",
+        );
+        obs(h, "apply", 3);
+        assert_eq!(read(h, TARGET), current);
+        assert!(!h.join(".local/state/setup/settings/rollback.json").exists());
+    }
+}

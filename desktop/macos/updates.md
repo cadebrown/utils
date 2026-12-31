@@ -54,7 +54,41 @@ Stats uses its own [update schedule](managed-apps/stats.md). The `stats-refresh`
 desktop section selects the string `Never`. Verify it in the running app.
 Review login items separately. `LaunchAtLoginNext` controls a legacy migration.
 
-Other inspected GUI packages outside this Sparkle module include obs-studio,
+[Peekaboo 4.11.1](https://github.com/openclaw/Peekaboo/blob/v4.11.1/Apps/Mac/Peekaboo/Core/Updater.swift#L244-L257)
+reads `autoUpdateEnabled` when it configures Sparkle. The default is true.
+The profile sets it to false alongside both Sparkle preferences. Keep the
+Mac app and CLI on the same pin. Do not open either to inspect a version.
+
+[OBS Studio 33.1.0](https://github.com/obsproject/obs-studio/blob/33.1.0/frontend/widgets/OBSBasic_Updater.cpp#L174-L185)
+checks its own `[General] EnableAutoUpdates` before contacting the Mac update
+service. On macOS the profile stages `obs-updates.ini` for the
+[application file](https://github.com/obsproject/obs-studio/blob/33.1.0/frontend/OBSApp.cpp#L564-L579)
+`~/Library/Application Support/obs-studio/global.ini` in addition to the
+Sparkle preferences. Use an explicit selection with OBS closed.
+
+```sh
+setup settings diff --app obs
+setup settings apply --app obs
+setup settings audit --app obs
+```
+
+The adapter can insert a missing `EnableAutoUpdates=false` on a clean
+machine. An existing true value conflicts on first adoption. Review the
+setting in OBS, turn off automatic checks if appropriate and quit normally
+before retrying. Later manual changes stay local. The audit covers only
+this field. It rejects duplicate keys or ambiguous sections, preserves
+comments and unrelated sections, and leaves `user.ini` alone. Recheck
+after the next app launch. As with other file settings, the local rollback
+receipt contains a private copy of each changed file. Do not commit it.
+`setup settings rollback` restores the most recent settings operation only
+when its files have not changed.
+
+[Thaw 3.0.1 onboarding](https://github.com/thaw-app/Thaw/blob/3.0.1/Thaw/App/AppState.swift#L352-L356)
+can reset both Sparkle choices. Decline automatic updates in onboarding,
+then check the two preferences after a normal quit and reopen. Review drift
+before accepting any new values. Leave consent to the user.
+
+Other inspected GUI packages outside this Sparkle module include
 mpv-with-scripts, vlc-bin-arm64, kdenlive, gimp, omniwm, terminal-notifier,
 google-chrome, raycast, stats, firefox-bin, source-in-code, 1password,
 audacity, inkscape, blender, reaper and zotero. VLC includes Sparkle but its

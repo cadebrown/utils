@@ -52,6 +52,7 @@ let
     ".config/linearmouse/linearmouse.json" ".config/zed/settings.json"
     ".config/helix/config.toml" ".config/helix/languages.toml"
     "Library/Application Support/Claude/claude_desktop_config.json"
+    "Library/Application Support/obs-studio/global.ini"
     ".config/omniwm" ".config/hammerspoon" ".hammerspoon"
   ] ++ lib.concatMap (app: [
     ".config/${app}/User/settings.json" "Library/Application Support/${app}/User/settings.json"
