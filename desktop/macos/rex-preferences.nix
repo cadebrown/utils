@@ -21,7 +21,8 @@ in {
     "rex.agents.names-sessions" = true;
     "Workspace.appearance" = "dark";
     "Workspace.quickTerminalDisplay" = "withActiveWindow";
-    "Workspace.quickTerminalHidesOnFocusLoss" = false;
+    # An inactive full-height panel obscures the app receiving keystrokes.
+    "Workspace.quickTerminalHidesOnFocusLoss" = true;
     "Workspace.quickTerminalPaneDensity" = "compact";
     "Workspace.quickTerminalPin" = "top";
     "Workspace.quickTerminalPinHeightPercent" = 100;

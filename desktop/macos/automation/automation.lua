@@ -100,12 +100,69 @@ function M.start(options)
     if not task or not task:start() then warn('Cannot start ' .. name) end
   end
   local keys = hs.keycodes.map
+  -- macOS may already own the screenshot chords. hs.hotkey.bind can then
+  -- return nil, leaving Apple's save-only action in charge. Route a plain
+  -- Cmd+Shift chord through our existing event tap instead. Never swallow
+  -- Control variants, which are the system's explicit clipboard shortcuts.
+  local captures = {
+    [keys['3'] or 20] = options.allDisplays == true and {'--all-displays', 'display'} or {'display'},
+    [keys['4'] or 21] = {'selection'},
+    [keys['5'] or 23] = {'record'},
+  }
+  local function capture(args)
+    if M.captureTask then return warn('A capture is already in progress') end
+    local task
+    local function finished(code)
+      if M.captureTask == task then M.captureTask = nil end
+      -- Do not include child stderr, file paths, or captured data in alerts.
+      if code == 2 then
+        warn('Screenshot saved. A newer clipboard item was left in place')
+      elseif code == 3 then
+        warn('Screenshot saved, but clipboard copy failed. Copy the saved file manually')
+      elseif code == 4 then
+        warn('Cannot save capture. Check the configured folder and free space')
+      elseif code ~= 0 then
+        warn('Capture failed. Check Hammerspoon Screen Recording permission and reopen the app')
+      end
+    end
+    local ok, started = pcall(function()
+      task = hs.task.new(options.captureCommand, finished, args)
+      M.captureTask = task
+      return task and task:start()
+    end)
+    if not ok or not started then
+      M.captureTask = nil
+      warn('Cannot start capture. Review the capture command and reload Hammerspoon')
+    end
+  end
   M.tap = hs.eventtap.new({hs.eventtap.event.types.keyDown}, function(event)
     local raw = event:rawFlags()
     local flags = event:getFlags()
+    local key = event:getKeyCode()
+    if options.captureCommand and flags.cmd and flags.shift and not flags.ctrl and
+       not flags.alt and not flags.fn and captures[key] then
+      local repeating = event:getProperty(hs.eventtap.event.properties.keyboardEventAutorepeat) == 1
+      -- If the grant is missing, let macOS receive the original shortcut.
+      -- Never open a permission prompt or perform a capture inside this tap.
+      local ok, allowed = pcall(hs.screenRecordingState, false)
+      if not ok or not allowed then
+        if not repeating then
+          hs.timer.doAfter(0, function()
+            warn('Using macOS capture. Enable Screen Recording for Hammerspoon and reopen it to save and copy')
+          end)
+        end
+        return false
+      end
+      if not repeating then
+        local tap = M.tap
+        hs.timer.doAfter(0, function()
+          if tap == M.tap then capture(captures[key]) end
+        end)
+      end
+      return true
+    end
     -- NX_DEVICERALTKEYMASK and NX_DEVICELALTKEYMASK distinguish the two Options.
     if not hasFlag(raw, 0x40) or hasFlag(raw, 0x20) or flags.cmd or flags.ctrl then return false end
-    local key = event:getKeyCode()
     local page = key == keys.pageup or key == keys.pagedown
     if flags.fn and not page then return false end
     if event:getProperty(hs.eventtap.event.properties.keyboardEventAutorepeat) == 1 then
@@ -134,24 +191,19 @@ function M.start(options)
     end
     return false
   end):start()
-  M.captureBindings = {}
-  -- Rex receives F12 directly so it can give its quick panel keyboard focus.
-  if options.captureCommand then
-    for _, item in ipairs({{'3','display'}, {'4','selection'}, {'5','record'}}) do
-      local mode = item[2]
-      table.insert(M.captureBindings, hs.hotkey.bind({'cmd','shift'}, item[1], function()
-        local task = hs.task.new(options.captureCommand, function(code, _, err)
-          if code ~= 0 then warn('Capture failed: ' .. (err or '')) end
-        end, {mode})
-        if not task or not task:start() then warn('Cannot start capture') end
-      end))
-    end
+  if not M.tap or not M.tap:isEnabled() then
+    warn('Shortcuts unavailable. Check Hammerspoon Accessibility permission and reload')
+  end
+  if options.guardShortcuts ~= false then
+    M.guard = hs.timer.doEvery(5, function()
+      if not M.tap or M.tap:isEnabled() or hs.eventtap.isSecureInputEnabled() then return end
+      if hs.accessibilityState(false) then M.tap:start() end
+    end)
   end
   return M
 end
 function M.stop()
+  if M.guard then M.guard:stop(); M.guard = nil end
   if M.tap then M.tap:stop(); M.tap = nil end
-  for _, binding in ipairs(M.captureBindings or {}) do binding:delete() end
-  M.captureBindings = {}
 end
 return M

@@ -1,10 +1,15 @@
 import AppKit
 import Darwin
 import Foundation
+import ImageIO
 
 struct CaptureError: Error, CustomStringConvertible {
   let description: String
-  init(_ message: String) { description = message }
+  let status: Int32
+  init(_ message: String, status: Int32 = 1) {
+    description = message
+    self.status = status
+  }
 }
 
 // Resolve every directory component with O_NOFOLLOW; retain the directory descriptor
@@ -26,25 +31,11 @@ func openDirectory(_ path: String) throws -> Int32 {
   return fd
 }
 
-protocol PasteboardWriter { func copy(_ data: Data, type: String) throws }
-struct SystemPasteboard: PasteboardWriter {
-  func copy(_ data: Data, type: String) throws {
-    let item = NSPasteboardItem()
-    guard item.setData(data, forType: NSPasteboard.PasteboardType(type)) else {
-      throw CaptureError("could not prepare clipboard item")
-    }
-    let board = NSPasteboard.general
-    board.clearContents()
-    guard board.writeObjects([item]) else { throw CaptureError("could not write clipboard") }
-  }
-}
-
 // A capture is first held in memory; publication uses O_EXCL and never opens an
 // existing name. The caller supplies only the newly produced capture bytes.
-func publish(
-  _ data: Data, directory: String, kind: String, ext: String, timestamp: String,
-  pasteboard: PasteboardWriter
-) throws -> String {
+func save(_ data: Data, directory: String, kind: String, ext: String, timestamp: String) throws
+  -> String
+{
   guard !data.isEmpty else { throw CaptureError("capture is empty") }
   let fd = try openDirectory(directory)
   defer { close(fd) }
@@ -79,21 +70,9 @@ func publish(
         "write failed; incomplete file \(name) may remain: \(String(cString: strerror(writeError)))"
       )
     }
-    if kind == "shot" {
-      let types = ["png": "public.png", "jpg": "public.jpeg", "tiff": "public.tiff"]
-      guard let type = types[ext] else { throw CaptureError("unsupported image format") }
-      do { try pasteboard.copy(data, type: type) } catch {
-        throw CaptureError("saved \(name), but clipboard copy failed: \(error)")
-      }
-    }
     return name
   }
   throw CaptureError("too many captures with the same timestamp")
-}
-
-func resultExists(status: Int32, path: String) throws -> Bool {
-  guard status == 0 else { throw CaptureError("screencapture failed with status \(status)") }
-  return FileManager.default.fileExists(atPath: path)
 }
 
 func timestamp(_ date: Date = Date()) -> String {
@@ -103,77 +82,228 @@ func timestamp(_ date: Date = Date()) -> String {
   return formatter.string(from: date)
 }
 
-#if !TESTING
-  func run() throws {
-    let args = Array(CommandLine.arguments.dropFirst())
-    if args.contains("--help") {
-      print(
-        "Usage: workstation-capture --directory ABSOLUTE_PATH [--format png|jpg|tiff] display|selection|record"
-      )
-      print(
-        "selection: drag to select, Space for a window, Escape to cancel. Stop a recording from the menu bar."
-      )
-      return
-    }
-    guard args.count == 3 || args.count == 5, args[0] == "--directory" else {
-      throw CaptureError("use --help for usage")
-    }
-    let directory = (args[1] as NSString).expandingTildeInPath
-    var format = "png"
-    let action: String
-    if args.count == 5 {
-      guard args[2] == "--format", ["png", "jpg", "tiff"].contains(args[3]) else {
-        throw CaptureError("format must be png, jpg or tiff")
-      }
-      format = args[3]
-      action = args[4]
-    } else {
-      action = args[2]
-    }
-    guard ["display", "selection", "record"].contains(action) else {
-      throw CaptureError("unknown capture action")
-    }
-    // Fail before asking for screen access if the destination is unusable.
-    let dirfd = try openDirectory(directory)
-    close(dirfd)
-    let scratch = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(
-      "workstation-capture-\(UUID().uuidString)", isDirectory: true)
-    try FileManager.default.createDirectory(
-      at: scratch, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-    var completed = false
-    defer { if completed { try? FileManager.default.removeItem(at: scratch) } }
-    let ext = action == "record" ? "mov" : format
-    let result = scratch.appendingPathComponent("capture.\(ext)")
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-    switch action {
-    case "display": process.arguments = ["-m", "-t", format, result.path]
-    case "selection": process.arguments = ["-i", "-t", format, result.path]
-    default: process.arguments = ["-i", "-v", "-J", "video", result.path]
-    }
-    do {
-      try process.run()
-      process.waitUntilExit()
-      // Escape in interactive capture leaves no file. Do not inspect old captures.
-      guard try resultExists(status: process.terminationStatus, path: result.path) else {
-        completed = true
-        return
-      }
-      let data = try Data(contentsOf: result, options: .mappedIfSafe)
-      let name = try publish(
-        data, directory: directory, kind: action == "record" ? "rec" : "shot", ext: ext,
-        timestamp: timestamp(), pasteboard: SystemPasteboard())
-      completed = true
-      print("Saved \(name)\(action == "record" ? "" : " and copied it to the clipboard")")
-    } catch {
-      throw CaptureError("\(error); temporary capture, if present, is at \(result.path)")
+enum CaptureMode: String { case display, selection, record }
+enum ImageFormat: String {
+  case png, jpg, tiff
+  var type: NSPasteboard.PasteboardType {
+    switch self {
+    case .png: return .png
+    case .jpg: return .init("public.jpeg")
+    case .tiff: return .tiff
     }
   }
+  var encoding: NSBitmapImageRep.FileType {
+    switch self {
+    case .png: return .png
+    case .jpg: return .jpeg
+    case .tiff: return .tiff
+    }
+  }
+}
+
+struct CapturePlan {
+  let mode: CaptureMode
+  let directory: String
+  let format: ImageFormat
+  let allDisplays: Bool
+
+  init(_ args: [String]) throws {
+    guard args.count >= 3, args[0] == "--directory",
+      let mode = CaptureMode(rawValue: args.last!)
+    else { throw CaptureError("use --help for usage") }
+    self.mode = mode
+    directory = (args[1] as NSString).expandingTildeInPath
+    var options = args.dropFirst(2).dropLast()
+    var selected: ImageFormat?
+    var all = false
+    while let option = options.popFirst() {
+      switch option {
+      case "--all-displays" where mode == .display && !all: all = true
+      case "--format" where selected == nil:
+        guard let value = options.popFirst(), let type = ImageFormat(rawValue: value)
+        else { throw CaptureError("format must be png, jpg or tiff") }
+        selected = type
+      default: throw CaptureError("unsupported capture option; use --help for usage")
+      }
+    }
+    format = selected ?? .png
+    allDisplays = all
+  }
+
+  func arguments(in scratch: URL, displays: Int) throws -> [String] {
+    let count = allDisplays ? displays : 1
+    guard (1...64).contains(count) else { throw CaptureError("invalid active display count") }
+    let ext = mode == .record ? "mov" : format.rawValue
+    let files = (0..<count).map {
+      scratch.appendingPathComponent(String(format: "capture-%02d.", $0) + ext).path
+    }
+    switch mode {
+    case .display: return (allDisplays ? [] : ["-m"]) + ["-t", format.rawValue] + files
+    case .selection: return ["-i", "-t", format.rawValue] + files
+    case .record: return ["-i", "-v", "-U", "-J", "video"] + files
+    }
+  }
+}
+
+// Prepare the complete, eager image representations before changing the pasteboard.
+// The helper exits immediately after the write, so lazy providers cannot be used.
+struct Still {
+  let saved: Data
+  let item: NSPasteboardItem
+  init(_ data: Data, format: ImageFormat) throws {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+      CGImageSourceGetStatus(source) == .statusComplete,
+      let type = CGImageSourceGetType(source) as String?,
+      let bitmap = NSBitmapImageRep(data: data)
+    else { throw CaptureError("invalid image capture") }
+    func representation(_ desired: ImageFormat) throws -> Data {
+      if type == desired.type.rawValue { return data }
+      guard let result = bitmap.representation(using: desired.encoding, properties: [:]),
+        !result.isEmpty
+      else { throw CaptureError("cannot encode screenshot") }
+      return result
+    }
+    saved = try representation(format)
+    item = NSPasteboardItem()
+    for kind in format == .jpg ? [ImageFormat.png, .tiff, .jpg] : [.png, .tiff] {
+      let bytes = kind == format ? saved : try representation(kind)
+      guard item.setData(bytes, forType: kind.type)
+      else { throw CaptureError("cannot prepare clipboard image") }
+    }
+  }
+}
+
+protocol PasteboardWriter {
+  var changeCount: Int { get }
+  func write(_ items: [NSPasteboardItem]) throws
+}
+struct ImagePasteboard: PasteboardWriter {
+  let board: NSPasteboard
+  var changeCount: Int { board.changeCount }
+  func write(_ items: [NSPasteboardItem]) throws {
+    let count = board.prepareForNewContents(with: [.currentHostOnly])
+    guard board.changeCount == count, board.writeObjects(items) else {
+      throw CaptureError("could not write images")
+    }
+  }
+}
+
+func isQuickTime(_ data: Data) -> Bool {
+  guard data.count >= 12 else { return false }
+  let atom = String(decoding: data[4..<8], as: UTF8.self)
+  if ["wide", "moov", "mdat"].contains(atom) { return true }
+  let brand = String(decoding: data[8..<12], as: UTF8.self)
+  return atom == "ftyp" && ["qt  ", "mp41", "mp42", "isom", "avc1"].contains(brand)
+}
+
+// Never infer the result from the shortcut or the supplied extension. The
+// interactive video toolbar can switch to a still before the user confirms.
+func capture(
+  _ plan: CapturePlan, displays: Int, board: PasteboardWriter, time: () -> String = { timestamp() },
+  launch: ([String]) throws -> Int32
+) throws -> [String] {
+  do { close(try openDirectory(plan.directory)) } catch {
+    throw CaptureError("check the capture directory: \(error)", status: 4)
+  }
+  let manager = FileManager.default
+  let scratch = manager.temporaryDirectory.appendingPathComponent(
+    "workstation-capture-\(UUID().uuidString)", isDirectory: true)
+  try manager.createDirectory(
+    at: scratch, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+  var keep = false
+  defer { if !keep { try? manager.removeItem(at: scratch) } }
+  do {
+    let args = try plan.arguments(in: scratch, displays: displays)
+    let initial = board.changeCount
+    let status = try launch(args)
+    // Only consider results in this invocation's private scratch directory.
+    let results = try manager.contentsOfDirectory(at: scratch, includingPropertiesForKeys: nil)
+      .filter { $0.lastPathComponent.hasPrefix("capture-") }
+      .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    keep = !results.isEmpty
+    guard status == 0 else {
+      throw CaptureError(
+        "screencapture exited \(status); check Screen Recording permission for the launching app")
+    }
+    if results.isEmpty && plan.mode != .display { return [] }  // Escape or Control
+    guard results.count == (plan.allDisplays ? displays : 1) else {
+      throw CaptureError("unexpected number of images; check active displays and screen access")
+    }
+    let stamp = time()
+    var names: [String] = []
+    var images: [NSPasteboardItem] = []
+    for file in results {
+      let attrs = try manager.attributesOfItem(atPath: file.path)
+      guard attrs[.type] as? FileAttributeType == .typeRegular else {
+        throw CaptureError("invalid capture result")
+      }
+      let data = try Data(contentsOf: file, options: .mappedIfSafe)
+      let still =
+        plan.mode == .record && isQuickTime(data) ? nil : try Still(data, format: plan.format)
+      do {
+        names.append(
+          try save(
+            still?.saved ?? data, directory: plan.directory, kind: still == nil ? "rec" : "shot",
+            ext: still == nil ? "mov" : plan.format.rawValue, timestamp: stamp))
+      } catch { throw CaptureError("cannot save capture: \(error)", status: 4) }
+      if let still { images.append(still.item) }
+    }
+    // All destination files closed successfully. Avoid a second private copy.
+    keep = false
+    if !images.isEmpty {
+      guard board.changeCount == initial else {
+        throw CaptureError(
+          "saved \(names.joined(separator: ", ")); kept newer clipboard contents", status: 2)
+      }
+      do { try board.write(images) } catch {
+        throw CaptureError(
+          "saved \(names.joined(separator: ", ")); clipboard copy failed", status: 3)
+      }
+    }
+    return names
+  } catch {
+    let message = keep ? "\(error); recover the temporary capture at \(scratch.path)" : "\(error)"
+    throw CaptureError(message, status: (error as? CaptureError)?.status ?? 1)
+  }
+}
+
+#if !TESTING
   @main struct Main {
     static func main() {
-      do { try run() } catch {
+      let args = Array(CommandLine.arguments.dropFirst())
+      if args.contains("--help") {
+        print(
+          "Usage: workstation-capture --directory PATH [--format png|jpg|tiff] [--all-displays] display|selection|record"
+        )
+        print(
+          "Use --all-displays only with display. In selection, Space selects a window and Escape cancels."
+        )
+        return
+      }
+      do {
+        let plan = try CapturePlan(args)
+        var total: UInt32 = 1
+        if plan.allDisplays {
+          guard CGGetActiveDisplayList(0, nil, &total) == .success else {
+            throw CaptureError("cannot identify active displays")
+          }
+        }
+        let names = try capture(plan, displays: Int(total), board: ImagePasteboard(board: .general))
+        { args in
+          let process = Process()
+          process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+          process.arguments = args
+          process.standardError = FileHandle.nullDevice
+          try process.run()
+          process.waitUntilExit()
+          return process.terminationStatus
+        }
+        for name in names {
+          print("Saved \(name)" + (name.hasSuffix(".mov") ? "" : " and copied it to the clipboard"))
+        }
+      } catch {
         fputs("workstation-capture: \(error)\n", stderr)
-        exit(1)
+        exit((error as? CaptureError)?.status ?? 1)
       }
     }
   }

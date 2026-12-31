@@ -56,9 +56,10 @@ keys *args:
 
 # Verify the native examples and macOS settings without activation
 desktop-check:
+    python3 -B desktop/macos/permissions/test.py
     nix eval --offline --json --file ./desktop/macos/test-updates.nix
     nix eval --offline --json --file ./desktop/macos/test-rex-preferences.nix
-    nix eval --impure --json --expr 'let nixpkgs = (builtins.getFlake (toString ./.)).inputs.nixpkgs; in builtins.map (system: import ./editors/test-extras.nix { pkgs = import nixpkgs { inherit system; config.allowUnfree = true; }; }) ["aarch64-darwin" "x86_64-linux"]'
+    nix eval --impure --json --expr 'let nixpkgs = (import ./nix/test-nixpkgs.nix); in builtins.map (system: import ./editors/test-extras.nix { pkgs = import nixpkgs { inherit system; config.allowUnfree = true; }; }) ["aarch64-darwin" "x86_64-linux"]'
     nix eval --json --file ./desktop/check.nix
     python3 desktop/macos/test-omni-policy.py
     python3 desktop/macos/sidebar/test.py
@@ -97,4 +98,4 @@ agents-check:
     python3 integrations/test_history.py
     python3 development/test-agents.py
     nix eval --offline --json --file ./agents/upstream/test.nix
-    nix eval --impure --json --expr 'let pkgs = (builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages; in builtins.map (system: import ./nix/test-agents.nix { pkgs = pkgs.${system}; }) ["aarch64-darwin" "x86_64-linux"]'
+    nix eval --impure --json --expr 'let pkgs = (import ./nix/test-nixpkgs.nix).legacyPackages; in builtins.map (system: import ./nix/test-agents.nix { pkgs = pkgs.${system}; }) ["aarch64-darwin" "x86_64-linux"]'

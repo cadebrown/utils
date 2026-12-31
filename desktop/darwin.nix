@@ -99,6 +99,8 @@ let
       };
       "eu.exelban.Stats" = {
         CombinedModules = true;
+        CombinedModules_icon = false;
+        CombinedModules_spacing = "2";
         dockIcon = false;
         CPU_state = true;
         CPU_widget = "mini";
@@ -108,10 +110,14 @@ let
         RAM_widget = "mini";
         Network_state = true;
         Network_widget = "speed";
-        Sensors_state = false;
-        Disk_state = false;
-        Battery_state = false;
-        Bluetooth_state = false;
+        Sensors_state = true;
+        Sensors_widget = "sensors";
+        Disk_state = true;
+        Disk_widget = "speed";
+        Battery_state = true;
+        Battery_widget = "battery";
+        Bluetooth_state = true;
+        Bluetooth_widget = "sensors";
         Clock_state = false;
         Remote_state = false;
       };

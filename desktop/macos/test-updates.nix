@@ -5,6 +5,10 @@ let
 in
 assert settings [] == {};
 assert settings [ "unknown" ] == {};
+assert settings [ "rex-app" ] == { "com.superlogical.rex" = expected // {
+  RexAppUpdateCheckFrequency = "manual";
+  RexAppUpdateAutomation = "notify";
+}; };
 assert settings [ "tailscale-installer" ] == { "io.tailscale.ipn.macsys" = expected; };
 assert settings [ "linearmouse" "linearmouse" "unknown" ] == { "com.lujjjh.LinearMouse" = expected; };
 assert settings [ "hammerspoon" "thaw" ] == {

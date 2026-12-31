@@ -16,6 +16,8 @@ let
   capture = import ./macos/capture { inherit pkgs directory; };
   adapter = import ./macos/automation {
     inherit pkgs;
+    allDisplays = macos.captureAllDisplays or true;
+    guardShortcuts = macos.guardShortcuts or true;
     captureCommand = "${builtins.head capture.packages}/bin/workstation-capture";
     clipboardCommand = history.command;
     omniwmctl = "${pkgs.omniwm}/bin/omniwmctl";
@@ -27,6 +29,12 @@ let
   };
   macPackages = with pkgs; [
     raycast alt-tab-macos linearmouse stats qlmarkdown syntax-highlight
+    (import ./macos/permissions { inherit pkgs; })
+    (import ./macos/app-origins {
+      inherit pkgs;
+      systemApps = macos.systemApps or (lib.optionals (macos.managedApps or false)
+        (import ./macos/app-origins/system-apps.nix { inherit pkgs; }));
+    })
     (if pkgs.stdenv.hostPlatform.system == "aarch64-darwin"
       then import ./macos/managed-apps/firefox.nix { inherit pkgs; }
       else firefox-bin)
@@ -50,7 +58,8 @@ in {
     ".config/setup/templates/desktop-adoption.txt" = ''
       Check old hotkey owners, then review the writable app templates.
       Use Command+Space for Raycast and Left Option+Tab for AltTab. Keep Command+Tab native.
-      Release F12, Command+Shift+3/4/5 and conflicting tiling shortcuts before assigning them.
+      Reserve F12 for Rex. Hammerspoon routes Command+Shift+3/4/5, leaving Control variants to macOS.
+      Check workstation-permissions before relying on capture. Run workstation-app-origins after upgrades.
       Select Chrome as the default web browser. Keep Firefox as the alternative.
       Check the launch agents first. Leave in-app login off for helpers already started by Home Manager.
       Check Accessibility, Automation, Screen Recording, Quick Look extensions and login items separately.

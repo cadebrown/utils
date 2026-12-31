@@ -63,7 +63,7 @@ in
     Settings → Interface → Quick Terminal
     Shortcut    F12 in Rex. Release any other F12 bindings first.
     Host        This Mac
-    Close when focus is lost    Off
+    Close when focus is lost    On
 
     Quick Terminal Window
     Open on     Active window

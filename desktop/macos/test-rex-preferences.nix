@@ -31,7 +31,7 @@ assert prefs."Workspace.quickTerminalPin" == "top";
 assert prefs."Workspace.quickTerminalPinHeightPercent" == 100;
 assert prefs."Workspace.quickTerminalStyle" == "custom";
 assert prefs."Workspace.quickTerminalPaneDensity" == "compact";
-assert !prefs."Workspace.quickTerminalHidesOnFocusLoss";
+assert prefs."Workspace.quickTerminalHidesOnFocusLoss";
 assert prefs."Workspace.quickTerminalTransparencyPercent" == 10;
 assert (import ./rex-preferences.nix { pkgs = {}; theme = { mono = "Mono"; opacity = 0.8; }; })
   .domains."com.superlogical.rex"."Workspace.quickTerminalTransparencyPercent" == 20;

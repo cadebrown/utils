@@ -22,7 +22,9 @@ let
   linux = pkgs.stdenv.hostPlatform.isLinux;
   style = import ./theme.nix theme;
   shell = import ../shell/interpreter.nix { inherit pkgs; name = interactiveShell; };
-  apps = import ./macos (builtins.removeAttrs macos [ "rules" "thaw" "screenCount" "managedApps" ] // {
+  apps = import ./macos (builtins.removeAttrs macos [
+    "rules" "thaw" "screenCount" "managedApps" "systemApps" "captureAllDisplays" "guardShortcuts"
+  ] // {
     inherit pkgs interactiveShell; theme = style;
   });
   keymap = import ./render.nix {
