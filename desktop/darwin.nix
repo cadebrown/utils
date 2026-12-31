@@ -212,7 +212,9 @@ let
       cursorFollowFocus = "0";
       updatePolicy = "0";      # manual
     };
-    stats-refresh.CustomUserPreferences."eu.exelban.Stats"."update-interval" = 1;
+    # The hyphenated key controls app releases, not sensor polling.
+    # Stats defaults to silent updating if it cannot read an interval name.
+    stats-refresh.CustomUserPreferences."eu.exelban.Stats"."update-interval" = "Never";
     quiet-backup-prompts.CustomUserPreferences."com.apple.TimeMachine".DoNotOfferNewDisksForBackup = true;
     finder-no-icloud-warning.CustomUserPreferences."com.apple.finder".FXEnableRemoveFromICloudDriveWarning = false;
     opaque-menus.universalaccess.reduceTransparency = true;

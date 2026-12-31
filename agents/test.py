@@ -107,6 +107,7 @@ def check_render():
             assert "Keep ordinary work in the current conversation and checkout" in variant[path], path
             assert "persistent tracking goal only when the user explicitly requests that action" in variant[path], path
             assert "Use internal subagents for parallel work" in variant[path], path
+            assert "Stream output and errors there" in variant[path], path
     previews = {row["mcp"] for row in clients.values()}
     catalog = json.loads(trusted["files"][catalog_path])
     assert catalog["schemaVersion"] == 1

@@ -93,6 +93,8 @@ Hammerspoon handles plain Command + Shift + 3, 4 and 5 in the keyboard event tap
 
 ### Menu bar and app ownership
 
+The `stats-refresh` selection sets the app updater to **Never**. Stats stores its [release schedule](https://github.com/exelban/stats/blob/v3.0.21/Kit/types.swift#L41-L59) as a string. A numeric value here does not change the sampling rate. Check General → Check for updates after relaunch.
+
 The `menu-tools` defaults show CPU, GPU, RAM, network and disk activity together in Stats. Battery, Bluetooth and sensors are enabled where available. `workstation-permissions --app stats` explains why throughput can work while the network name is hidden. Review Location Services and Bluetooth separately in macOS. The command never reads device names or grants access.
 
 Run `workstation-app-origins` after an installation or when the launcher shows duplicate results. Inspect each reported bundle, version and running path. Keep compatibility releases when they serve distinct projects. The command never moves an app, closes it or modifies a search index.

@@ -60,6 +60,8 @@ Use the [Rex CLI](https://www.superlogical.com/rex/docs/automate/shell-scripting
 
 Create a named session once with `rex new project --window work --json`. Keep its `session_id`. Use `rex window new -s "$session_id" logs --focus=false --json -- /absolute/path/to/log-reader` for a related process. Raise a requested window with `rex -C "$client_id" do session.select session_id="$session_id" window_id="$window_id"`. Inspect the exact active window and verify the visible result. Use a fresh terminal for user approval and keep the approved operation on that TTY. Leave existing shells and unrelated jobs alone.
 
+The same tab should show the purpose, target, safe command, live output and final result. Keep interactive prompts attached to the terminal. For a non-interactive check, a private log can mirror safe output with `tee`. Use `pipefail` so a failing command stays visible as a failure. Never log a sign-in exchange. Close disposable probes only after checking that each exact process has ended.
+
 ## Check before applying
 
 Run `just sessions-check` and `python3 remote/test.py` from the repository root. The tests inspect generated SSH configuration and exercise detached tmux sessions without contacting a real host. See `remote/tests/` for isolated Rex and Zellij continuity checks. Review shell startup file collisions and retain an independent working login until remote commands, clipboard behavior and reconnects have passed.

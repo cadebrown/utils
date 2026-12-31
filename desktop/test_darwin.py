@@ -67,6 +67,10 @@ class DarwinDefaults(unittest.TestCase):
         self.assertNotIn("com.apple.TimeMachine", apps)
         self.assertNotIn("com.apple.CrashReporter", apps)
 
+    def test_stats_disables_the_native_updater_with_its_string_enum(self):
+        prefs = json.loads(evaluate(["menu-tools", "stats-refresh"]).stdout)
+        self.assertEqual(prefs["CustomUserPreferences"]["eu.exelban.Stats"]["update-interval"], "Never")
+
     def test_window_switcher_is_opt_in_and_preserves_login_ownership(self):
         domain = "com.lwouis.alt-tab-macos"
         def select(*groups):
