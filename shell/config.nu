@@ -1,4 +1,5 @@
 $env.config.history.max_size = 1000000
+if "MANPAGER" not-in $env { $env.MANPAGER = ($env.PAGER? | default "less") }
 alias g = git
 alias gst = git status --branch --show-stash
 alias gd = git diff
@@ -8,6 +9,12 @@ alias gl = git log --oneline --decorate --graph
 alias gco = git checkout
 alias ll = eza -la --group-directories-first
 alias la = eza -a
+
+def --wrapped rgh [...args: string] {
+  with-env { RIPGREP_CONFIG_PATH: ($env.HOME | path join ".config" "ripgrep" "hidden") } {
+    ^rg ...$args
+  }
+}
 
 def --env --wrapped y [...args: string] {
   let tmp = (mktemp -t yazi-cwd.XXXXXXXXXX | str trim)

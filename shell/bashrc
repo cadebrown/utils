@@ -1,13 +1,24 @@
-case $- in *i*) ;; *) return ;; esac
-[ "${SETUP_SHELL_DISABLE:-}" != 1 ] || return
+case $- in *i*) ;; *) return 0 ;; esac
+[ "${SETUP_SHELL_DISABLE:-}" != 1 ] || return 0
 HISTSIZE=1000000
 HISTFILESIZE=1000000
 HISTCONTROL=ignorespace
-shopt -s histappend
-bind '"\e[A": history-search-backward'
-bind '"\e[B": history-search-forward'
-bind '"\eOA": history-search-backward'
-bind '"\eOB": history-search-forward'
+shopt -s histappend cmdhist histverify
+if (( BASH_VERSINFO[0] >= 5 )); then shopt -s progcomp_alias; fi
+[[ -n ${HISTTIMEFORMAT+x} ]] || HISTTIMEFORMAT='%F %T  '
+[[ -n ${MANPAGER+x} ]] || export MANPAGER=${PAGER:-less}
+# Keep the native loader lazy even when a project's executable shadows a
+# command in the user profile. This variable belongs to the current shell.
+for _setup_root in "$HOME/.nix-profile" "${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/profile" \
+                   "/etc/profiles/per-user/${USER:-}" /run/current-system/sw; do
+  _setup_dir="$_setup_root/share/bash-completion"
+  [[ -d $_setup_dir/completions ]] || continue
+  : "${BASH_COMPLETION_USER_DIR:=${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion}"
+  if [[ ":$BASH_COMPLETION_USER_DIR:" != *":$_setup_dir:"* ]]; then
+    BASH_COMPLETION_USER_DIR="${BASH_COMPLETION_USER_DIR}:$_setup_dir"
+  fi
+done
+unset _setup_dir _setup_root
 alias g='git'
 alias gst='git status --branch --show-stash'
 alias gd='git diff'
@@ -17,6 +28,9 @@ alias gl='git log --oneline --decorate --graph'
 alias gco='git checkout'
 alias ll='eza -la --group-directories-first'
 alias la='eza -a'
+rgh() {
+  RIPGREP_CONFIG_PATH="$HOME/.config/ripgrep/hidden" command rg "$@"
+}
 y() {
   local tmp cwd result
   tmp=$(mktemp -t yazi-cwd.XXXXXXXXXX) || return
@@ -33,4 +47,3 @@ if command -v zoxide >/dev/null 2>&1; then eval "$(zoxide init bash)"; fi
 if command -v fzf >/dev/null 2>&1; then eval "$(fzf --bash)"; fi
 if command -v atuin >/dev/null 2>&1; then eval "$(atuin init bash --disable-up-arrow)"; fi
 if command -v direnv >/dev/null 2>&1; then eval "$(direnv hook bash)"; fi
-if command -v setup >/dev/null 2>&1; then eval "$(setup completions bash)"; fi

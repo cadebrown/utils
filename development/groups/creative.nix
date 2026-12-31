@@ -13,6 +13,8 @@ in {
     gifsicle gifski ffmpegthumbnailer asciinema asciinema-agg
     (if host.system == "aarch64-darwin"
       then (import ./studio/signed-media.nix { inherit pkgs; }).obs-studio
+      else if host.system == "x86_64-linux"
+      then (import ./studio/linux-media.nix { inherit pkgs; }).obs-studio
       else obs-studio)
     (if host.isDarwin then (import ../../desktop/macos/managed-apps/source-bundles.nix { inherit pkgs; }).mpv
       else mpv)

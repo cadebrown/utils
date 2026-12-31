@@ -2,7 +2,12 @@
 
 The profile configures Zsh, Bash, Fish and Nushell side by side. Consumers
 select their preferred interactive shell in the desktop and session settings. The OS owns the account login shell. Bash remains available for scripts and agents.
-Zsh gets fuzzy Tab completion, history suggestions and syntax highlighting from the pinned packages. The profile generates native Rex completions for all four shells when Rex is selected. The Rex Nushell completer occupies the external completer slot, so review any existing custom completer before adoption.
+Zsh gets fuzzy Tab completion, history suggestions and syntax highlighting from the pinned packages.
+The [Readline file](inputrc) enables bracketed paste in supporting clients,
+prefix history on arrows and Ctrl-P/N, and Tab or Shift-Tab to cycle through
+matches. The Nix Bash and macOS Bash have different Readline versions. Use
+the pinned Bash for the full set. Preserve any existing `~/.inputrc` before
+handing it over. An explicit `INPUTRC` can override the file per process.
 The interactive files preserve the caller’s shell and PATH. In the Home Manager
 module, opt into `workstation.manageLoginFiles = true;` to load the generated
 session environment from `.profile`, `.zprofile` and `.bash_profile`. This
@@ -24,17 +29,47 @@ Direnv is hooked interactively and only loads projects after an explicit
 `direnv allow`. The managed direnvrc loads nix-direnv, which makes `use flake`
 available in an approved `.envrc`; neither approval nor a project environment
 is created automatically. Atuin history, shell history, zoxide's database and
-direnv's approvals are local mutable state, not managed configuration.
+direnv's approvals remain local mutable state.
 
-These are complete files for conflict-aware installation, not merges. Preview
+## Completion and search
+
+The build generates Setup completions and, when selected, Rex completions
+in isolation. Fish loads them on the first Tab. Zsh, Bash and Fish also use
+the native completion directories in the user and system profiles. Nushell
+loads the selected packages' native externs, including uv, Ruff and ty. Its
+first-word suggestions delegate other commands to the previous completer,
+including Rex when selected.
+
+Try `lake bu`, `wrangler who`, `gwscli dr`, `claude doc`, `codex revi` or
+`sccache --show-s` followed by Tab. For commands without a suitable packaged
+script, [the shared word list](completions.nix) suggests common first
+arguments. It never invokes the tool to discover a project, provider or
+account. Flag availability can vary by project toolchain. New package pins
+should be checked for native support before extending the fallback list.
+
+Use `rgh PATTERN .` to include hidden files. Its [search preset](ripgrep-hidden)
+still respects ignore files, skips VCS metadata, environment files, common
+dependency directories and key files, and leaves symlinks unfollowed.
+Ordinary `rg` and its configuration are unchanged. These exclusions cannot
+identify all private material. Review matches before sharing.
+
+The interactive shells keep an existing `MANPAGER` and otherwise use
+`PAGER` or `less`. Bash adds history timestamps. Bash and Zsh let you
+check a history expansion before executing it. Zsh skips repeats during
+history search while keeping the original entries. In Fish, Alt-G inserts
+a commit hash from a local fuzzy picker if the key was free. It never
+executes the selected text.
+
+## Adoption and checks
+
+Home Manager installs complete startup files. Preview
 and back up existing startup files before adopting them, especially Bash's
 `.bash_profile` (which loads `.bashrc` for interactive login shells), Fish's
 `config.fish`, Zsh's `.zshrc`, the direnvrc and Atuin configuration. Nushell's
 config is `Library/Application Support/nushell/config.nu` on macOS and
 `.config/nushell/config.nu` on Linux. Its upstream initialization scripts and
-`setup` completions are generated from the selected packages at build time,
-not downloaded or regenerated at login. Bash, Fish and Zsh load `setup`
-completions when the command is available. Nushell's managed config targets
+`setup` completions are generated from the selected packages at build time.
+Nushell's managed config targets
 Nushell 0.117 or newer.
 
 Exclude any managed file through the consumer's conflict handling or Home
@@ -42,16 +77,20 @@ Manager's `workstation.excludedFiles`. Set `SETUP_SHELL_DISABLE=1` before
 starting a shell to skip interactive hooks for that session. Nushell parses
 declarations before it runs the guard, so aliases and commands may remain
 available. Use `nu -n` for a completely clean Nushell session.
-Restore backed-up startup files and remove the managed files to roll back;
-keep or remove history and other mutable state separately. Ubuntu Classic
+Restore backed-up startup files and remove the managed files to roll back.
+Manage history and other mutable state separately. Ubuntu Classic
 supplies Ubuntu and Ubuntu Mono fonts. `python3 shell/tests/smoke.py` exercises
-installed shells in disposable homes. Run `cargo build --locked` first and put
+installed shells in disposable homes. Add `--startup-only` to skip the
+interactive command tests. Run `cargo build --locked` first and put
 Bash, Zsh, Fish, Nushell, Git, fzf, Atuin, direnv, zoxide and Starship on PATH.
 `STARSHIP_TEST_BIN` can select a specific Starship binary. Run
 `nix build --no-link ".#checks.$(nix eval --impure --raw --expr builtins.currentSystem).shells"`
-to verify the generated scripts with the pinned package set.
+to verify the generated scripts with the pinned package set. This check
+uses fake client commands, verifies noninteractive silence, and compares
+all four shells against the same hidden-file fixture. To test Tab yourself,
+inspect the line and use Ctrl-C to clear it without running the command.
 
-References: [Atuin configuration](https://docs.atuin.sh/18.24/configuration/config/),
+See [Atuin configuration](https://docs.atuin.sh/18.24/configuration/config/),
 [direnv shell hooks](https://github.com/direnv/direnv/blob/master/docs/hook.md),
 [Nushell direnv integration](https://www.nushell.sh/cookbook/direnv.html), and
 [zoxide setup](https://github.com/ajeetdsouza/zoxide#installation).

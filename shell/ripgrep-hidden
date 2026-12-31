@@ -1,0 +1,12 @@
+--hidden
+--no-follow
+--glob=!.git
+--glob=!.hg
+--glob=!.svn
+--glob=!.direnv
+--glob=!.venv
+--glob=!node_modules
+--glob=!.env
+--glob=!.env.*
+--glob=!*.pem
+--glob=!*.key

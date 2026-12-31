@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise managed startup files in disposable homes with locally installed tools."""
+import argparse
 import os
 from pathlib import Path
 import shutil
@@ -7,6 +8,9 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser()
+parser.add_argument("--startup-only", action="store_true", help="Skip interactive PTY commands")
+options = parser.parse_args()
 
 def run(args, env, *, input=None):
     p = subprocess.run(args, env=env, input=input, text=True, capture_output=True)
@@ -20,9 +24,12 @@ with tempfile.TemporaryDirectory(prefix="shell-smoke-") as directory:
     config.mkdir()
     (config / "fish").mkdir()
     (config / "atuin").mkdir()
+    (config / "ripgrep").mkdir()
+    shutil.copy(ROOT / "ripgrep-hidden", config / "ripgrep/hidden")
     shutil.copy(ROOT / "config.fish", config / "fish/config.fish")
     shutil.copy(ROOT / "atuin.toml", config / "atuin/config.toml")
     shutil.copy(ROOT / "bashrc", home / ".bashrc")
+    shutil.copy(ROOT / "inputrc", home / ".inputrc")
     shutil.copy(ROOT / "zshrc", home / ".zshrc")
     (home / ".bash_profile").write_text('case $- in *i*) [ ! -r "$HOME/.bashrc" ] || . "$HOME/.bashrc" ;; esac\n')
     # Start inside the sandbox so direnv sees no real project. In particular
@@ -37,6 +44,16 @@ with tempfile.TemporaryDirectory(prefix="shell-smoke-") as directory:
                ZDOTDIR=str(home), VIRTUAL_ENV=str(home / "venv"), TERM="dumb")
     if os.environ.get("STARSHIP_TEST_BIN"):
         env["PATH"] = str(Path(os.environ["STARSHIP_TEST_BIN"]).parent) + os.pathsep + env["PATH"]
+    # Some system Bash startup files rebuild PATH from the account profile
+    # before reading --rcfile. Make that profile the same disposable fixture.
+    fakebin = home / ".nix-profile/bin"
+    fakebin.mkdir(parents=True)
+    for tool in ("bash", "zsh", "fish", "nu", "git", "starship", "fzf", "atuin",
+                 "direnv", "zoxide", "rg"):
+        target = shutil.which(tool, path=env["PATH"])
+        if target:
+            (fakebin / tool).symlink_to(target)
+    env["PATH"] = str(fakebin) + os.pathsep + env["PATH"]
     for shell, args in [("bash", ["bash", "--noprofile", "--rcfile", str(home / ".bashrc"), "-c", "true"]),
                         ("zsh", ["zsh", "-c", "true"]), ("fish", ["fish", "-c", "true"])]:
         p = run(args, env)
@@ -80,19 +97,18 @@ with tempfile.TemporaryDirectory(prefix="shell-smoke-") as directory:
 
     p = run(["nu", "-n", "-i", "-c", 'print (which y | is-empty)'], disabled)
     assert p.stdout.strip() == "true", p.stdout
+    if options.startup_only:
+        raise SystemExit(0)
     # Exercise real line editors on a PTY. Kill every child even on failure.
     import pty
     import select
     import signal
     import time
-    fakebin = home / "bin"
-    fakebin.mkdir()
     destination = home / "y-destination"
     destination.mkdir()
     (fakebin / "yazi").write_text('#!/bin/sh\nfor arg do case "$arg" in --cwd-file=*) printf %s "$TEST_YAZI_TARGET" > "${arg#--cwd-file=}";; esac; done\n')
     (fakebin / "yazi").chmod(0o755)
     env["TEST_YAZI_TARGET"] = str(destination)
-    env["PATH"] = str(fakebin) + os.pathsep + env["PATH"]
     env["TERM"] = "dumb"
     env["PATH"] = str(ROOT.parent / "target/debug") + os.pathsep + env["PATH"]
     for name, command in [("bash", ["bash", "--noprofile", "--rcfile", str(home / ".bashrc"), "-i"]),

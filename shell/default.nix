@@ -1,6 +1,7 @@
-{ pkgs, rexPackage ? null, ... }:
+{ pkgs, rexPackage ? null, tools ? [], ... }:
 let
   setup = import ../nix/cli.nix { inherit pkgs; };
+  completions = import ./completions.nix { inherit pkgs tools; };
   withRex = pkgs.lib.optionalString (rexPackage != null);
   # Generate on the target so startup needs neither a server nor network access.
   rexInit = pkgs.runCommandLocal "workstation-rex-completions" {} ''
@@ -12,7 +13,8 @@ let
       test -s "$out/rex.$shell"
     done
   '';
-  # Nushell resolves `source` while parsing, so generate these at build time.
+  # Nushell resolves source paths while parsing. Generate Setup's other
+  # scripts here too, without invoking an arbitrary PATH entry on login.
   nuInit = pkgs.runCommandLocal "workstation-nushell-init" {
     nativeBuildInputs = with pkgs; [ starship atuin zoxide fzf setup ];
   } ''
@@ -25,6 +27,10 @@ let
     zoxide init nushell > "$out/zoxide.nu"
     fzf --nushell > "$out/fzf.nu"
     setup completions nushell > "$out/setup.nu"
+    for shell in bash zsh fish; do
+      setup completions "$shell" > "$out/setup.$shell"
+      test -s "$out/setup.$shell"
+    done
   '';
   nuConfig = if pkgs.stdenv.hostPlatform.isDarwin
     then "Library/Application Support/nushell/config.nu"
@@ -37,20 +43,32 @@ in {
     tree direnv nix-direnv yazi file less unzip zip ubuntu-classic
   ];
   files = {
+    ".inputrc" = builtins.readFile ./inputrc;
     ".config/starship.toml" = builtins.readFile ./starship.toml;
     ".config/atuin/config.toml" = builtins.readFile ./atuin.toml;
+    ".config/ripgrep/hidden" = builtins.readFile ./ripgrep-hidden;
     ".config/direnv/direnvrc" = ''
       source ${pkgs.nix-direnv}/share/nix-direnv/direnvrc
     '';
-    ".config/fish/config.fish" = builtins.readFile ./config.fish + withRex ''
+    ".config/fish/config.fish" = builtins.readFile ./config.fish + ''
       if status is-interactive; and test "$SETUP_SHELL_DISABLE" != 1
-          source ${rexInit}/rex.fish
+          # Autoload on Tab. Sourcing a Cobra script during startup can
+          # trigger Fish's built-in generator for the same command.
+          contains -- ${nuInit} $fish_complete_path; or set -gp fish_complete_path ${nuInit}
+          ${withRex ''
+            if test -r ${rexInit}/rex.fish; and not contains -- ${rexInit} $fish_complete_path
+                set -gp fish_complete_path ${rexInit}
+            end
+          ''}
+          ${completions.fish}
       end
     '';
     ".bashrc" = builtins.readFile ./bashrc + ''
       if (( BASH_VERSINFO[0] >= 4 )); then
         . ${pkgs.bash-completion}/share/bash-completion/bash_completion
       fi
+      source ${nuInit}/setup.bash
+      ${completions.bash}
     '' + withRex ''
       source ${rexInit}/rex.bash
     '';
@@ -58,7 +76,10 @@ in {
       # Bash reads this instead of .bashrc for login shells.
       case $- in *i*) [ ! -r "$HOME/.bashrc" ] || . "$HOME/.bashrc" ;; esac
     '';
-    ".zshrc" = builtins.readFile ./zshrc + withRex ''
+    ".zshrc" = builtins.readFile ./zshrc + ''
+      source ${nuInit}/setup.zsh
+      ${completions.zsh}
+    '' + withRex ''
       source ${rexInit}/rex.zsh
     '' + ''
       source ${pkgs.zsh-fzf-tab}/share/fzf-tab/fzf-tab.plugin.zsh
@@ -77,6 +98,6 @@ in {
       source ${nuInit}/setup.nu
     '' + withRex ''
       source ${rexInit}/rex.nu
-    '' + builtins.readFile ./config.nu;
+    '' + completions.nu + builtins.readFile ./config.nu;
   };
 }

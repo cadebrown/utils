@@ -14,20 +14,56 @@ Direct use works with `import ./development { inherit pkgs; enable = [ "web" ]; 
 
 ## First use
 
-- **Python** provides one interactive Python with IPython, JupyterLab, NumPy, SciPy, SymPy, pandas, Polars, Arrow, plotting, scikit-learn, JAX, PyTorch and the libraries in [python.nix](python.nix). Use [uv](https://docs.astral.sh/uv/concepts/projects/sync/) for project environments, for example `uv sync --locked` and `uv run --locked pytest`. Use `ruff check`, `ruff format` and `ty check` at the project root. For editors use `ruff server` for linting and `ty server` for types.
-- **Rust** uses rustup proxies so each checkout can select its own compiler. On a fresh installation run `rustup toolchain install stable --profile minimal --component rust-analyzer,rust-src,rustfmt,clippy,llvm-tools-preview` and choose `rustup default stable` if needed. In a pinned project check `rustup show active-toolchain` and add any missing components to that toolchain. Run `cargo nextest run` and `cargo test --doc` for library doctests. See the [working Rust CLI and TUI](../templates/rust/README.md). The optional `rustExtras` group adds API, compatibility, mutation and cross-build tools.
+- **Python** provides [91 direct dependencies in eight groups](python/README.md) for scripting, notebooks, science, graphics and machine learning. The guide covers isolated checks, Jupyter kernel selection and the separate MLX interpreter. Use [uv](https://docs.astral.sh/uv/concepts/projects/sync/) for project environments, for example `uv sync --locked` and `uv run --locked pytest`. Use `ruff check`, `ruff format` and `ty check` at the project root. For editors use `ruff server` for linting and `ty server` for types.
+- **Rust** uses the Nix-provided Rustup proxies and a [pinned compiler, components and targets](rust-toolchain.nix). Check `rustup show active-toolchain` in the project. Run `cargo nextest run` and `cargo test --doc` for library doctests. See the [Rust CLI and TUI](../templates/rust/README.md). The optional `rustExtras` group adds API, compatibility, mutation and cross-build tools.
 - **Web** provides [Node 26 LTS](https://nodejs.org/en/about/previous-releases), pnpm, TypeScript, its language server, Biome, Vite and Wrangler. Use `pnpm install --frozen-lockfile`, then `pnpm exec vite` or `pnpm exec wrangler dev` for project versions. The standalone Vite package is `vitejs` in Nixpkgs. Add `webExtras` for Bun and Deno.
 - **Native** selects one LLVM family for Clang, clangd, LLD, LLDB, LLVM and MLIR. Use a fresh build directory with `cmake -S . -B build-llvm -G Ninja --toolchain "$HOME/.config/setup/toolchains/llvm.cmake"`, then `cmake --build build-llvm`. This opts into compile commands and LLVM/MLIR CMake discovery per build. Samply records profiles. Linux adds GDB, perf, strace, heaptrack and mold. Kernel permissions determine which counters are available.
 - **Go, Zig, Java and Lua** use groups `go`, `zig`, `java` and `lua` with gopls, ZLS, Eclipse JDT LS and lua-language-server. The Java group includes JDK 25, Maven and Gradle. Prefer a repository's own build wrapper.
 - **Swift** relies on Apple's developer tools on macOS. Check `xcrun --find swift` and `xcrun --find sourcekit-lsp`. Linux exposes the Swift and SourceKit commands from a separate toolchain so its bundled Clang and LLDB stay private.
-- **R and Julia** use groups `r` and `julia`. Start the R server with `R --vanilla --slave -e 'languageserver::run()'`. Once, install [LanguageServer.jl](https://github.com/julia-vscode/LanguageServer.jl#installation-and-usage) with `julia --startup-file=no --project=@language-server -e 'using Pkg; Pkg.add("LanguageServer")'`. Point your editor at `julia-language-server`. Its dependencies live separately from the project.
+- **R and Julia** use groups `r` and `julia`. Start the R server with `R --vanilla --slave -e 'languageserver::run()'`. Point Julia editors at [julia-language-server](julia/README.md). Its Nix environment includes the server and matching dependencies. A clean account needs no package installation step.
+
+## Native builds
+
+Keep project presets authoritative. For an independent build, the LLVM toolchain selects the locked Clang, LLVM and MLIR paths. On macOS use `apple.cmake` from the same directory when an Apple SDK compiler is required. Use a separate build directory for each toolchain. Both files enable [ccache launchers](https://cmake.org/cmake/help/latest/variable/CMAKE_LANG_COMPILER_LAUNCHER.html) for Ninja and Make. Pass `-DCMAKE_C_COMPILER_LAUNCHER= -DCMAKE_CXX_COMPILER_LAUNCHER=` to disable them in a fresh build, or set `options.development.cacheNativeBuilds = false`. Inspect local hits with `ccache -s`. These files leave other projects' compiler choices alone.
+
+The [native group](native-libs/README.md) includes OpenMP, FFTW, GLFW, Cairo, Pango, Vulkan and OpenCL headers. Use `native-libs --check` to compile and run a scratch example. Prefix a command with `native-libs --` to put these libraries on its build paths, for example `native-libs -- pkg-config --modversion fftw3`. The application can choose its own runtime and graphics device.
+
+## First Rust toolchain
+
+The profile places its manifest in a dedicated directory outside your project tree. Review that file before running the networked install. Rustup may select the first installed toolchain as the default on an empty account.
+
+```sh
+(
+  cd "$HOME/.config/setup/toolchains/rust" || exit 1
+  cat rust-toolchain.toml
+  rustup toolchain install --no-self-update
+  rustup show active-toolchain
+  rustup target list --installed
+)
+```
+
+To choose the current preset as your account fallback, use `rustup default 1.101.0` after checking the manifest. [Project toolchain overrides](https://rust-lang.github.io/rustup/overrides.html) still take precedence. The default profile includes documentation, Clippy and rustfmt. The preset adds Rust sources, rust-analyzer, LLVM tools and target libraries for WebAssembly, Linux and Android. Cross-linking can also require a target SDK and linker. Set `options.development.rustToolchain` to override the exact channel, profile, components or targets. A Nix rollback restores the manifest. Select the prior Rustup default separately.
+
+For compiler work the separate `rust-nightly` directory pins a dated nightly with Miri, LLVM tools, Rust sources and the Cranelift backend. Install it from that directory using the same Rustup command after installing stable. Use the exact channel from its manifest with `cargo +nightly-2026-12-31 miri test` in a trusted scratch project. The first run prepares a sysroot and may download dependencies. Leave stable as the default. Set `options.development.rustNightly = null` to omit this manifest.
 
 ## Lean experiments
 
-The `lean` group installs Elan's Lean and Lake proxies and [lean-pad](lean-pad), also runnable directly with Elan and Git on PATH. For a shared scratch project, pick a published Lean release supported by Mathlib. Initialization downloads the project and [Mathlib cache](https://leanprover-community.github.io/install/project.html).
+The `lean` group keeps Elan's Lean and Lake proxies on PATH. Run
+`lean-workstation status` to inspect the registered default without starting
+a compiler. On a fresh account run `lean-workstation enroll` once, then
+`lean --version` outside any project. This links the compiler already in the
+Nix profile. A project’s `lean-toolchain` keeps precedence. To retain a
+different default, use `lean-workstation link` and invoke `lean +workstation`
+explicitly. See [registration and rollback](lean/README.md).
+
+For a shared Mathlib scratch project, pick a published release [supported by
+Mathlib](https://github.com/leanprover-community/mathlib4/blob/v4.37.1/lean-toolchain).
+[lean-pad](lean-pad) initializes the project on request. This can download a
+separately pinned compiler, dependencies and the
+[Mathlib cache](https://leanprover-community.github.io/install/project.html).
 
 ```sh
-lean-pad init leanprover/lean4:v4.30.0
+lean-pad init leanprover/lean4:v4.37.1
 printf 'import Mathlib\n#check Nat.Prime\n' | lean-pad --scratch
 printf '#check Nat.succ\n' | lean-pad
 ```

@@ -11,7 +11,9 @@ let
       runHook preInstall
       mkdir -p "$out/Applications" "$out/bin"
       cp -R ${pkgs.lib.escapeShellArg args.appName} "$out/Applications/"
-      makeWrapper "$out/Applications/${args.appName}/Contents/MacOS/${args.executable}" "$out/bin/${args.tool}"
+      executable="$out/Applications/${args.appName}/Contents/MacOS/${args.executable}"
+      test -x "$executable"
+      makeWrapper "$executable" "$out/bin/${args.tool}"
       runHook postInstall
     '';
     meta = args.meta // { mainProgram = args.tool; };
@@ -19,15 +21,15 @@ let
 
 in
 {
-  obs-studio = direct {
+  obs-studio = direct rec {
     name = "obs-studio";
-    version = "33.0.3";
+    version = "33.1.0";
     appName = "OBS.app";
     tool = "obs";
     executable = "OBS";
     image = pkgs.fetchurl {
-      url = "https://github.com/obsproject/obs-studio/releases/download/33.0.3/OBS-Studio-33.0.3-macOS-Apple.dmg";
-      hash = "sha256-kiEoc7b4TFQoUgPKw/hGWQrADfrXazEs8mYQD/Xt8Mg=";
+      url = "https://github.com/obsproject/obs-studio/releases/download/${version}/OBS-Studio-${version}-macOS-Apple.dmg";
+      hash = "sha256-yIH5Gbn15E9QIYKIKPUZ7n0I9KGzv4akLFSV8waqM6I=";
     };
     meta = {
       description = "Signed OBS Studio Apple silicon application";

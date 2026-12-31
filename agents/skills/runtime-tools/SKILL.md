@@ -13,6 +13,8 @@ When the setup profile is present, `setup tools --versions --json` lists selecte
 
 ## Match the question to an observation
 
+For terminal completion tests, use an isolated home and inert command fixtures. Inside the interactive shell, check that each command resolves to its fixture after startup files finish. Abort on a mismatch. Invoke completion without submitting a command. A temporary home alone cannot isolate macOS Keychain, app sign-ins or other operating system services. Never use a real account client as the fallback for a missing fixture.
+
 | Question | First useful check | What it leaves open |
 | --- | --- | --- |
 | Will this change compile for the target? | Run the project's configured build for that target and feature set. | A host build cannot cover a different architecture. |
