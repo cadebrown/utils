@@ -78,6 +78,22 @@ pkgs.runCommand "lean-workstation-check" {} ''
   lean-workstation enroll
   lean-workstation status
 
+  # A system-integrated home can expose bin/ through /etc/profiles even
+  # when it filters private share/ directories from that system path.
+  fresh integrated
+  export XDG_STATE_HOME="$HOME/test state"
+  hm="$XDG_STATE_HOME/home-manager/gcroots"
+  mkdir -p "$hm" generation
+  ln -s ${profile} generation/home-path
+  ln -s "$HOME/generation" "$hm/current-home"
+  export PATH="${profile}/bin:$PATH"
+  unlink .nix-profile
+  lean-workstation enroll
+  lean-workstation status
+  test "$(readlink "$slot")" = "$hm/current-home/home-path/share/lean-workstation/toolchain"
+  lean --version | grep -F '${workstation.version}'
+  unset XDG_STATE_HOME
+
   fresh existing
   elan toolchain link existing "$HOME/$target"
   elan default existing
