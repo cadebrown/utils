@@ -2,6 +2,15 @@
   pkgs,
   acceleration ? "cpu",
   fullDocs ? true,
+  mlxMacOSMajor ? 15,
+  rustToolchain ? {},
+  rustNightly ? {
+    channel = "nightly-2026-12-31";
+    profile = "minimal";
+    targets = [];
+    components = [ "rust-src" "miri" "llvm-tools-preview" "rustc-codegen-cranelift-preview" ];
+  },
+  cacheNativeBuilds ? true,
   enable ? [
     "python"
     "rust"
@@ -15,6 +24,8 @@
     "julia"
     "r"
     "lua"
+    "portable"
+    "expanded"
   ],
   ...
 }:
@@ -27,9 +38,20 @@ let
   compilerCache = if host.system == "aarch64-darwin" && pkgs.ccache.version == "4.14.4"
     then pkgs.ccache.override { stdenv = pkgs.llvmPackages_22.stdenv; }
     else pkgs.ccache;
+  # These settings apply only when a project opts into one of the profiles.
+  # A pre-existing cache entry or a -D argument always wins.
+  nativeDefaults = ''
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON CACHE BOOL "Write compile_commands.json")
+  '' + lib.optionalString cacheNativeBuilds ''
+    set(CMAKE_C_COMPILER_LAUNCHER "${compilerCache}/bin/ccache" CACHE STRING "Cache C compilation")
+    set(CMAKE_CXX_COMPILER_LAUNCHER "${compilerCache}/bin/ccache" CACHE STRING "Cache C++ compilation")
+  '';
   selected = name: builtins.elem name enable;
   cuda = acceleration == "cuda";
-  pythonEnv = import ./python.nix { inherit pkgs acceleration; };
+  pythonEnv = import ./python.nix {
+    inherit pkgs acceleration;
+    standaloneHubCli = selected "localML";
+  };
   python = pythonEnv.package;
   device = if acceleration == "metal" then "mps" else acceleration;
   probe = pkgs.writeText "check-torch-device.py" ''
@@ -52,7 +74,7 @@ let
     done
   '';
 
-  additions = import ./groups { inherit pkgs acceleration fullDocs; };
+  additions = import ./groups { inherit pkgs acceleration fullDocs mlxMacOSMajor; };
   baseGuides = import ../nix/guidebook.nix;
   groups = {
     python = [
@@ -69,6 +91,7 @@ let
     ];
     lean = [
       pkgs.elan
+      (import ./lean { inherit pkgs; })
       (pkgs.writeShellScriptBin "lean-pad" ''
         export PATH=${lib.makeBinPath [ pkgs.elan pkgs.git pkgs.coreutils ]}:"$PATH"
         ${builtins.readFile ./lean-pad}
@@ -81,6 +104,7 @@ let
     ];
     native = with pkgs; [
       cmake ninja meson pkg-config compilerCache neocmakelsp cppcheck asm-lsp
+      (import ./native-libs { inherit pkgs; inherit (additions.expanded) sdkInputs; })
       # llvm-config is split out of the main LLVM tools output.
       llvm.clang llvm.clang-tools llvm.llvm llvm.llvm.dev llvm.lld llvm.lldb llvm.mlir
       samply
@@ -104,13 +128,7 @@ let
         exec ${jdt-language-server}/bin/jdtls -data "$cache" "$@"
       '')
     ];
-    julia = [
-      pkgs.julia-bin
-      (pkgs.writeShellScriptBin "julia-language-server" ''
-        exec ${pkgs.julia-bin}/bin/julia --startup-file=no --project=@language-server \
-          -e 'using LanguageServer; runserver()' "$@"
-      '')
-    ];
+    julia = [ pkgs.julia-bin (import ./julia { inherit pkgs; }) ];
     r = [
       (pkgs.rWrapper.override {
         packages = with pkgs.rPackages; [ languageserver data_table ggplot2 dplyr ];
@@ -132,19 +150,30 @@ let
       packages = groups.${name};
       external = (additions.${name}.external or [])
         ++ lib.optional (name == "swift" && host.isDarwin) "Apple developer tools (Swift, SourceKit-LSP)"
-        ++ lib.optional (name == "rust") "rustup toolchain and rust-analyzer component"
-        ++ lib.optional (name == "lean") "Elan toolchain and project-local Mathlib cache"
-        ++ lib.optional (name == "julia") "LanguageServer.jl in a dedicated Julia environment"
+        ++ lib.optional (name == "rust") "Install the pinned toolchain from ~/.config/setup/toolchains/rust with Rustup on demand."
+        ++ lib.optional (name == "lean") "Run lean-workstation enroll once on a fresh account. Project pins and the Mathlib cache stay separate."
         ++ lib.optional (name == "languageTools") "Terraform or OpenTofu for project-specific features"
         ++ lib.optional (name == "native" && cuda) "NVIDIA driver compatible with the selected CUDA runtime";
     });
-  files = lib.optionalAttrs (selected "native") {
+  files = lib.optionalAttrs (selected "rust") {
+    ".config/setup/toolchains/rust/rust-toolchain.toml" =
+      import ./rust-toolchain.nix (rustToolchain // { system = host.system; });
+  } // lib.optionalAttrs (selected "rust" && rustNightly != null) {
+    ".config/setup/toolchains/rust-nightly/rust-toolchain.toml" =
+      import ./rust-toolchain.nix (rustNightly // { system = host.system; });
+  } // lib.optionalAttrs (selected "native") {
     ".config/setup/toolchains/llvm.cmake" = ''
       set(CMAKE_C_COMPILER "${llvm.clang}/bin/clang")
       set(CMAKE_CXX_COMPILER "${llvm.clang}/bin/clang++")
-      set(CMAKE_EXPORT_COMPILE_COMMANDS ON CACHE BOOL "Write compile_commands.json")
+      ${nativeDefaults}
       set(LLVM_DIR "${llvm.llvm.dev}/lib/cmake/llvm" CACHE PATH "LLVM package")
       set(MLIR_DIR "${llvm.mlir.dev}/lib/cmake/mlir" CACHE PATH "MLIR package")
+    '';
+  } // lib.optionalAttrs (selected "native" && host.isDarwin) {
+    ".config/setup/toolchains/apple.cmake" = ''
+      set(CMAKE_C_COMPILER "/usr/bin/clang")
+      set(CMAKE_CXX_COMPILER "/usr/bin/clang++")
+      ${nativeDefaults}
     '';
   };
 in

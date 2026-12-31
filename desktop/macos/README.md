@@ -27,6 +27,39 @@ The managed file is `~/.config/ghostty/config.ghostty`. Check [Ghostty’s load 
 
 The workstation preset includes LinearMouse. Its [configuration reader](https://github.com/linearmouse/linearmouse/blob/v0.13.0/LinearMouse/State/ConfigurationState.swift) prefers a file already present at `~/Library/Application Support/linearmouse/linearmouse.json` and otherwise uses `~/.config/linearmouse/linearmouse.json`. With the app closed, review `setup settings diff --app linearmouse`. The general mouse scheme sits before device-specific overrides, preserves trackpad schemes, disables acceleration and sets both steps to 24 px. Test direction and speed with each device.
 
+### Per-device settings
+
+Add `options.desktop.macos.pointerSchemes` to the private host profile.
+The renderer appends these [LinearMouse 0.13 rules](https://schema.linearmouse.app/0.13.0)
+after the general mouse rule, in the listed order. A hardware-specific mouse
+rule needs a vendor ID, product ID or product name. Trackpad rules can
+match the whole category. Do not put serial numbers in Nix.
+
+```nix
+{
+  linearMouse = true;
+  mouseWheelPixels = 40;
+  pointerSchemes = [
+    {
+      "if".device = { category = "mouse"; vendorID = "0xABCD"; productID = 123; };
+      scrolling.distance.horizontal = "32px";
+    }
+    {
+      "if".device.category = "trackpad";
+      pointer = { speed = 0.55; disableAcceleration = false; };
+      scrolling.reverse.vertical = false;
+    }
+  ];
+}
+```
+
+The vertical step above remains 40 px for the specified mouse. Setting
+`disableAcceleration = true` also disables the effect of saved pointer
+speed and acceleration values. With custom schemes, the settings review
+compares the entire ordered list. Review existing local rules before
+adopting it. See [display routing](omni-policy.md#display-routing) for
+moving the pointer between screens.
+
 ## Finder and screenshots
 
 The [workstation preset](../../docs/desktop.md) adds [explicit capture commands](capture/README.md) for the native macOS interface. Its Home Manager module creates the destination at activation. The standalone template below only declares preferences.

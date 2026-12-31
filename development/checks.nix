@@ -14,9 +14,15 @@ assert fails { acceleration = "guess"; };
 assert fails { acceleration = if pkgs.stdenv.hostPlatform.isLinux then "metal" else "cuda"; };
 assert fails { enable = [ "typo" ]; };
 assert (subset [ ]).packages == [ ];
-assert (subset [ "rust" ]).files == { };
+assert (subset [ "rust" ]).files ? ".config/setup/toolchains/rust/rust-toolchain.toml";
+assert !((subset [ "lean" ]).files ? ".config/setup/toolchains/rust/rust-toolchain.toml");
+assert builtins.elem "miri" (builtins.fromTOML
+  (subset [ "rust" ]).files.".config/setup/toolchains/rust-nightly/rust-toolchain.toml").toolchain.components;
+assert !((import ./. { inherit pkgs; enable = [ "rust" ]; rustNightly = null; }).files
+  ? ".config/setup/toolchains/rust-nightly/rust-toolchain.toml");
 assert (subset [ "lean" "lean" ]).packages == (subset [ "lean" ]).packages;
 assert (subset [ "native" ]).files ? ".config/setup/toolchains/llvm.cmake";
+assert ((subset [ "native" ]).files ? ".config/setup/toolchains/apple.cmake") == pkgs.stdenv.hostPlatform.isDarwin;
 {
   # For evaluation-only CI, force complete derivations without building them.
   manifest = map (p: p.drvPath) (
@@ -29,8 +35,8 @@ assert (subset [ "native" ]).files ? ".config/setup/toolchains/llvm.cmake";
     mkdir "$HOME"
     cd "$HOME"
     export PATH=${binaries}/bin:"$PATH"
-    for command in python uv ruff ty rustup rust-analyzer lake lean-pad node pnpm \
-      tsc vite wrangler clangd lldb llvm-config mlir-opt go gopls zig zls java \
+    for command in python uv ruff ty rustup rust-analyzer lake lean-pad lean-workstation node pnpm \
+      tsc vite wrangler clangd lldb llvm-config mlir-opt native-libs go gopls zig zls java \
       julia julia-language-server Rscript lua lua-language-server \
       ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux "swift swift-build sourcekit-lsp"} \
       ${pkgs.lib.optionalString (acceleration == "cuda") "nvcc cuda-gdb"}; do

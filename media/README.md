@@ -4,6 +4,14 @@ Use `import ./media { inherit pkgs; }` for the package list and managed skill fi
 
 On Apple silicon, Nix installs the official Blender app and runs `bin/blender` through a wrapper that starts the same bundle. Its own Python modules, signed libraries and Metal resources travel together. Linux keeps the Blender package from nixpkgs. To update the Mac pin, verify the arm64 disk image against the [release checksums](https://mirrors.dotsrc.org/blender/release/Blender5.3/blender-5.3.1.sha256), update the version and hash together, then verify the installed bundle with `codesign --verify --deep --strict` and run the media test below.
 
+## Recording and audio editor versions
+
+The creative group selects [OBS Studio 33.1.0](https://github.com/obsproject/obs-studio/releases/tag/33.1.0) and the media group selects [Audacity 4.0.2](https://github.com/audacity/audacity/releases/tag/Audacity-4.0.2). Apple silicon uses the [signed vendor images](../development/groups/studio/signed-media.md). On x86-64 Linux, [the source overrides](../development/groups/studio/linux-media.nix) keep Nixpkgs’ compiler and codec choices. Each override drops out when the pinned channel reaches that version or a newer one. Other platforms keep their channel packages.
+
+Both Linux builds use the same [MIT-licensed Steinberg VST3 SDK](https://github.com/steinbergmedia/vst3sdk/blob/v3.8.0_build_66/LICENSE.txt). Audacity uses the system LV2 libraries. After an upgrade, check the OBS plugin directory and test a disposable recording and an Audacity project on a copy before opening saved work. Confirm device permissions and plugin compatibility separately. Restore the previous generation if either workflow regresses.
+
+For local inference alongside media tools, the optional `localML` group uses [MLX Metal wheels selected for the target Mac](../development/groups/studio/mlx.md). Its Python environment and model files stay separate from Blender’s bundled interpreter.
+
 ## Pick the working format
 
 | Job | Starting point | What to keep |
@@ -50,5 +58,7 @@ pdftoppm -f 1 -singlefile -png -scale-to 1200 searchable.pdf proof
 Compare page counts, orientation and a sample of extracted names and numbers with the scan.
 
 ## Standalone checks
+
+Use `nix eval --offline --impure --json --file media/test-pins.nix` from the checkout root with the locked input cached. This checks the Mac and Linux release selections, the editor opt-out, the Linux time-stretching dependency and the MLX wheel matrix. It does not build or launch any applications.
 
 From the checkout root, run `sh media/test.sh` with Blender, Python 3, FFmpeg and FFprobe. Set `BLENDER_BIN` if needed. It creates a sample scene, rejects inventory overwrite, renders through Cycles, checks input preservation and verifies a four-frame H.264 review copy with a silent stereo AAC track. Run `sh media/test-documents.sh` with Typst, Ghostscript and Tesseract's English model for PDF-to-text verification. Both work in disposable directories. Neither exercises a GUI, live MCP nor GPU acceleration.

@@ -16,6 +16,66 @@ The Nix profile renders templates under `~/.config/setup/templates`. Compare a s
 - [extensions.json](extensions.json) lists one explicit reason for every extension. `setup extensions apply` uses [the VS Code CLI](https://code.visualstudio.com/docs/configure/command-line). An optional `nixVersion` string pins an entry to the Nix extension set. Diff reports the installed and desired versions. Apply never installs pinned entries and refuses all installs if any pin is missing or mismatched; use the Nix set to reconcile them. Unpinned entries retain the Marketplace install behavior. It refreshes the inventory after installation and reports failures. No removals, forced updates or remote server changes. Use the Extensions panel for disabling or removing an extension. Check the publisher before approving a new dependency.
 - [Openers](openers/README.md) controls desktop file associations separately. An installed language extension cannot redirect a Finder double-click.
 
+## Share settings across VS Code, Cursor and Antigravity
+
+Put common JSON preferences in `options.editors.sharedSettings`. Use `settingsByEditor.vscode`, `.cursor` or `.antigravity` for differences. The editor preset applies first, followed by shared settings and the individual editor’s overrides. Objects merge recursively. Arrays and scalar values replace the previous value. Quote dotted keys so the editor sees the literal setting name.
+
+```nix
+options.editors = {
+  workstation = true;
+  sharedSettings = {
+    "editor.rulers" = [ 80 120 ];
+    "[python]"."editor.formatOnSave" = true;
+  };
+  settingsByEditor.cursor."editor.rulers" = [ 90 ];
+  settingsByEditor.vscode."files.associations"."*.demo" = "plaintext";
+
+  # Declare only providers available in each fork’s own profile.
+  forkExtensions.cursor = [ "enkia.tokyo-night" "charliermarsh.ruff" ];
+  forkExtensions.antigravity = [ "llvm-vs-code-extensions.vscode-clangd" ];
+};
+```
+
+All three editors use the configured monospace font (Ubuntu Mono by default). In this example Cursor gets a single ruler at 90 and keeps its Python navigation provider. VS Code retains the built-in file associations alongside `*.demo`. Keep workspace trust, untrusted file opening, tool approvals and automatic updates out of the overlays. Use the dedicated `untrustedFiles`, `trusted` and `autoApproveTools` options for policy. Nix templates are readable in the store. Never include account values, tokens or private paths.
+
+All three editors open a new untitled file at startup, use zoom level one and prefer the first suggestion. They recognize TypeScript and TSX without a third-party extension. VS Code and Antigravity wrap chat code blocks and hide the empty-editor hint. Cursor uses compact ungrouped conversations, wraps composer code and leaves YAML out of Cursor Tab completions. Override `settingsByEditor.cursor."cursor.cpp.disabledLanguages" = [];` to restore Tab suggestions for YAML.
+
+VS Code selects extension defaults from its catalog after group and exclusion filters. Each fork starts with an empty list. The following IDs select additional settings.
+
+| Extension | Settings supplied |
+| --- | --- |
+| `enkia.tokyo-night` | Apply the profile’s VS Code theme, Tokyo Night by default. |
+| `llvm-vs-code-extensions.vscode-clangd` | Use `clangd` on PATH, turn off its update check, and leave C++ and CUDA completions to the language server. Disable the Microsoft IntelliSense engine. |
+| `llvm-vs-code-extensions.vscode-mlir` | The workstation supplies absolute [MLIR, PDLL and TableGen server paths](https://mlir.llvm.org/docs/Tools/MLIRLSP/) from one LLVM package. |
+| `ms-vscode.cmake-tools` | Configure manually, skip configuration with a warm cache and keep the task runner commands pinned. Compiler paths, presets and arguments belong to each project. |
+| `platformio.platformio-ide` | Use the Nix PlatformIO Core and leave project platforms to the project. |
+| `rust-lang.rust-analyzer` | Follow the project toolchain through the `rust-analyzer` executable. |
+| `leanprover.lean4` | Ask before installing a requested Lean toolchain. |
+| `jnoortheen.nix-ide` | Enable nixd with nixfmt. |
+| `james-yu.latex-workshop` | Build explicitly. |
+| `ms-python.vscode-python-envs` | Prefer uv and [leave terminal activation manual](https://code.visualstudio.com/docs/python/settings-reference). With only the Python extension, use its older activation switch. |
+| `astral-sh.ty` | Use ty from the environment and disable the Microsoft Python language server. |
+| `charliermarsh.ruff` | Enable Ruff from the environment, select the Python formatter and organize imports on explicit save. |
+| `redhat.vscode-yaml` | Format YAML and Compose with the same provider. Compose uses two spaces and suggests keys in strings. The GitHub Actions language override also needs the workflow extension. |
+| `astro-build.astro-vscode` | Enable content IntelliSense for projects that support it. |
+| `anthropic.claude-code` | Prefer the sidebar. Account access and permission prompts remain separate. |
+| `donjayamanne.githistory` | Compare commit details side by side in trusted workspaces. |
+| `ltex-plus.vscode-ltex-plus` | Use Nix’s local LanguageTool server for writing and research in trusted workspaces. |
+
+For each declared fork, inspect `~/.config/setup/templates/<fork>-extension-requirements.json` and compare its IDs with the enabled extensions in that editor’s profile **before applying**. This list declares dependencies. It does not install or check extensions. On a fresh machine, supply missing providers through a supported channel for the fork or remove the IDs and rebuild. Check vendor-specific language providers separately. A VS Code extension setting cannot control every alternative implementation.
+
+The C++ preset treats `.h` files as C++. For a C-only project, set `"files.associations": { "*.h": "c" }` in its workspace. MLIR extension 0.0.15 looks up relative server names inside the workspace, so the workstation uses absolute Nix paths. On an SSH remote, check the remote extension host has its own matching toolchain. An absolute path from another operating system may be unusable there.
+
+For Python, use the project interpreter and check the ty and Ruff output channels to verify which executables the extensions resolved. [Ruff](https://docs.astral.sh/ruff/editors/settings/) handles formatting and imports. ty provides navigation and auto-import completion. Neither editor needs a global interpreter path. The preset leaves format-on-type to the project.
+
+Preview with `setup settings diff --app vscode --app cursor --app antigravity`. A newly managed key that disagrees with an existing user choice needs review. Resolve differences in the owning profile and preview again. To undo an applied change use `setup settings rollback` while its receipt is current.
+
+## History, writing and video previews
+
+VS Code’s Everyday group includes [Git History](https://marketplace.visualstudio.com/items?itemName=donjayamanne.githistory). The Mathematics group includes [LTeX+](https://marketplace.visualstudio.com/items?itemName=ltex-plus.vscode-ltex-plus). The workstation profile supplies [the server root](https://ltex-plus.github.io/ltex-plus/settings.html#ltexltex-lspath) through Nix so the extension does not need to download it into the immutable extension directory. Keep the HTTP server setting empty for local checks. The preset disables both extensions in [Restricted Mode](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust). Leave Workspace Trust enabled, and review an unfamiliar folder before trusting it.
+
+Use `options.editors.exclude = [ "donjayamanne.githistory" "ltex-plus.vscode-ltex-plus" ];` to omit both from VS Code. The profile drops the server package when no selected editor needs it. See the [version and license notes](extra-extensions.md) for release dates, MP4 support and fork limitations.
+
 ## Optional 1Password integration
 
 Select the [official 1Password extension](https://marketplace.visualstudio.com/items?itemName=1Password.op-vscode) on workstations that have the [desktop app and CLI integration](https://developer.1password.com/docs/vscode/). Leave it off on other hosts. The extension runs in the local VS Code UI, including when editing over Remote SSH.

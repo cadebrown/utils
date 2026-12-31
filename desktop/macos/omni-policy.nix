@@ -1,5 +1,5 @@
 # Portable workstation behavior for OmniWM 0.9.5. The caller supplies its color.
-{ accent }:
+{ accent, displayArrangements ? [] }:
 ''
   general = { defaultLayoutType = "niri", hotkeysEnabled = true, ipcEnabled = true,
     animationsEnabled = false, animationSpeed = 1.0, updateChecksEnabled = false,
@@ -9,7 +9,7 @@
     crossesMonitorAtEdge = false, moveCrossesMonitorAtEdge = false,
     followsWindowToMonitor = true, moveMouseToFocusedWindow = false,
     edgeNavigationInterval = 1.5, lockModifier = "off" },
-  mouseWarp = { enabled = true, constrainToArrangement = false, margin = 1 },
+  ${import ./omni-routing.nix displayArrangements}mouseWarp = { enabled = true, constrainToArrangement = false, margin = 1 },
   gaps = { size = 8.0, fullscreenUsesOuterGaps = false,
     outer = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 } },
   clipboard = { historyEnabled = false },

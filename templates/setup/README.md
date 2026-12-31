@@ -8,6 +8,10 @@ Keep operating-system inputs under `systems/`, service definitions under `infra/
 
 For a new revision, review the public change and tests and update the submodule pointer deliberately. The export uses committed files even when your working files differ. Run the isolated regression test from the public checkout with `python3 templates/setup/test_export.py`.
 
+## Start with shared preferences
+
+The example starts with a small package list. For a larger selection see the [full profile](../../docs/profile.md#share-defaults-and-override-one-value). In the exported tree use `import ./utils/nix/workstation-defaults.nix` for the defaults and `import ./utils/nix/profile.nix` to render the merged choices. Combine the defaults, role and local machine settings with `nixpkgs.lib.recursiveUpdate`. Keep the receipt fields from `source.json`. Select the necessary software licenses and actual hardware locally. No host needs to read another setup repository.
+
 ## Agent previews
 
 After committing the example and its pinned submodule, use

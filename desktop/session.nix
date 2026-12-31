@@ -28,7 +28,10 @@ let
     text = builtins.readFile ./linux/capture;
   };
   macPackages = with pkgs; [
-    raycast alt-tab-macos linearmouse stats qlmarkdown syntax-highlight
+    raycast alt-tab-macos linearmouse qlmarkdown syntax-highlight
+    (if pkgs.stdenv.hostPlatform.system == "aarch64-darwin" && (macos.signedStats or (macos.managedApps or false))
+      then import ./macos/managed-apps/stats.nix { inherit pkgs; }
+      else stats)
     (import ./macos/permissions { inherit pkgs; })
     (import ./macos/app-origins {
       inherit pkgs;

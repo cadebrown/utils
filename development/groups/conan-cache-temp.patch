@@ -1,0 +1,13 @@
+--- a/conan/api/subapi/cache.py
++++ b/conan/api/subapi/cache.py
+@@ -391,5 +391,5 @@
+-        pkglist_path = os.path.join(tempfile.gettempdir(), "pkglist.json")
+-        save(pkglist_path, serialized)
+-        tar_files["pkglist.json"] = pkglist_path
+-        compress_files(tar_files, tgz_name, os.path.dirname(path), compresslevel, recursive=True)
+-        remove(pkglist_path)
++        with tempfile.TemporaryDirectory() as scratch:
++            pkglist_path = os.path.join(scratch, "pkglist.json")
++            save(pkglist_path, serialized)
++            tar_files["pkglist.json"] = pkglist_path
++            compress_files(tar_files, tgz_name, os.path.dirname(path), compresslevel, recursive=True)

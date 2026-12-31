@@ -16,15 +16,41 @@ case "${1-}" in
     init)
         [ "$#" -eq 2 ] || usage
         case "$2" in
-            leanprover/lean4:v[0-9]*) ;;
+            leanprover/lean4:v*) version=${2#leanprover/lean4:v} ;;
             *) usage ;;
         esac
+        # Check the release identifier before creating a directory or
+        # asking Elan for a download. Release candidates use vX.Y.Z-rcN.
+        case "$version" in
+            *-rc*)
+                case "${version##*-rc}" in ''|*[!0-9]*) usage ;; esac
+                version=${version%-rc*}
+                ;;
+        esac
+        case "$version" in
+            .*|*.|*..*|*.*.*.*|*[!0-9.]*) usage ;;
+            *.*.*) ;;
+            *) usage ;;
+        esac
+        umask 077
         mkdir -p "$(dirname "$scratch")"
         # Creation must fail on an existing project, even a partially initialized one.
         mkdir "$scratch"
+        # An interrupted toolchain download can leave an empty directory.
+        # Only clean up the directory we created, and only while empty.
+        trap 'rmdir "$scratch" 2>/dev/null || :' EXIT
+        (
+            cd "$scratch"
+            # Mathlib's post-update hook would run the same cache pass.
+            MATHLIB_NO_CACHE_ON_UPDATE=1 lake "+$2" init Scratch math-lax
+        )
+        trap - EXIT
         cd "$scratch"
-        lake "+$2" init Scratch math-lax
-        lake exe cache get
+        lake "+$2" exe cache get || {
+            result=$?
+            echo "Scratch project kept at $scratch. Retry lake +$2 exe cache get there." >&2
+            exit "$result"
+        }
         exit 0
         ;;
     --scratch) [ "$#" -eq 1 ] || usage ;;

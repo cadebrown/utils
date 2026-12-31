@@ -4,6 +4,10 @@ Import `default.nix` with `{ inherit pkgs; }` to obtain the btop package and hom
 
 The module takes `acceleration = "cuda"` to select NVML and the first GPU box together. Set `mounts` to a list of mount paths and `gpuLabel` to a short display name. The host selects these independently. Verify the mount list and idle behavior on the machine before relying on them.
 
+The full workstation sets `extras = true`. Run `glances` for a local interactive overview. On CUDA Linux, use `nvitop` to inspect each GPU and `nvisel` for device selection. These packages install commands only. No network listener or monitoring daemon starts with this profile.
+
+On macOS the same selection supplies the [upstream macprof command](https://github.com/Mic92/dotfiles/tree/ef5bfe0c639c9d025f78bc8bd4599d8598b5e565/pkgs/macprof) from the revision pinned for its skill. Check `macprof --help` for output formats. Sample only the intended local process. Stack traces and paths can contain private data. A wall-clock sample can include waiting threads.
+
 ## Local cooling readings
 
 `ipmi-sensors.jq` translates a local `ipmitool sensor list` stream into Prometheus text format. For example, use this on a Linux host with a working local IPMI device and appropriate read permissions.

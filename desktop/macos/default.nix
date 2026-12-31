@@ -5,6 +5,7 @@
   theme ? import ../theme.nix {},
   interactiveShell ? null,
   linearMouse ? false,
+  pointerSchemes ? [],
   mouseWheelPixels ? 24,
   finderFavorites ? [ "~/Downloads" "~/Documents" "/Applications" ],
   screenshotDirectory ? null,
@@ -19,6 +20,8 @@ let
 in
 assert builtins.isInt mouseWheelPixels && mouseWheelPixels > 0
   || throw "mouseWheelPixels must be a positive integer";
+assert (pointerSchemes == [] || linearMouse) && (import ./pointer-schemes.nix pointerSchemes)
+  || throw "pointerSchemes requires linearMouse and valid device-specific pointer or scroll settings";
 assert builtins.isList finderFavorites && builtins.all folder finderFavorites
   || throw "finderFavorites requires a list of absolute or ~/ folder names without control characters or dot segments";
 assert screenshotDirectory == null || folder screenshotDirectory
@@ -53,7 +56,7 @@ assert screenshotDirectory == null || folder screenshotDirectory
           rule // { scrolling = rule.scrolling // {
             distance = rule.scrolling.distance // { vertical = "${toString mouseWheelPixels}px"; };
           }; };
-      in builtins.toJSON (base // { schemes = map adjust base.schemes; }) + "\n";
+      in builtins.toJSON (base // { schemes = map adjust base.schemes ++ pointerSchemes; }) + "\n";
     } else {})
     // (if finderFavorites != [] then {
       ".config/setup/templates/finder-favorites.txt" = builtins.concatStringsSep "\n" finderFavorites + "\n";

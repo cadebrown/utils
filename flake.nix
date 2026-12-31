@@ -6,6 +6,7 @@
       each = nixpkgs.lib.genAttrs [ "aarch64-darwin" "x86_64-linux" ];
     in {
       lib.mkProfile = import ./nix/profile.nix;
+      lib.workstationDefaults = import ./nix/workstation-defaults.nix;
       overlays.workstation-darwin = import ./development/darwin-overlay.nix;
       homeManagerModules.default = import ./nix/home.nix;
       packages = each (system: let pkgs = import nixpkgs { inherit system; }; in rec {

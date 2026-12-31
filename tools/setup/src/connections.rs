@@ -1,4 +1,4 @@
-//! Read-only, redacted comparison of generated MCP snippets and local settings.
+//! Redacted MCP comparison with separate single-entry adoption commands.
 use clap::Args;
 use rustix::fs::{Mode, OFlags, openat};
 use serde::Serialize;
@@ -10,16 +10,20 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod edit;
+
 #[derive(Args)]
 pub struct Options {
-    /// Candidate home tree containing .config/agents and .config/setup/desired
-    #[arg(long)]
+    #[command(subcommand)]
+    action: Option<edit::Action>,
+    /// Candidate home tree containing .config/agents and .config/setup/desired (read-only)
+    #[arg(long, global = true)]
     from: Option<PathBuf>,
-    /// Home whose current settings are inspected
-    #[arg(long)]
+    /// Inspect a different home (read-only)
+    #[arg(long, global = true)]
     home: Option<PathBuf>,
     /// Emit a versioned JSON report
-    #[arg(long)]
+    #[arg(long, global = true)]
     json: bool,
 }
 
@@ -316,17 +320,59 @@ fn home(p: Option<PathBuf>) -> io::Result<PathBuf> {
         .and_then(|p| p.canonicalize().ok())
         .ok_or_else(|| io::Error::other("A readable home directory is required"))
 }
+
+// A caller's environment describes the active home only. Inspect a separate
+// --home as a self-contained fixture, including when --from supplies the plan.
+fn redirected(route: &Route, live: &Path) -> bool {
+    let (variable, default) = match route.name {
+        "kimi" => ("KIMI_CODE_HOME", ".kimi-code"),
+        "pi-coding-agent" => ("PI_CODING_AGENT_DIR", ".pi/agent"),
+        _ if route.target.starts_with(".config/") => ("XDG_CONFIG_HOME", ".config"),
+        _ => return false,
+    };
+    let Some(location) = env::var_os(variable).filter(|v| !v.is_empty()) else {
+        return false;
+    };
+    let Some(active) = env::var_os("HOME").map(PathBuf::from) else {
+        return false;
+    };
+    active.canonicalize().as_deref().ok() == Some(live)
+        && Path::new(&location) != active.join(default)
+        && Path::new(&location) != live.join(default)
+}
+
+fn manifest(root: &Path) -> io::Result<Map<String, Value>> {
+    generated(root, ".config/agents/clients.json", false)
+        .ok()
+        .flatten()
+        .and_then(|v| v.as_object().cloned())
+        .ok_or_else(|| io::Error::other("Cannot read a valid client manifest"))
+}
+
+fn declaration<'a>(
+    route: &Route,
+    entry: &'a Value,
+) -> Result<(String, &'a Map<String, Value>), ()> {
+    let expected = format!(".config/setup/desired/{}", route.preview);
+    if entry.get("mcp").and_then(Value::as_str) != Some(&expected)
+        || entry.get("target").and_then(Value::as_str) != Some(route.target)
+    {
+        return Err(());
+    }
+    let omitted = entry.get("omitted").and_then(Value::as_object).ok_or(())?;
+    Ok((expected, omitted))
+}
+
 pub fn run(options: Options) -> io::Result<bool> {
+    if let Some(action) = options.action {
+        return edit::run(action, options.home, options.from, options.json);
+    }
     let live = home(options.home)?;
     let candidate = match options.from {
         Some(p) => home(Some(p))?,
         None => live.clone(),
     };
-    let manifest = generated(&candidate, ".config/agents/clients.json", false)
-        .ok()
-        .flatten()
-        .and_then(|v| v.as_object().cloned())
-        .ok_or_else(|| io::Error::other("Cannot read a valid client manifest"))?;
+    let manifest = manifest(&candidate)?;
     let mut rows = BTreeMap::new();
     let mut ok = true;
     if manifest.keys().any(|k| !ROUTES.iter().any(|r| r.name == k)) {
@@ -338,14 +384,7 @@ pub fn run(options: Options) -> io::Result<bool> {
         };
         let mut row = Row::default();
         let result = (|| -> Result<(), ()> {
-            let entry = entry.as_object().ok_or(())?;
-            let expected = format!(".config/setup/desired/{}", route.preview);
-            if entry.get("mcp").and_then(Value::as_str) != Some(&expected)
-                || entry.get("target").and_then(Value::as_str) != Some(route.target)
-            {
-                return Err(());
-            }
-            let omitted = entry.get("omitted").and_then(Value::as_object).ok_or(())?;
+            let (expected, omitted) = declaration(route, entry)?;
             row.omitted = omitted.len();
             let candidate = generated(&candidate, &expected, route.toml)?.ok_or(())?;
             if route.name != "codex" && candidate.get(route.key).is_none() {
@@ -371,6 +410,10 @@ pub fn run(options: Options) -> io::Result<bool> {
                 row.status = "manual-profile";
                 return Ok(());
             }
+            if redirected(route, &live) {
+                row.status = "non-default-location";
+                return Ok(());
+            }
             let current = load(&live, route.target, route.toml)?;
             let current_records = match &current {
                 Some(v) => records(v, route)?,
@@ -388,7 +431,7 @@ pub fn run(options: Options) -> io::Result<bool> {
                 };
                 if current
                     .as_ref()
-                    .is_some_and(|v| nested(v) != nested(&candidate))
+                    .is_some_and(|v| v.get(route.key).is_some() && nested(v) != nested(&candidate))
                 {
                     return Err(());
                 }

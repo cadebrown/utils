@@ -1479,6 +1479,7 @@ dependencies = [
  "jsonwebtoken",
  "ratatui",
  "reqwest",
+ "ring",
  "rustix",
  "serde",
  "serde_json",

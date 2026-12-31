@@ -1,0 +1,14 @@
+--- a/gcore/gdalalgorithm.cpp
++++ b/gcore/gdalalgorithm.cpp
+@@ -1777,7 +1777,7 @@
+                                                     b->dfSouthLatitudeDeg;
+-                                const double diffArea =
+-                                    dfXa * dfYa - dfXb * dfYb;
+-                                if (diffArea < 0)
++                                const double areaA = dfXa * dfYa;
++                                const double areaB = dfXb * dfYb;
++                                if (areaA < areaB)
+                                     return true;
+-                                if (diffArea == 0)
++                                if (areaA == areaB)
+                                 {

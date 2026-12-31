@@ -1,0 +1,106 @@
+# Native capability files and writable proposals have different owners.
+# package-settings.nix drops references absent from the evaluated profile.
+let
+  files = paths: { files = paths; };
+  templates = names: { templates = map (n: ".config/setup/templates/" + n) names; };
+  agent = names: { templates = map (n: ".config/setup/desired/" + n) names; };
+  native = name: { native = [ name ]; };
+  variable = key: { environment = [ key ]; };
+  manual = step: { manual = [ step ]; };
+  ghostty = files [ ".config/ghostty/config.ghostty" ];
+  auth = manual "Approve the selected account on this machine.";
+  installer = manual "Check the installed application against the staged installer.";
+in {
+  setup = files [ ".config/setup/keys.json" ];
+  git = files [ ".config/git/config" ".config/git/ignore" ];
+  rustup = files [ ".config/setup/toolchains/rust/rust-toolchain.toml" ".config/setup/toolchains/rust-nightly/rust-toolchain.toml" ]
+    // manual "Review the toolchain file. Enroll it once with Rustup without replacing project overrides.";
+  lean-workstation = manual "Run lean-workstation status. On a fresh account use enroll, or use link to preserve an existing default.";
+  cmake = files [ ".config/setup/toolchains/llvm.cmake" ".config/setup/toolchains/apple.cmake" ];
+  clang-wrapper = files [ ".config/setup/toolchains/llvm.cmake" ];
+  llvm = files [ ".config/setup/toolchains/llvm.cmake" ];
+  mlir = files [ ".config/setup/toolchains/llvm.cmake" ];
+  git-lfs = files [ ".config/git/config" ];
+  delta = files [ ".config/git/config" ];
+  difftastic = files [ ".config/git/config" ];
+  workstation-capture = templates [ "hammerspoon-init.lua" "desktop-adoption.txt" ];
+  workstation-clipboard = templates [ "hammerspoon-init.lua" ];
+  workstation-window-actions = templates [ "raycast-commands.txt" ];
+  ripgrep = files [ ".config/ripgrep/hidden" ];
+  zsh = files [ ".zshrc" ];
+  bash-interactive = files [ ".bashrc" ".inputrc" ];
+  fish = files [ ".config/fish/config.fish" ];
+  nushell = files [ ".config/nushell/config.nu" "Library/Application Support/nushell/config.nu" ];
+  starship = files [ ".config/starship.toml" ];
+  atuin = files [ ".config/atuin/config.toml" ];
+  direnv = files [ ".config/direnv/direnvrc" ];
+  btop = files [ ".config/btop/btop.conf" ];
+  memex = files [ ".memex/config.toml" ];
+  ssh-resume = files [ ".config/ssh-resume/ssh.conf" ".config/ssh-resume/tmux.conf" ".ssh/config" ".ssh/config.d/50-workstation.conf" ]
+    // templates [ "ssh_config" ];
+  tmux = files [ ".tmux.conf" ".config/tmux/tmux.conf" ".config/ssh-resume/tmux.conf" ];
+  zellij = files [ ".config/zellij/config.kdl" ];
+  inherit ghostty;
+  ghostty-bin = ghostty;
+  rex-app = native "com.superlogical.rex" // templates [ "rex-interface.txt" ]
+    // manual "Verify the global shortcut and permissions after sign-in.";
+  alt-tab-macos = native "com.lwouis.alt-tab-macos" // manual "Approve window control and previews locally.";
+  hammerspoon = native "org.hammerspoon.Hammerspoon" // templates [ "automation.lua" "hammerspoon-init.lua" ];
+  linearmouse = native "com.lujjjh.LinearMouse" // templates [ "linearmouse.json" ];
+  stats = native "eu.exelban.Stats" // manual "Verify Location Services and Bluetooth for this copy in System Settings.";
+  thaw = native "com.stonerl.Thaw";
+  qlmarkdown = native "org.sbarex.QLMarkdown";
+  syntax-highlight = native "org.sbarex.SourceCodeSyntaxHighlight";
+  raycast = templates [ "raycast-commands.txt" ] // manual "Verify script paths, indexing, and application permissions.";
+  workstation-finder-favorites = templates [ "finder-favorites.txt" ];
+  omniwm = templates [ "omniwm-settings.luau" "omniwm-init.luau" "omniwm-shell.luau" ]
+    // manual "Verify window control and the physical display arrangement.";
+  niri = files [ ".config/niri/config.kdl" ];
+  foot = files [ ".config/foot/foot.ini" ];
+  tailscale-installer = native "io.tailscale.ipn.macsys" // { manual = installer.manual ++ auth.manual; };
+  nvidia-nsight-systems-image = installer;
+  vlc-image = installer;
+  "1password-installer" = { manual = installer.manual ++ auth.manual; };
+  "1password" = auth;
+  "1password-cli" = auth;
+  gh = auth;
+  glab = auth;
+  google-cloud-sdk = auth;
+  gwscli = auth;
+  spotify = auth;
+  helix = templates [ "helix.toml" "helix-languages.toml" ];
+  neovim = manual "The package includes its own settings. Keep existing user plugins separate and review the active editor and language clients.";
+  vscode = {
+    templates = (templates [ "vscode-settings.json" "vscode-extensions.json" ]).templates
+      ++ (agent [ "vscode-mcp.json" ]).templates;
+  };
+  cursor = files [ ".cursor/rules/working-agreement.mdc" ] // {
+    templates = (templates [ "cursor-settings.json" "cursor-extension-requirements.json" ]).templates
+      ++ (agent [ "cursor-mcp.json" ]).templates;
+  };
+  antigravity-ide = {
+    templates = (templates [ "antigravity-settings.json" "antigravity-extension-requirements.json" ]).templates
+      ++ (agent [ "antigravity-mcp.json" ]).templates;
+  };
+  zed-editor = files [ ".config/zed/AGENTS.md" ] // {
+    templates = (templates [ "zed-settings.json" ]).templates ++ (agent [ "zed-mcp.json" ]).templates;
+  };
+  codex = files [ ".codex/AGENTS.md" ] // agent [ "codex.toml" "codex-hooks.json" ] // auth;
+  claude-code = files [ ".claude/CLAUDE.md" ] // agent [ "claude.json" "claude-mcp.json" "claude-hooks.json" ]
+    // variable "DISABLE_AUTOUPDATER" // auth;
+  claude-desktop = templates [ "claude-desktop-settings.json" ] // auth;
+  cursor-cli = agent [ "cursor-cli-settings.json" "cursor-mcp.json" ];
+  antigravity-cli = files [ ".gemini/GEMINI.md" ] // agent [ "antigravity-cli-settings.json" "antigravity-mcp.json" ]
+    // variable "AGY_CLI_DISABLE_AUTO_UPDATE";
+  gemini-cli = files [ ".gemini/GEMINI.md" ] // agent [ "gemini-settings.json" "gemini-mcp.json" ]
+    // variable "GEMINI_CLI_DISABLE_AUTO_UPDATE";
+  devin-cli = files [ ".config/devin/AGENTS.md" ] // agent [ "devin-settings.json" "devin-mcp.json" ];
+  grok-build = files [ ".grok/AGENTS.md" ] // agent [ "grok-settings.toml" "grok-mcp.toml" ];
+  kimi-code = files [ ".kimi-code/AGENTS.md" ] // agent [ "kimi-settings.toml" "kimi-tui-settings.toml" "kimi-mcp.json" ];
+  pi-coding-agent = files [ ".pi/agent/AGENTS.md" ] // agent [ "pi.json" "pi-mcp.json" ] // variable "PI_OFFLINE";
+  github-copilot-cli = files [ ".copilot/copilot-instructions.md" ] // agent [ "copilot-settings.json" "copilot-mcp.json" ]
+    // variable "COPILOT_AUTO_UPDATE";
+  opencode = files [ ".config/opencode/AGENTS.md" ] // agent [ "opencode-settings.json" "opencode-mcp.json" ]
+    // variable "OPENCODE_DISABLE_AUTOUPDATE";
+  harness-inspect = files [ ".config/agents/harnesses.json" ];
+}

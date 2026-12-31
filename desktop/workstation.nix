@@ -1,6 +1,6 @@
 # Window-manager details for the complete desktop preset. The portable preset
 # stays usable without an automation host, a browser package or a session unit.
-{ theme, outputs ? [], rules ? [], screenCount ? 3 }:
+{ theme, outputs ? [], rules ? [], screenCount ? 3, displayArrangements ? [] }:
 let
   inherit (builtins) all attrNames concatStringsSep elem genList isAttrs isBool isString length map match toJSON toString;
   join = values: concatStringsSep "\n" values;
@@ -50,7 +50,7 @@ let
     value = n: let x = digit n; in if x > 15 then x - 6 else x;
   in toJSON ((value offset * 16 + value (offset + 1)) / 255.0);
   accent = "{ red = ${component 1}, green = ${component 3}, blue = ${component 5}, alpha = 1.0 }";
-  omniPolicy = import ./macos/omni-policy.nix { inherit accent; };
+  omniPolicy = import ./macos/omni-policy.nix { inherit accent displayArrangements; };
 in
 assert elem screenCount [ 1 2 3 ];
 assert unique (map (o: o.name) outputs) && unique (map (r: r.bundleId) appRules);

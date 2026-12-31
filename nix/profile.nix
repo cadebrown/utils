@@ -9,6 +9,9 @@
   servers ? {},
   options ? {},
   extraPackages ? [],
+  packageSettings ? {},
+  reviewedPreferences ? {},
+  excludedFiles ? [],
   fullDocs ? true,
   manageAppUpdates ? false,
   reviewUserDefaults ? false,
@@ -102,11 +105,13 @@ let
         packages = map lib.getName packages;
       }).preferences;
     });
+  nativePreferences = if reviewUserDefaults then lib.recursiveUpdate
+    (import ../desktop/macos/preference-map.nix { inherit lib defaults; }) reviewedPreferences
+    else defaults.CustomUserPreferences or {};
   reviewed = lib.optionalAttrs reviewUserDefaults {
-    ".config/setup/templates/macos-defaults.json" = builtins.toJSON
-      (import ../desktop/macos/preference-map.nix { inherit lib defaults; }) + "\n";
+    ".config/setup/templates/macos-defaults.json" = builtins.toJSON nativePreferences + "\n";
   };
-  files = lib.foldl' add {
+  generatedFiles = lib.foldl' add {
     ".config/agents/references.md" = ''
       # Package references
 
@@ -118,7 +123,39 @@ let
     '';
     ".config/setup/inventory.json" = builtins.toJSON inventory;
   } ([ lsp.files reviewed ] ++ map (p: p.files) chosen);
+  bindings = import ./package-settings.nix {
+    inherit lib generatedFiles nativePreferences excludedFiles;
+    inherit (inventory) versions;
+    system = pkgs.stdenv.hostPlatform.system;
+    packageGroups = lib.mapAttrs (_: group: map environment.packageKey group.packages) groups;
+    settings = packageSettings;
+    sessionVariables = parts.harnesses.sessionVariables or {};
+    reservedFiles = builtins.attrNames (parts.editors.sources or {})
+      ++ builtins.attrNames (parts.agents.skillSources or {})
+      ++ builtins.attrNames environment.sources;
+    integrations = lib.optionalAttrs (builtins.elem "shell" enable) {
+      fzf = [ "shell integration" ];
+      zoxide = [ "shell integration" ];
+      yazi = [ "shell directory handoff" ];
+      nix-direnv = [ "direnv integration" ];
+    } // lib.optionalAttrs (builtins.elem "git" enable) {
+      delta = [ "Git pager" ];
+      git-lfs = [ "Git filters" ];
+    } // lib.optionalAttrs (builtins.elem "desktop" enable && (options.desktop.workstation or false)
+      && pkgs.stdenv.hostPlatform.isLinux) {
+      firefox-bin = [ "Home Manager browser profile" ];
+      mako = [ "Home Manager notification service" ];
+      fuzzel = [ "Home Manager launcher" ];
+      swaylock = [ "Home Manager lock screen" ];
+      mpv-with-scripts = [ "Home Manager media player" ];
+    };
+  };
+  files = add (add generatedFiles bindings.files) {
+    ".config/setup/package-settings.json" = builtins.toJSON bindings.manifest + "\n";
+  };
 in
+assert lib.assertMsg (reviewedPreferences == {} || reviewUserDefaults)
+  "Preference overrides require the reviewed macOS settings workflow";
 assert lib.assertMsg (!reviewUserDefaults || (pkgs.stdenv.hostPlatform.isDarwin && builtins.elem "desktop" enable))
   "Reviewed defaults require the macOS desktop";
 assert lib.assertMsg (lib.all (k: builtins.hasAttr k modules) (builtins.attrNames options ++ enable))
@@ -134,7 +171,8 @@ assert lib.assertMsg (lib.all (k: builtins.hasAttr k modules) (builtins.attrName
   desktopHome = parts.desktop.homeManager or {};
   desktopSystem = parts.desktop.systemModule or {};
   history = parts.integrations.history or { enabled = false; };
-  sessionVariables = parts.harnesses.sessionVariables or {};
+  sessionVariables = bindings.environment;
+  packageSettingsManifest = bindings.manifest;
   # A setting has one writer. Reviewed values go to the native helper,
   # while ordinary profiles retain nix-darwin's existing behavior.
   darwinDefaults = if reviewUserDefaults then {} else defaults;

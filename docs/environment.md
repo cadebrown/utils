@@ -8,6 +8,8 @@ setup tools --groups waveform
 setup tools --group hdl --commands
 setup tools --commands rg
 setup tools --docs jq
+setup tools --settings bat
+setup tools --settings --group shell --json
 setup agents list skills --find profile-hdl
 ```
 
@@ -24,6 +26,8 @@ setup tools --docs ripgrep --json |
 ```
 
 Review the paths of an unfamiliar catalog first. The built-in search uses package metadata. Compressed documents may need an additional decompressor, and binary formats may require a viewer.
+
+The [settings manifest](profile.md#share-defaults-and-override-one-value) lists owned files, writable proposals, native domains, variable names, integrations and required manual steps. Inspect an uninstalled profile with `setup tools --settings --from /path/to/package-settings.json`. This command never opens an app. A record without a binding can describe a command that uses project options, an integration, an upstream default or a preference still to be captured. Verify behavior separately.
 
 ## Select a reusable group
 

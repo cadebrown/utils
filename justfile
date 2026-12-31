@@ -7,6 +7,7 @@ check:
     cargo test --locked
     cargo test --locked --manifest-path templates/rust/Cargo.toml
     sh development/test-lean-pad.sh
+    nix eval --offline --json --file ./development/test-rust-toolchain.nix
     sh monitoring/test-ipmi.sh
     sh development/groups/services/test-wolfram.sh
     python3 git/tests/smoke.py
@@ -19,6 +20,11 @@ check:
 
 evaluate:
     nix flake check --all-systems --no-build --no-update-lock-file
+
+# Full public example, evaluated on both platforms without building the closure.
+profile-check:
+    nix eval --impure --json --expr 'import ./nix/test-full-profile.nix { system = "aarch64-darwin"; }'
+    nix eval --impure --json --expr 'import ./nix/test-full-profile.nix { system = "x86_64-linux"; }'
 
 build:
     cargo build --locked
@@ -56,7 +62,13 @@ keys *args:
 
 # Verify the native examples and macOS settings without activation
 desktop-check:
+    nix eval --impure --json --expr 'import ./nix/test-full-profile.nix {}'
     python3 -B desktop/macos/permissions/test.py
+    python3 -B desktop/macos/startup/test.py
+    nix eval --offline --json --file ./development/groups/studio/test-mlx.nix
+    nix eval --offline --json --file ./desktop/macos/power/test.nix
+    nix eval --impure --json --expr 'let pkgs = (import ./nix/test-nixpkgs.nix).legacyPackages; in builtins.map (system: import ./nix/test-package-settings.nix { pkgs = pkgs.${system}; }) ["aarch64-darwin" "x86_64-linux"]'
+    nix eval --impure --json --expr 'let pkgs = (import ./nix/test-nixpkgs.nix).legacyPackages; in builtins.map (system: import ./nix/test-workstation-defaults.nix { pkgs = pkgs.${system}; }) ["aarch64-darwin" "x86_64-linux"]'
     nix eval --offline --json --file ./desktop/macos/test-updates.nix
     nix eval --offline --json --file ./desktop/macos/test-rex-preferences.nix
     nix eval --impure --json --expr 'let nixpkgs = (import ./nix/test-nixpkgs.nix); in builtins.map (system: import ./editors/test-extras.nix { pkgs = import nixpkgs { inherit system; config.allowUnfree = true; }; }) ["aarch64-darwin" "x86_64-linux"]'
@@ -96,6 +108,8 @@ agents-check:
     python3 agents/test.py
     python3 agents/test_adapters.py
     python3 integrations/test_history.py
+    python3 -B integrations/qmd/test.py
+    nix eval --impure --json --expr 'let pkgs = (import ./nix/test-nixpkgs.nix).legacyPackages; in builtins.map (system: import ./integrations/qmd/test.nix { pkgs = pkgs.${system}; }) ["aarch64-darwin" "x86_64-linux"]'
     python3 development/test-agents.py
     nix eval --offline --json --file ./agents/upstream/test.nix
     nix eval --impure --json --expr 'let pkgs = (import ./nix/test-nixpkgs.nix).legacyPackages; in builtins.map (system: import ./nix/test-agents.nix { pkgs = pkgs.${system}; }) ["aarch64-darwin" "x86_64-linux"]'

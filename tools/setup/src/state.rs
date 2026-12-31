@@ -8,6 +8,8 @@ use std::{
 };
 use sysinfo::System;
 
+mod checkout;
+
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const SCHEMA: u8 = 1;
 
@@ -144,6 +146,8 @@ pub struct Status {
     pub source_age_seconds: Option<u64>,
     pub inventory: Option<Inventory>,
     pub inventory_error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checkout: Option<checkout::Checkout>,
 }
 
 fn printable(s: &str) -> Option<String> {
@@ -194,7 +198,14 @@ impl Status {
             source_age_seconds,
             inventory,
             inventory_error,
+            checkout: None,
         }
+    }
+
+    pub fn compare_checkout(&mut self, root: &Path) -> io::Result<()> {
+        let revision = self.inventory.as_ref().map(|inv| inv.revision.as_str());
+        self.checkout = Some(checkout::inspect(root, revision)?);
+        Ok(())
     }
 }
 

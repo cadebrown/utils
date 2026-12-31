@@ -50,7 +50,11 @@ The Rex controls and client status were checked on 1.0.2. Selecting by name does
 validate the actual installed version. Review the preferences after an upgrade;
 a different build or distribution can use a different updater.
 
-Other inspected GUI packages are **not controlled by this module**: obs-studio,
+Stats uses its own [update schedule](managed-apps/stats.md). The `stats-refresh`
+desktop section selects the string `Never`. Verify it in the running app.
+Review login items separately. `LaunchAtLoginNext` controls a legacy migration.
+
+Other inspected GUI packages outside this Sparkle module include obs-studio,
 mpv-with-scripts, vlc-bin-arm64, kdenlive, gimp, omniwm, terminal-notifier,
 google-chrome, raycast, stats, firefox-bin, source-in-code, 1password,
 audacity, inkscape, blender, reaper and zotero. VLC includes Sparkle but its

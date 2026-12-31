@@ -6,9 +6,14 @@ let
     antigravity-ide = import ../desktop/macos/managed-apps/antigravity-ide.nix { inherit pkgs; };
     inherit (import ../desktop/macos/managed-apps/source-bundles.nix { inherit pkgs; }) zed-editor;
   };
+  platform = pkgs.stdenv.hostPlatform;
+  linuxApps = pkgs.lib.optionalAttrs (platform.system == "x86_64-linux" && platform.libc == "glibc") {
+    code-cursor = import ../editors/linux/cursor.nix { inherit pkgs; };
+  };
+  selected = macApps // linuxApps // import ./packages/editor-clis.nix { inherit pkgs; };
   client = name:
-    if name == "grok-build" then pkgs.lib.lowPrio pkgs.grok-build
-    else macApps.${name} or pkgs.${name};
+    let package = selected.${name} or pkgs.${name};
+    in if name == "grok-build" then pkgs.lib.lowPrio package else package;
   registryFile = pkgs.writeText "harness-registry.json" (builtins.toJSON registry);
   inspector = pkgs.writeShellApplication {
     name = "harness-inspect";

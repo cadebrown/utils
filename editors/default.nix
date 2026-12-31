@@ -1,6 +1,7 @@
 { pkgs, theme ? {}, acceleration ? "cpu", workstation ? false, trusted ? false,
   autoApproveTools ? false, remotePlatforms ? {}, extensionMode ? "catalog",
-  withOnePassword ? false, ...
+  withOnePassword ? false, sharedSettings ? {}, settingsByEditor ? {},
+  forkExtensions ? {}, ...
 }@args:
 let
   inherit (pkgs) lib;
@@ -17,6 +18,35 @@ let
     else ".config/setup/vscode-extensions";
   template = ".config/setup/templates";
   json = value: builtins.toJSON value + "\n";
+  forks = [ "cursor" "antigravity" ];
+  # Keep settings files declarative without opening a second route around
+  # the explicit trust, approval and update policies. Also check language
+  # scopes and nested objects, e.g. [python].security.workspace.trust.enabled.
+  protected = key:
+    lib.any (prefix: key == prefix || lib.hasPrefix "${prefix}." key) [
+      "security.workspace.trust" "extensions.supportUntrustedWorkspaces" "window.openFilesInNewWindow"
+      "update" "extensions.autoUpdate" "extensions.autoCheckUpdates"
+    ] || builtins.match "chat[.]tools[.].*[Aa]pprov.*" key != null;
+  validSettings = attrs:
+    let
+      check = prefix: value:
+        if builtins.isAttrs value then
+          !(value ? __toString) && !lib.isDerivation value &&
+          lib.all (name:
+            let key = prefix + name;
+            in name != "" && !protected key &&
+               check (if lib.hasPrefix "[" name then "" else "${key}.") value.${name}
+          ) (builtins.attrNames value)
+        else if builtins.isList value then lib.all (check "") value
+        else builtins.elem (builtins.typeOf value) [ "bool" "float" "int" "null" "string" ];
+    in builtins.isAttrs attrs && check "" attrs;
+  forkIds = lib.mapAttrs (_: ids: lib.sort builtins.lessThan (map lib.toLower ids)) forkExtensions;
+  codeIds = map (row: row.id) extensions;
+  historyId = "donjayamanne.githistory";
+  ltexId = "ltex-plus.vscode-ltex-plus";
+  withLtex = workstation && lib.any (builtins.elem ltexId) ([ codeIds ] ++ builtins.attrValues forkIds);
+  requirements = lib.mapAttrs' (name: ids: lib.nameValuePair
+    "${template}/${name}-extension-requirements.json" (json ids)) forkIds;
   shared = {
     "update.mode" = "none";
     "extensions.autoCheckUpdates" = false;
@@ -26,6 +56,9 @@ let
     "editor.fontSize" = 14;
     "editor.wordWrap" = "on";
     "editor.inlineSuggest.enabled" = true;
+    "editor.suggestSelection" = "first";
+    "window.zoomLevel" = 1;
+    "workbench.startupEditor" = "newUntitledFile";
     "editor.rulers" = [ 100 ];
     "explorer.compactFolders" = false;
     "workbench.tree.indent" = 16;
@@ -43,47 +76,150 @@ let
     "terminal.integrated.defaultProfile.osx" = "zsh";
     "terminal.integrated.defaultProfile.linux" = "zsh";
   };
+  # Cursor uses its own composer instead of the upstream chat widget.
+  builtInChat = {
+    "chat.editor.wordWrap" = "on";
+    "chat.fontSize" = 14;
+    "workbench.editor.empty.hint" = "hidden";
+  };
+  cpp = {
+    "editor.semanticHighlighting.enabled" = true;
+    "editor.suggest.insertMode" = "replace";
+    "editor.wordBasedSuggestions" = "off";
+  };
   approval = lib.optionalAttrs autoApproveTools { "chat.tools.global.autoApprove" = true; };
-  code = shared // approval // lib.optionalAttrs (remotePlatforms != {}) {
+  # VS Code owns a selected extension set. Forks only opt in to features
+  # whose providers they manage separately. Never point at another store.
+  integrations = ids:
+    let
+      has = id: builtins.elem id ids;
+      trustedOnly = builtins.filter has [ historyId ltexId ];
+      clangd = has "llvm-vs-code-extensions.vscode-clangd";
+      mlir = has "llvm-vs-code-extensions.vscode-mlir";
+      environments = has "ms-python.vscode-python-envs";
+      yaml = has "redhat.vscode-yaml";
+    in lib.optionalAttrs (trustedOnly != []) {
+      "extensions.supportUntrustedWorkspaces" = lib.genAttrs trustedOnly (_: { supported = false; });
+    } // lib.optionalAttrs (has historyId) {
+      "gitHistory.sideBySide" = true;
+    } // lib.optionalAttrs (withLtex && has ltexId) {
+      # LTeX+ expects the server root. An empty path triggers an extension-owned download.
+      "ltex.ltex-ls.path" = "${pkgs.ltex-ls-plus}";
+      "ltex.languageToolHttpServerUri" = "";
+    } // lib.optionalAttrs (has "enkia.tokyo-night") {
+      "workbench.preferredDarkColorTheme" = style.vscode;
+      "workbench.colorTheme" = style.vscode;
+    } // lib.optionalAttrs clangd {
+      "clangd.path" = "clangd";
+      "clangd.checkUpdates" = false;
+      "C_Cpp.intelliSenseEngine" = "disabled";
+      "[cpp]" = cpp;
+      "[cuda-cpp]" = cpp;
+    } // lib.optionalAttrs (workstation && mlir) {
+      # This extension resolves relative names against the workspace, not PATH.
+      "mlir.server_path" = "${pkgs.llvmPackages.mlir}/bin/mlir-lsp-server";
+      "mlir.pdll_server_path" = "${pkgs.llvmPackages.mlir}/bin/mlir-pdll-lsp-server";
+      "mlir.tablegen_server_path" = "${pkgs.llvmPackages.mlir}/bin/tblgen-lsp-server";
+    } // lib.optionalAttrs (has "astral-sh.ty") {
+      "python.languageServer" = "None";
+      "ty.importStrategy" = "fromEnvironment";
+      "ty.disableLanguageServices" = false;
+      "ty.completions.autoImport" = true;
+    } // lib.optionalAttrs environments {
+      "python-envs.terminal.autoActivationType" = "off";
+      "python-envs.alwaysUseUv" = true;
+    } // lib.optionalAttrs (has "ms-python.python" && !environments) {
+      "python.terminal.activateEnvironment" = false;
+    } // lib.optionalAttrs (has "charliermarsh.ruff") {
+      "ruff.enable" = true;
+      "ruff.importStrategy" = "fromEnvironment";
+      "[python]" = {
+        "editor.defaultFormatter" = "charliermarsh.ruff";
+        "editor.codeActionsOnSave"."source.organizeImports.ruff" = "explicit";
+      };
+    } // lib.optionalAttrs (has "astro-build.astro-vscode") {
+      "astro.content-intellisense" = true;
+    } // lib.optionalAttrs (has "anthropic.claude-code") {
+      "claudeCode.preferredLocation" = "sidebar";
+    } // lib.optionalAttrs yaml {
+      "[yaml]"."editor.defaultFormatter" = "redhat.vscode-yaml";
+      "[dockercompose]" = {
+        "editor.defaultFormatter" = "redhat.vscode-yaml";
+        "editor.autoIndent" = "advanced";
+        "editor.insertSpaces" = true;
+        "editor.tabSize" = 2;
+        "editor.quickSuggestions" = { comments = false; other = true; strings = true; };
+      };
+    } // lib.optionalAttrs (yaml && has "github.vscode-github-actions") {
+      "[github-actions-workflow]"."editor.defaultFormatter" = "redhat.vscode-yaml";
+    } // lib.optionalAttrs (has "ms-vscode.cmake-tools") {
+      "cmake.configureOnOpen" = false;
+      "cmake.configureOnEdit" = false;
+      "cmake.automaticReconfigure" = false;
+      "cmake.skipConfigureIfCachePresent" = true;
+      "cmake.pinnedCommands" = [ "workbench.action.tasks.configureTaskRunner" "workbench.action.tasks.runTask" ];
+    } // lib.optionalAttrs (has "leanprover.lean4") {
+      "lean4.alwaysAskBeforeInstallingLeanVersions" = true;
+    } // lib.optionalAttrs (has "rust-lang.rust-analyzer") {
+      "rust-analyzer.server.path" = "rust-analyzer";
+    } // lib.optionalAttrs (has "platformio.platformio-ide") {
+      "platformio-ide.useBuiltinPIOCore" = false;
+      "platformio-ide.useBuiltinPython" = false;
+      "platformio-ide.customPATH" = "${pkgs.platformio}/bin";
+      "platformio-ide.autoRebuildAutocompleteIndex" = false;
+    } // lib.optionalAttrs (has "james-yu.latex-workshop") {
+      "latex-workshop.latex.autoBuild.run" = "never";
+    } // lib.optionalAttrs (has "jnoortheen.nix-ide") {
+      "nix.enableLanguageServer" = true;
+      "nix.serverPath" = "nixd";
+      "nix.serverSettings".nixd.formatting.command = [ "nixfmt" ];
+    } // {
+      # TypeScript is built in. Only select other providers' language IDs
+      # after the user selects those providers.
+      "files.associations" = {
+        "*.ts" = "typescript";
+        "*.tsx" = "typescriptreact";
+      } // lib.optionalAttrs clangd {
+        "*.h" = "cpp";
+        "*.cu" = "cuda-cpp";
+        "*.cuh" = "cuda-cpp";
+      } // lib.optionalAttrs (has "leanprover.lean4") {
+        "*.lean" = "lean4";
+      } // lib.optionalAttrs mlir {
+        "*.mlir" = "mlir";
+        "*.td" = "tablegen";
+      };
+    };
+  settings = name: defaults:
+    let
+      ids = if name == "vscode" then codeIds else forkIds.${name} or [];
+      preset = shared // integrations ids // defaults;
+    in json (lib.recursiveUpdate (lib.recursiveUpdate preset sharedSettings) (settingsByEditor.${name} or {}));
+  code = builtInChat // approval // lib.optionalAttrs
+    (remotePlatforms != {} && builtins.elem "ms-vscode-remote.remote-ssh" codeIds) {
     "remote.SSH.remotePlatform" = remotePlatforms;
     "remote.SSH.useLocalServer" = true;
     "remote.SSH.showLoginTerminal" = false;
-    "remote.SSH.defaultExtensions" = [ "leanprover.lean4" ];
+    "remote.SSH.defaultExtensions" = lib.optional (builtins.elem "leanprover.lean4" codeIds) "leanprover.lean4";
   } // {
     # The pinned Code schema uses strings. The two forks still accept booleans.
     "extensions.autoUpdate" = "off";
-    "workbench.preferredDarkColorTheme" = style.vscode;
-    "workbench.colorTheme" = style.vscode;
-    "lean4.alwaysAskBeforeInstallingLeanVersions" = true;
-    "python.languageServer" = "None";
-    "ruff.importStrategy" = "fromEnvironment";
-    "[python]" = {
-      "editor.defaultFormatter" = "charliermarsh.ruff";
-      "editor.codeActionsOnSave"."source.organizeImports.ruff" = "explicit";
-    };
-    "rust-analyzer.server.path" = "rust-analyzer";
-    "clangd.path" = "clangd";
-    "C_Cpp.intelliSenseEngine" = "disabled";
-    "platformio-ide.useBuiltinPIOCore" = false;
-    "platformio-ide.useBuiltinPython" = false;
-    "platformio-ide.customPATH" = "${pkgs.platformio}/bin";
-    "platformio-ide.autoRebuildAutocompleteIndex" = false;
-    "cmake.configureOnOpen" = false;
-    "latex-workshop.latex.autoBuild.run" = "never";
-    "nix.enableLanguageServer" = true;
-    "nix.serverPath" = "nixd";
-    "nix.serverSettings".nixd.formatting.command = [ "nixfmt" ];
-    "files.associations" = {
-      "*.ts" = "typescript";
-      "*.tsx" = "typescriptreact";
-      "*.lean" = "lean4";
-      "*.mlir" = "mlir";
-      "*.td" = "tablegen";
-      "*.cu" = "cuda-cpp";
-      "*.cuh" = "cuda-cpp";
-    };
+    "workbench.editorAssociations"."*.mp4" = "vscode.videoPreview";
   };
 in
+assert lib.assertMsg (validSettings sharedSettings)
+  "sharedSettings must contain JSON settings without trust, approval or update overrides";
+assert lib.assertMsg (builtins.isAttrs settingsByEditor && lib.all (name:
+  (name == "vscode" || (workstation && builtins.elem name forks)) && validSettings settingsByEditor.${name}
+) (builtins.attrNames settingsByEditor))
+  "settingsByEditor requires enabled editor names and JSON settings without trust, approval or update overrides";
+assert lib.assertMsg (builtins.isAttrs forkExtensions && lib.all (name:
+  let ids = forkExtensions.${name}; in
+  workstation && builtins.elem name forks && builtins.isList ids &&
+  lib.all (id: builtins.isString id && builtins.match "[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+" id != null) ids &&
+  lib.unique (forkIds.${name}) == forkIds.${name}
+) (builtins.attrNames forkExtensions))
+  "forkExtensions requires unique publisher.name IDs for enabled forks";
 assert builtins.elem extensionMode [ "catalog" "staged" "managed" ];
 assert extensionMode == "catalog" || workstation;
 assert builtins.isBool withOnePassword && (!withOnePassword || extensionMode != "catalog")
@@ -99,6 +235,7 @@ assert builtins.all (name: builtins.any (row: row.id == name) catalog) excluded;
     "${extensionDirectory}" = pinned.directory;
   };
   packages = [ pkgs.helix ] ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.duti
+    ++ lib.optional withLtex pkgs.ltex-ls-plus
     ++ lib.optionals workstation [ pkgs.vscode (import ./openers { inherit pkgs; }).package ];
   files = {
     "${template}/helix.toml" = ''
@@ -151,16 +288,19 @@ assert builtins.all (name: builtins.any (row: row.id == name) catalog) excluded;
       language-servers = ["nixd"]
       formatter = { command = "nixfmt" }
     '';
-    "${template}/vscode-settings.json" = json code;
+    "${template}/vscode-settings.json" = settings "vscode" code;
     "${template}/vscode-extensions.json" =
       json (if extensionMode == "catalog" then extensions else pinned.manifest);
-  } // lib.optionalAttrs workstation {
-    "${template}/cursor-settings.json" = json (shared // {
+  } // requirements // lib.optionalAttrs workstation {
+    "${template}/cursor-settings.json" = settings "cursor" {
       "cursor.composer.queueMessageDefaultBehavior" = "steer";
       "cursor.composer.queueManualSendBehavior2" = "steer";
       "cursor.composer.shouldChimeAfterChatFinishes" = true;
-    });
-    "${template}/antigravity-settings.json" = json (shared // approval);
+      "cursor.composer.codeBlockWordWrap" = true;
+      "cursor.composer.conversationDensity" = "compact-ungrouped";
+      "cursor.cpp.disabledLanguages" = [ "yaml" ];
+    };
+    "${template}/antigravity-settings.json" = settings "antigravity" (builtInChat // approval);
     "${template}/zed-settings.json" = json ({
       ui_font_family = style.font;
       buffer_font_family = style.mono;

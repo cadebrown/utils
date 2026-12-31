@@ -18,6 +18,7 @@ mod settings;
 mod state;
 mod statusline;
 mod tools;
+mod tools_settings;
 mod tui;
 
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
@@ -50,6 +51,9 @@ enum Command {
     Status {
         #[arg(long)]
         json: bool,
+        /// Compare an explicit checkout's HEAD and utils pin with local evidence
+        #[arg(long, value_name = "PATH")]
+        repo: Option<std::path::PathBuf>,
     },
     /// Print a compact login summary without probing for updates
     Motd,
@@ -77,7 +81,10 @@ enum Command {
         /// List documentation from the catalog
         #[arg(long, conflicts_with = "versions")]
         docs: bool,
-        /// Read a specific catalog file (requires a catalog mode)
+        /// Show declared package settings and manual steps, without probing live apps
+        #[arg(long, conflicts_with_all = ["groups", "commands", "docs", "versions"])]
+        settings: bool,
+        /// Read a specific catalog file or, with --settings, a package-settings.json manifest
         #[arg(long)]
         from: Option<std::path::PathBuf>,
     },
@@ -223,11 +230,21 @@ fn run(command: Command) -> io::Result<bool> {
     match command {
         Command::Github(args) => github::run(args).map_err(io::Error::other)?,
         Command::Services(args) => services::run(args).map_err(io::Error::other)?,
-        Command::Status { json: true } => output_json(&Status::collect(&mut System::new()))?,
-        Command::Status { json: false } | Command::Motd => {
-            let status = Status::collect(&mut System::new());
-            display::print(&status, matches!(command, Command::Motd))?;
+        Command::Status { json, repo } => {
+            let mut status = Status::collect(&mut System::new());
+            if let Some(root) = repo {
+                status.compare_checkout(&root)?;
+            }
+            if json {
+                output_json(&status)?;
+            } else {
+                display::print(&status, false)?;
+                if let Some(checkout) = status.checkout {
+                    checkout.print()?;
+                }
+            }
         }
+        Command::Motd => display::print(&Status::collect(&mut System::new()), true)?,
         Command::Doctor { check, json } => {
             return integrations::doctor(&Status::collect(&mut System::new()), check, json);
         }
@@ -242,8 +259,12 @@ fn run(command: Command) -> io::Result<bool> {
             group,
             commands,
             docs,
+            settings,
             from,
         } => {
+            if settings {
+                return tools_settings::run(filter, json, group, from);
+            }
             if groups || group.is_some() || commands || docs {
                 return tools::run(filter, json, groups, group, commands, docs, from);
             }

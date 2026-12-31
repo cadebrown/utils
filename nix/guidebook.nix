@@ -15,7 +15,7 @@ in {
   editors = guide "Choose graphical or terminal editors, extension checks and file viewers."
     "Use setup settings diff, setup extensions diff and setup openers diff separately. Reconcile manual edits before applying an editor template.";
   monitoring = guide "Inspect resource use, local disk and GPU visibility."
-    "Check btop and setup status for a live sample. A missing GPU or sensor can reflect a permission, driver or platform limit. Check sample age before interpreting a graph.";
+    "Check btop and setup status for a live sample. The full workstation includes local glances, plus nvitop on CUDA Linux. Keep web and export services off unless requested. A missing sensor can reflect a driver, permission or platform limit.";
   remote = guide "Select a remote terminal, transport or persistent session."
     "Use plain SSH for commands and editor connections. For a persistent session check its server, account and identity before attaching. A connection timeout does not stop the remote job.";
   agents = guide "Find installed assistants, role guides and agent workflow commands."
@@ -33,13 +33,13 @@ in {
   python = guide "Find scientific Python, acceleration, notebook and type-checking tools."
     "Use the provided interpreter for a scratch calculation, or uv with a project's own lock. Run check-torch-device to verify the selected hardware. Use Ruff and ty for the default Python checks.";
   rust = guide "Build, test, profile and inspect Rust crates."
-    "Follow rust-toolchain.toml when present. Prefer Cargo with the existing lock, nextest for ordinary tests and cargo test --doc for doctests.";
+    "Follow rust-toolchain.toml when present. For an approved fresh install run rustup toolchain install --no-self-update in ~/.config/setup/toolchains/rust. Prefer Cargo with the existing lock, nextest for ordinary tests and cargo test --doc for library doctests.";
   lean = guide "Choose a Lean toolchain and open a math scratchpad."
-    "Read lean-toolchain and lake-manifest.json before building. Use lake env in a project. Use lean-pad for an independent scratch file. Preserve the project's proof acceptance checks.";
+    "Read lean-toolchain and lake-manifest.json before building. Use lake env in a project. Check lean-workstation status for the Nix compiler. Use lean-pad for an independent scratch file. Preserve the project's proof acceptance checks.";
   web = guide "Build TypeScript sites, workers and browser applications."
     "Honor the lockfile and packageManager field. Prefer pnpm for new TypeScript projects. Test the production build and use Wrangler in local mode before any approved deployment.";
   native = guide "Build native code with LLVM, Clang, MLIR, CMake and platform debuggers."
-    "Read the project's compiler settings. Generate a compilation database for clangd. Use separate build directories for different toolchains and verify the target architecture.";
+    "Read the project's compiler settings. For a scratch CMake build use Ninja with --toolchain ~/.config/setup/toolchains/llvm.cmake or apple.cmake for an Apple SDK. Use native-libs --check to verify scientific and graphics SDKs. Use separate build directories and verify the target architecture.";
   go = guide "Inspect Go modules and run Go testing or profiling."
     "Use the project's go.mod and workspace. Check go env GOMOD before testing a package. Match build tags when reproducing a failure.";
   zig = guide "Identify the matching Zig compiler and language server."
@@ -49,7 +49,7 @@ in {
   java = guide "Select a JDK, Gradle or Maven build and a Java language server."
     "Prefer a checked-in build wrapper. Check java -version and JAVA_HOME separately. Use jdtls-project for isolated language-server workspaces.";
   julia = guide "Choose Julia environments and language tooling."
-    "Respect Project.toml and Manifest.toml. Use julia --project=. for project work and keep LanguageServer.jl in its own environment.";
+    "Respect Project.toml and Manifest.toml. Use julia --project=. for project work. The julia-language-server command uses its own Nix environment.";
   r = guide "Inspect R data, plots and statistics with the selected R environment."
     "Test library availability using Rscript --vanilla. Check for a project lock and report the session information alongside a reproducible analysis.";
   lua = guide "Develop, format or inspect Lua configuration."

@@ -1,11 +1,26 @@
 # macOS preference reconciliation
 
-`workstation-defaults` manages scalar preference leaves in the current user's
-current-host-independent preference domain. The input is JSON mapping domain
+`workstation-defaults` manages scalar preference leaves for the current user.
+By default they apply across hosts. `NSGlobalDomain@CurrentHost` uses the global
+application domain scoped to [this Mac](https://developer.apple.com/documentation/corefoundation/kcfpreferencescurrenthost).
+It has its own comparison and rollback entries. Check the same key with
+`defaults -currentHost read NSGlobalDomain KEY`. Use a matching version of the
+helper when reviewing or applying a template. The input is JSON mapping domain
 names to top-level preference keys, whose values are scalars or nested
 objects of scalar leaves. `NSGlobalDomain` maps to the Core Foundation global
 application domain. Null and empty objects are not desired values. Arrays are
-accepted only at these paths:
+restricted to the paths below.
+
+The `com.apple.Safari@Container` scope gives the four supported Safari switches
+distinct identities. A prior all-host receipt still rolls back in the same
+domain it originally changed. The new scope uses `/usr/bin/defaults` because
+an unrelated executable can see a different user domain from Safari’s app
+container. The current domain is parsed in memory. Only selected scalar values
+enter a plan or receipt. A change writes or removes a single approved key.
+Unexpected types and read errors block the change. Close Safari before
+applying and verify its visible controls after opening it again.
+
+## Managed arrays
 
 - `com.apple.finder / StandardViewSettings / ExtendedListViewSettingsV2 / columns`:
   an ordered list of dictionaries containing exactly `identifier` (string),

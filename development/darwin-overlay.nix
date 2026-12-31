@@ -2,7 +2,17 @@ _: prev:
 let
   inherit (prev) lib;
 in lib.optionalAttrs (prev.stdenv.hostPlatform.system == "aarch64-darwin") {
+  # Keep the app and every generated command on the same IPC protocol.
+  omniwm = import ../desktop/macos/managed-apps/omniwm.nix { pkgs = prev; };
   sv-lang = import ./slang-darwin.nix prev;
+  pocketsphinx = import ./groups/pocketsphinx-darwin.nix { inherit (prev) lib pocketsphinx; };
+  # The CRS completion sort subtracts two products. On arm64, a fused
+  # multiply-subtract can round them differently even for identical inputs.
+  # Compare the two areas directly. Keep GDAL's full completion test suite.
+  gdal = prev.gdal.overrideAttrs (old: lib.optionalAttrs (old.version == "3.13.4") {
+    patches = (old.patches or []) ++ [ ./gdal-crs-comparison.patch ];
+  });
+
   # Empty-envelope tests check for floating-point exceptions on Apple silicon.
   geos = prev.geos.overrideAttrs (old: prev.lib.optionalAttrs (old.version == "3.14.1") {
     version = "3.14.2";

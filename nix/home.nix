@@ -1,7 +1,7 @@
 { config, pkgs, lib, ... }:
 let
   cfg = config.workstation;
-  profile = import ./profile.nix (cfg.profile // { inherit pkgs; });
+  profile = import ./profile.nix (cfg.profile // { inherit pkgs; inherit (cfg) excludedFiles; });
   login = ''
     . "${config.home.sessionVariablesPackage}/etc/profile.d/hm-session-vars.sh"
   '';
