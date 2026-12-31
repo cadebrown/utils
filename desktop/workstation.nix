@@ -66,11 +66,24 @@ assert unique (map (o: o.name) outputs) && unique (map (r: r.bundleId) appRules)
     ${join (map rule appRules)}
       },
   '';
+  # The user file selects a profile. The bundled profile otherwise draws
+  # a full-width 32-point bar overlapping the macOS menu.
   shell = ''
     return {
-      leading = { "workspaces", "scratchpads" },
-      center = {},
-      trailing = {},
+      profile = "default",
+      profiles = {
+        default = {
+          theme = "native",
+          leading = { "workspaces", "scratchpads" },
+          center = {},
+          trailing = {},
+          workspaceBar = {
+            position = "belowMenuBar", height = 24, fullWidth = false,
+            reserveLayoutSpace = true, backgroundOpacity = 0.1,
+            showItemBackgrounds = true, systemStatsButton = false,
+          },
+        },
+      },
     }
   '';
   niri = ''
