@@ -2,6 +2,10 @@
 
 A missing skill can mean that the profile never selected it, the file is absent, or the client did not load it. Check those questions in order. The first two can be answered without starting a model.
 
+## Test a decision
+
+Give the agent a case where the first successful fix has a cost. For example, clearing a cache restores one report after its source changes, but rebuilding it on every read slows all reports. A useful answer restores the report, checks how the cache detects changes and tests a second report against both changed and unchanged input. If the cache already supports versioned keys, try that before adding a new setting. A passing configuration check alone cannot establish that the agent will make this choice.
+
 ## Try a small selection
 
 Run this from the public repository with Rust and flake-enabled Nix. The fixture uses no account and writes only into a new temporary directory.
