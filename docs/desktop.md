@@ -126,6 +126,7 @@ Review the extension publishers and licenses. `setup extensions apply` installs 
 | Rust, LLVM and GPU | rust-analyzer, CodeLLDB, [clangd](https://clangd.llvm.org/installation), CMake Tools and [MLIR](https://github.com/llvm/vscode-mlir). Nsight joins CUDA profiles. Keep Microsoft debugging tools if needed with their IntelliSense engine disabled. |
 | Data | Rainbow CSV and TOML/YAML support for source. Use Data Wrangler, SQLite Viewer and Hex Editor for explicit inspection. A native workbook or project bundle stays with its app. |
 | Web and tooling | Astro, MDX, Playwright, Markdown, Go, Lua, WGSL, nixd, GitHub reviews, Remote SSH and container tools. Prefer project pins and use [VS Code profiles](https://code.visualstudio.com/docs/configure/profiles) when a workspace requires different providers. |
+| Secret references | Enable `options.editors.withOnePassword` with a staged or managed workstation profile to include [1Password for VS Code](https://www.1password.dev/vscode). Keep the Everyday group selected. Choose the account and vault locally and leave secret references enabled. |
 
 The catalog is selectable by `options.editors.groups` and individual IDs in `options.editors.exclude`. Choosing a group does not pin Marketplace releases. Check installed versions in `setup extensions diff --json`. Separate the local client, remote extension host and project language server.
 
