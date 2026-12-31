@@ -31,7 +31,9 @@ in
       enable = true;
       domain = "gui";
       config = {
-        ProgramArguments = [ "/usr/bin/open" "-g" "-j" "${dir}/${name}" ];
+        # Hiding OmniWM hides its workspace panels but leaves their space reserved.
+        ProgramArguments = [ "/usr/bin/open" "-g" ]
+          ++ lib.optional (name != "OmniWM.app") "-j" ++ [ "${dir}/${name}" ];
         RunAtLoad = true;
         KeepAlive = false;
         LimitLoadToSessionType = "Aqua";

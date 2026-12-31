@@ -1,6 +1,7 @@
 """Check rendered policy and rule validation without launching a window manager."""
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import unittest
 
@@ -18,6 +19,36 @@ def render(rules, arrangements=()):
 
 
 class OmniPolicy(unittest.TestCase):
+    def test_personal_shell_uses_the_selected_profile(self):
+        result = render("[]")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        config = json.loads(result.stdout)
+        # Evaluate the two generated data tables, not the user's live configuration.
+        program = """
+local shell = (function()
+%s
+end)()
+local wm = (function()
+%s
+end)()
+assert(shell.profile == "default")
+assert(not shell.leading and not shell.center and not shell.trailing)
+local profile = shell.profiles[shell.profile]
+assert(table.concat(profile.leading, ",") == "workspaces,scratchpads")
+assert(next(profile.center) == nil and next(profile.trailing) == nil)
+local bar = profile.workspaceBar
+assert(bar.position == "belowMenuBar" and bar.reserveLayoutSpace and bar.height == 28)
+local widget = profile.widgets.workspaces
+assert(widget.indicator == "underline" and widget.showColumnGroups == true)
+assert(widget.compact == false and widget.hideInactiveIcons == false)
+assert(wm.workspaceBar.showLabels and not wm.workspaceBar.hideEmptyWorkspaces)
+assert(wm.workspaceBar.deduplicateAppIcons == false)
+for key, value in pairs(bar) do
+    assert(value == wm.workspaceBar[key], key)
+end
+""" % (config["shell"], config["omniwm"])
+        subprocess.run([shutil.which("lua") or "luajit", "-"], input=program, text=True, check=True)
+
     def test_synthetic_rule_and_policy(self):
         result = render('[{ bundleId = "org.example.Editor"; layout = "float"; minWidth = 500; minHeight = 320.5; }]')
         self.assertEqual(result.returncode, 0, result.stderr)

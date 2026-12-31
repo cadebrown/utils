@@ -4,6 +4,8 @@ Import `./startup { inherit pkgs; apps = [ "AltTab.app" "LinearMouse.app" ]; }` 
 
 Each selected bundle gets a GUI-domain launch agent that invokes `open` once at load in an Aqua session. It does not monitor or relaunch the app. Home Manager also loads changed agents during activation, which can start a newly selected app immediately; review before switching. Disable the app's own login item to avoid duplicate launch mechanisms.
 
+OmniWM launches in the background with `open -g`. The usual `-j` flag hides the application, including its workspace panels. Other login applications keep their previous background and hidden behavior. If the bar reserves space but shows no windows, open the managed OmniWM app normally and check the [workspace strip](../omni-policy.md).
+
 ## Before copying applications
 
 The guard runs before Home Manager writes any files. It takes one snapshot

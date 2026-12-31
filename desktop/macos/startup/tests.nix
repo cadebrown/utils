@@ -11,12 +11,14 @@ let
       targets.darwin.copyApps.directory = "Applications/Managed";
     };
   };
-  c = (eval [ "Example.app" "Other Tool.app" ]).config;
+  c = (eval [ "Example.app" "Other Tool.app" "OmniWM.app" ]).config;
   agent = c.launchd.agents.startup-Example;
   invalid = apps: !(builtins.tryEval (builtins.deepSeq (builtins.attrNames (eval apps).config.launchd.agents) true)).success;
 in
 assert agent.enable && agent.domain == "gui";
 assert agent.config.ProgramArguments == [ "/usr/bin/open" "-g" "-j" "/Users/example/Applications/Managed/Example.app" ];
+assert c.launchd.agents.startup-OmniWM.config.ProgramArguments ==
+  [ "/usr/bin/open" "-g" "/Users/example/Applications/Managed/OmniWM.app" ];
 assert agent.config.RunAtLoad && !agent.config.KeepAlive && agent.config.LimitLoadToSessionType == "Aqua";
 assert (eval [ ]).config.launchd.agents == { };
 assert invalid [ "../Example.app" ];

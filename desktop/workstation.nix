@@ -50,7 +50,8 @@ let
     value = n: let x = digit n; in if x > 15 then x - 6 else x;
   in toJSON ((value offset * 16 + value (offset + 1)) / 255.0);
   accent = "{ red = ${component 1}, green = ${component 3}, blue = ${component 5}, alpha = 1.0 }";
-  omniPolicy = import ./macos/omni-policy.nix { inherit accent displayArrangements; };
+  barHeight = 28;
+  omniPolicy = import ./macos/omni-policy.nix { inherit accent displayArrangements barHeight; };
 in
 assert elem screenCount [ 1 2 3 ];
 assert unique (map (o: o.name) outputs) && unique (map (r: r.bundleId) appRules);
@@ -66,11 +67,30 @@ assert unique (map (o: o.name) outputs) && unique (map (r: r.bundleId) appRules)
     ${join (map rule appRules)}
       },
   '';
+  # The user file selects a profile. The bundled profile otherwise draws
+  # a full-width 32-point bar overlapping the macOS menu.
   shell = ''
     return {
-      leading = { "workspaces", "scratchpads" },
-      center = {},
-      trailing = {},
+      profile = "default",
+      profiles = {
+        default = {
+          theme = "native",
+          leading = { "workspaces", "scratchpads" },
+          center = {},
+          trailing = {},
+          widgets = {
+            workspaces = {
+              indicator = "underline", showColumnGroups = true,
+              compact = false, hideInactiveIcons = false,
+            },
+          },
+          workspaceBar = {
+            position = "belowMenuBar", height = ${toString barHeight}, fullWidth = false,
+            reserveLayoutSpace = true, backgroundOpacity = 0.1,
+            showItemBackgrounds = true, systemStatsButton = false,
+          },
+        },
+      },
     }
   '';
   niri = ''
