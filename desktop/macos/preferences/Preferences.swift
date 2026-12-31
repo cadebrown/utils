@@ -174,6 +174,11 @@ func validateArray(_ value: Value, leaf: Leaf, desired: Bool) throws {
   }
 }
 func validateLeafValue(_ value: Value, leaf: Leaf, desired: Bool) throws {
+  if leaf.domain == BrowserDefaults.scope {
+    guard BrowserDefaults.manages(leaf), case .bool = value else {
+      throw Failure("Only the supported Safari toggles are valid for this scope")
+    }
+  }
   switch value {
   case .bool, .integer, .real, .string:
     guard arraySchema(leaf) == nil else {
@@ -256,13 +261,70 @@ func set(
   if dict.isEmpty && prune.contains(prefix) { return .missing }
   return Slot(present: true, value: .object(dict))
 }
+// A distinct name keeps host-local and all-host values in separate
+// baseline and rollback slots, even when the preference key is identical.
+let localGlobalDomain = "NSGlobalDomain@CurrentHost"
 func domainID(_ d: String) -> CFString {
-  d == "NSGlobalDomain" ? kCFPreferencesAnyApplication : d as CFString
+  if d == BrowserDefaults.scope { return BrowserDefaults.domain as CFString }
+  return d == "NSGlobalDomain" || d == localGlobalDomain ? kCFPreferencesAnyApplication : d as CFString
+}
+func hostID(_ d: String) -> CFString {
+  d == localGlobalDomain ? kCFPreferencesCurrentHost : kCFPreferencesAnyHost
+}
+// The macOS defaults utility resolves Safari's application container. A
+// direct CFPreferences call from this process can reach a different plist.
+// Only the declared Boolean keys go through this path. Never import a domain.
+enum BrowserDefaults {
+  static let domain = "com.apple.Safari"
+  static let scope = domain + "@Container"
+  static let keys: Set<String> = [
+    "ShowFullURLInSmartSearchField", "IncludeDevelopMenu",
+    "WebKitDeveloperExtrasEnabledPreferenceKey", "WebKitPreferences.developerExtrasEnabled",
+  ]
+  static func manages(_ leaf: Leaf) -> Bool {
+    leaf.domain == scope && leaf.path.isEmpty && keys.contains(leaf.key)
+  }
+  static func run(_ arguments: [String]) throws -> Data {
+    let task = Process()
+    task.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
+    task.arguments = arguments
+    task.standardInput = FileHandle.nullDevice
+    task.standardError = FileHandle.nullDevice
+    let output = Pipe()
+    task.standardOutput = output
+    try task.run()
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    task.waitUntilExit()
+    guard task.terminationReason == .exit, task.terminationStatus == 0 else {
+      throw Failure("Cannot access Safari preferences. Check the app and local permissions.")
+    }
+    return data
+  }
+  static func selected(_ key: String, from data: Data) throws -> Slot {
+    guard keys.contains(key),
+      let values = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any]
+    else { throw Failure("Cannot read the selected Safari preference") }
+    guard let item = values[key] else { return .missing }
+    let value = try Value.from(item)
+    guard case .bool = value else {
+      throw Failure("Unexpected type for Safari preference \(key). Review it before applying.")
+    }
+    return Slot(present: true, value: value)
+  }
+  static func arguments(_ key: String, _ slot: Slot) throws -> [String] {
+    guard keys.contains(key) else { throw Failure("Unexpected Safari preference") }
+    if !slot.present { return ["delete", domain, key] }
+    guard case .bool(let on)? = slot.value else { throw Failure("Expected a Safari toggle") }
+    return ["write", domain, key, "-bool", on ? "true" : "false"]
+  }
 }
 func readRoot(_ leaf: Leaf) throws -> Slot {
+  if BrowserDefaults.manages(leaf) {
+    return try BrowserDefaults.selected(leaf.key, from: BrowserDefaults.run(["export", BrowserDefaults.domain, "-"]))
+  }
   guard
     let value = CFPreferencesCopyValue(
-      leaf.key as CFString, domainID(leaf.domain), kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+      leaf.key as CFString, domainID(leaf.domain), kCFPreferencesCurrentUser, hostID(leaf.domain))
   else { return .missing }
   return Slot(present: true, value: try Value.from(value))
 }
@@ -272,11 +334,15 @@ func forced(_ l: Leaf) -> Bool {
 func writeRoot(_ l: Leaf, _ root: Slot) throws {
   guard !forced(l) else { throw Failure("managed policy prevents changing \(l.domain)/\(l.key)") }
   guard !root.present || root.value != nil else { throw Failure("invalid value") }
+  if BrowserDefaults.manages(l) {
+    _ = try BrowserDefaults.run(BrowserDefaults.arguments(l.key, root))
+    return
+  }
   CFPreferencesSetValue(
     l.key as CFString, root.value.map { $0.property as CFPropertyList }, domainID(l.domain),
-    kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+    kCFPreferencesCurrentUser, hostID(l.domain))
   guard
-    CFPreferencesSynchronize(domainID(l.domain), kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+    CFPreferencesSynchronize(domainID(l.domain), kCFPreferencesCurrentUser, hostID(l.domain))
   else { throw Failure("preference synchronization failed") }
 }
 
@@ -612,6 +678,34 @@ func reconcile(_ args: [String], home: String, backend: PreferenceBackend) throw
   print("apply complete")
 }
 func selfTest() throws {
+  let testKey = "ShowFullURLInSmartSearchField"
+  let previous = Leaf(domain: BrowserDefaults.domain, key: testKey, path: [], desired: .bool(true))
+  let scoped = Leaf(domain: BrowserDefaults.scope, key: testKey, path: [], desired: .bool(true))
+  guard !BrowserDefaults.manages(previous), BrowserDefaults.manages(scoped),
+    identity(previous) != identity(scoped),
+    (try? flatten([BrowserDefaults.scope: [testKey: .integer(1)]])) == nil,
+    (try? flatten([BrowserDefaults.scope: ["unknown": .bool(true)]])) == nil
+  else { throw Failure("Safari receipts must retain their original preference scope") }
+  let enabled = Slot(present: true, value: .bool(true))
+  let sample = try PropertyListSerialization.data(
+    fromPropertyList: [testKey: true, "Unrelated": false], format: .binary, options: 0)
+  guard try BrowserDefaults.selected(testKey, from: sample) == enabled,
+    try BrowserDefaults.selected("IncludeDevelopMenu", from: sample) == .missing,
+    try BrowserDefaults.arguments(testKey, enabled) == ["write", "com.apple.Safari", testKey, "-bool", "true"],
+    try BrowserDefaults.arguments(testKey, .missing) == ["delete", "com.apple.Safari", testKey],
+    (try? BrowserDefaults.arguments("Unrelated", enabled)) == nil,
+    (try? BrowserDefaults.arguments(testKey, Slot(present: true, value: .integer(1)))) == nil
+  else { throw Failure("Safari preference mapping self-test failed") }
+  let scopes = try flatten([
+    "NSGlobalDomain": ["example": .integer(0)],
+    localGlobalDomain: ["example": .integer(1)],
+  ])
+  guard scopes.count == 2, scopes[0].domain != scopes[1].domain,
+    CFEqual(domainID(scopes[0].domain), domainID(scopes[1].domain)),
+    CFEqual(hostID(localGlobalDomain), kCFPreferencesCurrentHost),
+    CFEqual(hostID("NSGlobalDomain"), kCFPreferencesAnyHost),
+    CFEqual(hostID("example.app"), kCFPreferencesAnyHost)
+  else { throw Failure("preference scope self-test failed") }
   func finder(_ name: String, _ value: Value) -> Leaf {
     Leaf(domain: "com.apple.finder", key: "StandardViewSettings",
          path: ["ExtendedListViewSettingsV2", name], desired: value)

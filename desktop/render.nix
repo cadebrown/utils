@@ -6,6 +6,7 @@
 , outputs ? []
 , rules ? []
 , screenCount ? 3
+, displayArrangements ? []
 , terminalBundle ? "com.mitchellh.ghostty"
 , browserBundle ? "com.apple.Safari"
 , bindings ? builtins.fromJSON (builtins.readFile ./bindings.json)
@@ -35,7 +36,7 @@ let
   selected = if !workstation then base else
     map (row: overlay.${row.action} or row) base ++ filter (row: !(builtins.elem row.action actions)) changes;
   rows = map normalize selected;
-  preset = import ./workstation.nix { inherit theme outputs rules screenCount; };
+  preset = import ./workstation.nix { inherit theme outputs rules screenCount displayArrangements; };
   enabled = filter (r: clipboardHistory || (!r.optional && r.action != "Search clipboard history")) rows;
   valid = row:
     builtins.isBool row.optional && row.action != "" && row.group != "" && (row.linux != [] || row.macos != [])
@@ -57,6 +58,7 @@ let
 in
 assert builtins.isBool workstation && (!workstation || (terminalBundle == "com.mitchellh.ghostty" && browserBundle == "com.apple.Safari"))
   || throw "The workstation preset supplies its own Rex and Chrome launches";
+assert workstation || displayArrangements == [] || throw "displayArrangements requires the workstation preset";
 assert unique (map (row: row.action) changes);
 assert builtins.isBool clipboardHistory && builtins.isBool rexFirst;
 assert !rexFirst || (terminalBundle == "com.mitchellh.ghostty"

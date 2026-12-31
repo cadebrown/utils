@@ -9,6 +9,9 @@ Use the application's supported object interface for repeatable changes and its 
 
 ## Handle focus changes explicitly
 
+- For keyboard problems, distinguish application activation, the key window and the control receiving text. A launcher or dropdown panel can take input while the previous app stays frontmost. A targeted typing action can change focus and invalidate the test. Use physical input in an empty, harmless field for the final check. Never inspect the text of a user's keystrokes.
+- If real input is landing in the wrong app, pause desktop actions. Check for an active background control session before changing window rules. Keep native shortcuts with one owner. End only the approved session and verify input again. Never install a focus-forcing loop or an automatic process killer.
+
 - Use the current accessibility tree or the client's supported visual controls. Reinspect after a modal opens, a menu closes, a window moves or another app takes focus. Ignore coordinates from an earlier screenshot after a layout change.
 - For a handoff between browser and desktop, finish the web action first. Locate the file chooser or save sheet belonging to that window, then return to the originating tab and check the result. Avoid simultaneous drivers operating the same controls.
 - Before confirming a dialog, read the destination, filename, selected format and potential overwrite. Preserve the source and unsaved edits. If the proposed target has changed or belongs to another task, stop that action and re-establish the intended target.

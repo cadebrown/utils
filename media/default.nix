@@ -19,6 +19,10 @@ let
   platform = pkgs.stdenv.hostPlatform;
   editors = if platform.system == "aarch64-darwin"
     then import ../development/groups/studio/signed-media.nix { inherit pkgs; }
+    else if platform.system == "x86_64-linux" then {
+      inherit (pkgs) inkscape;
+      inherit (import ../development/groups/studio/linux-media.nix { inherit pkgs; }) audacity;
+    }
     else pkgs;
   blenderPackage = if platform.system == "aarch64-darwin"
     then pkgs.callPackage ./blender-darwin.nix {}

@@ -19,3 +19,11 @@ GitHub Pull Requests, MLIR, LLVM IR, Playwright and WGSL are universal VSIX rele
 PlatformIO uses the pinned nixpkgs extension under its Marketplace ID and its required Microsoft C/C++ extension. Its bundled Core is disabled and the Nix PlatformIO executable is added to the extension's search path. Platform packages and project dependencies remain PlatformIO-managed. C/C++ IntelliSense is disabled in favor of clangd. Claude Code is a proprietary extension and requires its own service access; the extension includes its own CLI.
 
 [SQLite3 Editor](https://github.com/yy0931/sqlite3-editor) comes directly from the pinned Nixpkgs set. Keep a separate backup before editing a database.
+
+## Additional Nixpkgs selections
+
+The pinned Nixpkgs catalog supplies [Git History 0.6.20](https://marketplace.visualstudio.com/items?itemName=donjayamanne.githistory) (MIT, VS Code `^1.76.0`) and [LTeX+ 16.0.0](https://github.com/ltex-plus/vscode-ltex-plus/releases/tag/16.0.0) (MPL-2.0, VS Code `^1.101.0`). The VSIX archives include the corresponding license files. The [LTeX+ language server](https://github.com/ltex-plus/ltex-ls-plus/releases/tag/19.0.0) is pinned at 19.0.0. Git History's last stable release is from March 2023. Review its age and scope before enabling it on a new installation.
+
+The selected VS Code 1.151.1 workbench registers `vscode.videoPreview` for MP4. Only VS Code receives this association. Codec support varies, especially for [audio tracks in MP4 files](https://code.visualstudio.com/updates/v1_72). The third-party [MPEG-4 Preview](https://marketplace.visualstudio.com/items?itemName=analytic-signal.preview-mp4) 0.0.1 provides no declared license in its Marketplace manifest or VSIX archive, so the profile leaves it out.
+
+The December 2026 review found no newer stable releases for the custom pins above. GitHub Pull Requests 0.189 nightlies, Playwright 1.1.20 and Lua 4.0.9 were marked as pre-releases. Recheck the Marketplace release channel and platform assets before updating. A version pin for VS Code does not authorize copying any extension into a fork.

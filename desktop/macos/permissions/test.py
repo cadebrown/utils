@@ -33,7 +33,7 @@ class Tests(unittest.TestCase):
     def bundle(self, base, name="Stats", **extra):
         p = base / (name + ".app/Contents/Info.plist")
         p.parent.mkdir(parents=True)
-        values = {"CFBundleIdentifier": "eu.exelban.Stats", "CFBundleShortVersionString": "3.0.21"}
+        values = {"CFBundleIdentifier": "eu.exelban.Stats", "CFBundleShortVersionString": "3.1.6"}
         p.write_bytes(plistlib.dumps({**values, **extra}))
         return p
 

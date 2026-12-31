@@ -5,10 +5,14 @@ let
   supported = [ "aarch64-darwin" "x86_64-linux" ];
   sources = {
     kimi = {
-      version = "2.11.1";
+      version = "2.12.0";
+      licenseFile = pkgs.fetchurl {
+        url = "https://raw.githubusercontent.com/MoonshotAI/kimi-code/e5169a94aaa857c4c0267cef7597ba9b494e8586/LICENSE";
+        sha256 = "23cc68e17992e0b512ae2e80afc5787d7d8e0fbfbdb4fff54ec0245508fa400e";
+      };
       targets = {
-        aarch64-darwin = { target = "darwin-arm64"; hash = "e2289327b4298b346a0aa059ca5efcae5c08c441f7485d944f0b7a1c70183e36"; };
-        x86_64-linux = { target = "linux-x64"; hash = "1b428052374b7f1c2b5753bccdc4f7a2d07837982f83213664a3ae798126b218"; };
+        aarch64-darwin = { target = "darwin-arm64"; hash = "91671eeb96fc967b845aa7b9b6ce5b4d152679fbbaba3b12fc7a84e6b15f5740"; };
+        x86_64-linux = { target = "linux-x64"; hash = "0e835a435cf01a6c34b7f60f022801a9ca7bda5f139e45ed9dd281f916b1d56e"; };
       };
     };
     devin = {
@@ -37,6 +41,7 @@ let
       dontStrip = true;
       installPhase = if isKimi then ''
         install -Dm755 "$src" "$out/bin/kimi"
+        install -Dm644 ${source.licenseFile} "$out/share/licenses/kimi-code/LICENSE"
         wrapProgram "$out/bin/kimi" --set KIMI_CODE_NO_AUTO_UPDATE 1
       '' else ''
         mkdir -p "$out"
@@ -46,6 +51,7 @@ let
         description = if isKimi then "Kimi Code CLI" else "Devin CLI";
         homepage = if isKimi then "https://github.com/MoonshotAI/kimi-code" else "https://docs.devin.ai/cli";
         license = if isKimi then lib.licenses.mit else lib.licenses.unfree;
+        sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
         platforms = supported;
         mainProgram = name;
       };

@@ -17,7 +17,19 @@ let
     both = builtins.attrNames (builtins.intersectAttrs existing next);
   in if both == [] then existing // next else
     throw "Duplicate macOS preference key: ${lib.concatStringsSep ", " both}";
-  custom = defaults.CustomUserPreferences or {};
+  raw = defaults.CustomUserPreferences or {};
+  # Match the system utility's container lookup only for the four tested
+  # toggles. Previously issued all-host receipts keep their original identity.
+  safari = raw."com.apple.Safari" or {};
+  keys = [ "IncludeDevelopMenu" "WebKitDeveloperExtrasEnabledPreferenceKey"
+    "WebKitPreferences.developerExtrasEnabled" "ShowFullURLInSmartSearchField" ];
+  scoped = lib.filterAttrs (key: _: builtins.elem key keys) safari;
+  unscoped = builtins.removeAttrs safari keys;
+  custom = if scoped == {} then raw else
+    assert !(raw ? "com.apple.Safari@Container");
+    (builtins.removeAttrs raw [ "com.apple.Safari" ]) // {
+      "com.apple.Safari@Container" = scoped;
+    } // lib.optionalAttrs (unscoped != {}) { "com.apple.Safari" = unscoped; };
   regular = builtins.removeAttrs defaults [ "CustomUserPreferences" ];
   # nix-darwin normalizes this Finder option before invoking defaults.
   # Keep the staged form identical to the native preference representation.

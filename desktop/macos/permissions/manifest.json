@@ -4,7 +4,7 @@
     "stats": {
       "name": "Stats",
       "bundleId": "eu.exelban.Stats",
-      "referenceVersion": "3.0.21",
+      "referenceVersion": "3.1.6",
       "checks": [
         {
           "feature": "Wi-Fi name in the Network popup",
@@ -75,19 +75,19 @@
         }
       ],
       "sources": [
-        "https://github.com/exelban/stats/blob/v3.0.21/README.md#L59-L71",
-        "https://github.com/exelban/stats/blob/v3.0.21/Modules/Net/popup.swift#L451-L469",
+        "https://github.com/exelban/stats/blob/v3.1.6/README.md#L77-L80",
+        "https://github.com/exelban/stats/blob/v3.1.6/Modules/Net/popup.swift#L531-L541",
         "https://support.apple.com/guide/mac-help/allow-apps-to-detect-the-location-of-your-mac-mh35873/mac",
-        "https://github.com/exelban/stats/blob/v3.0.21/Modules/Net/popup.swift#L465-L494",
-        "https://github.com/exelban/stats/blob/v3.0.21/Modules/Bluetooth/readers.swift",
-        "https://github.com/exelban/stats/blob/v3.0.21/README.md#L36-L79",
+        "https://github.com/exelban/stats/blob/v3.1.6/Modules/Net/popup.swift#L546-L561",
+        "https://github.com/exelban/stats/blob/v3.1.6/Modules/Bluetooth/readers.swift",
+        "https://github.com/exelban/stats/blob/v3.1.6/README.md#L45-L91",
         "https://support.apple.com/guide/mac-help/mchl211c911f/mac"
       ]
     },
     "omniwm": {
       "name": "OmniWM",
       "bundleId": "com.barut.OmniWM",
-      "referenceVersion": "0.9.5",
+      "referenceVersion": "0.9.7",
       "checks": [
         {
           "feature": "Window control and shortcuts",
@@ -124,8 +124,8 @@
         }
       ],
       "sources": [
-        "https://github.com/OmniNull/OmniWM/blob/v0.9.5/Info.plist#L38-L41",
-        "https://github.com/OmniNull/OmniWM/blob/v0.9.5/website/src/content/docs/guides/quick-start.md#L22-L24",
+        "https://github.com/OmniNull/OmniWM/blob/v0.9.7/Info.plist#L31-L42",
+        "https://github.com/OmniNull/OmniWM/blob/v0.9.7/website/src/content/docs/guides/quick-start.md#L26-L28",
         "https://omniwm.app/omnishell/reference/context-data/",
         "https://support.apple.com/guide/mac-help/mchl211c911f/mac"
       ]

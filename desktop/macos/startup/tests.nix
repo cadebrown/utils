@@ -23,4 +23,7 @@ assert invalid [ "../Example.app" ];
 assert invalid [ "Example.app" "Example.app" ];
 assert invalid [ 1 ];
 assert builtins.elem "writeBoundary" c.home.activation.guardRunningCopiedApps.before;
+assert builtins.elem "copyApps" c.home.activation.guardRunningCopiedApps.before;
+assert pkgs.lib.hasInfix "/bin/ps " c.home.activation.guardRunningCopiedApps.data;
+assert pkgs.lib.hasInfix "-guard.sh" c.home.activation.guardRunningCopiedApps.data;
 true

@@ -9,3 +9,36 @@ OmniWM's clipboard history, window switcher, hidden bar, island and quick termin
 The policy is emitted as part of a writable settings template; rendering it does not change a running session. Back up existing settings, review the template and test in a disposable account before adoption. Restore the backup with OmniWM closed if needed. These values are version-specific; check the upstream reference and exercise input behavior after an upgrade.
 
 To set a minimum layout size in points, add a rule such as `{ bundleId = "org.example.Editor"; minWidth = 500; minHeight = 320; }`. Either dimension is optional and must be positive. `layout = "float"` can be added to the same rule. A consumer rule replaces the preset rule for that bundle. Supplying the generated app-rule list also replaces OmniWM's built-in app rules, so add any desired minimums explicitly; they are not inherited.
+
+## Display routing
+
+Set `options.desktop.macos.displayArrangements` in a private workstation
+profile. Use the arrangement ID and monitor rows from OmniWM Settings →
+Displays. Preserve the ID across edits. Each grid cell and display must
+be unique within an arrangement. This synthetic example places a panel
+to the left of the laptop.
+
+```nix
+displayArrangements = [{
+  id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+  monitors = [
+    {
+      monitorName = "Panel";
+      monitorDisplayUUID = "12345678-1234-1234-1234-123456789abc";
+      gridColumn = 0;
+      gridRow = 0;
+    }
+    { monitorName = "Laptop"; gridColumn = 1; gridRow = 0; }
+  ];
+}];
+```
+
+[OmniWM routing](https://github.com/OmniNull/OmniWM/blob/v0.9.5/website/src/content/docs/config/settings-reference.md#routing)
+prefers an exact connected set, then the smallest saved grid containing
+all connected displays. A missing match falls back to macOS. A display
+UUID is preferable to a numeric `monitorDisplayId` or name. These values
+are readable by local users of the Nix store. The grid leaves physical
+macOS display placement and numbered workspace assignments unchanged.
+Omitting the option keeps the original template. Review the whole file
+with `setup settings diff --app omniwm` and test both directions across
+each edge after adoption.

@@ -122,6 +122,10 @@ let
         Remote_state = false;
       };
     };
+    desktop-details = {
+      dock.tilesize = 48;
+      CustomUserPreferences."com.apple.Safari".ShowFullURLInSmartSearchField = true;
+    };
     finder-pathbar.finder.ShowPathbar = true;
     finder-navigation.finder = {
       NewWindowTarget = "Home";

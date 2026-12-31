@@ -23,7 +23,7 @@ let
   style = import ./theme.nix theme;
   shell = import ../shell/interpreter.nix { inherit pkgs; name = interactiveShell; };
   apps = import ./macos (builtins.removeAttrs macos [
-    "rules" "thaw" "screenCount" "managedApps" "systemApps" "captureAllDisplays" "guardShortcuts"
+    "rules" "thaw" "screenCount" "managedApps" "signedStats" "systemApps" "displayArrangements" "captureAllDisplays" "guardShortcuts"
   ] // {
     inherit pkgs interactiveShell; theme = style;
   });
@@ -33,6 +33,7 @@ let
     outputs = linuxOptions.outputs or [];
     rules = macos.rules or [];
     screenCount = macos.screenCount or 3;
+    displayArrangements = macos.displayArrangements or [];
   };
   complete = import ./session.nix {
     inherit pkgs shell macos linuxOptions clipboard keymap;
