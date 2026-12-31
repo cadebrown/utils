@@ -9,7 +9,7 @@ The table records the stable releases at the time of review. Compare each downlo
 | Selection | Release and upstream source | Publisher team and ownership |
 | --- | --- | --- |
 | ChatGPT | [26.1218.102019](https://persistent.oaistatic.com/codex-app-prod/appcast.xml) | `2DC432GLL2` · signed application |
-| Claude Desktop | [20.10192.1](https://downloads.claude.ai/releases/darwin/universal/RELEASES.json) | `Q6L2SF6YDW` · signed application |
+| Claude Desktop | [20.12914.0](https://downloads.claude.ai/releases/darwin/arm64/RELEASES.json) | `Q6L2SF6YDW` · signed Apple silicon application |
 | [Cursor editor](cursor.md) | [3.37.9](https://api2.cursor.sh/updates/api/download/stable/darwin-arm64/cursor) | `VDXQ22DGB9` · signed Grok Build image contents, packaged as Cursor |
 | [Antigravity IDE](antigravity-ide.md) | [2.10.0](https://antigravity.google/download#antigravity-ide) | `EQHXZ8M8AV` · signed IDE, independent of the Hub and CLI |
 | [Firefox](firefox.md) | [162.0.2](https://www.firefox.com/en-US/firefox/162.0.2/releasenotes/) | `43AQ936H96` · signed application, browser store handles extensions |
@@ -21,6 +21,10 @@ The table records the stable releases at the time of review. Compare each downlo
 [Zed 1.33.0](https://zed.dev/releases/stable) and [mpv 0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0) come from nixpkgs. [The bundle finalizer](source-bundles.nix) gives them local ad hoc signatures. Check their pinned source provenance through nixpkgs and verify the finished bundles with `codesign --verify --strict`. They have no vendor team ID.
 
 ## Update ownership
+
+Before copying Claude Desktop, compare the installed bundle version with the new pin. An existing copy can update independently. If the installed copy is newer, review the release feed, artifact hash and Developer ID before switching. Keep the live copy intact until the version difference is resolved. Do not infer updater enforcement from the Nix version alone.
+
+The Tailscale package exposes the [CLI shipped inside the standalone Mac app](https://tailscale.com/docs/reference/tailscale-cli) as `tailscale`. It sets `TAILSCALE_BE_CLI=1` for that process. The staged PKG version and the running application version can differ. Use `tailscale version` and `setup integrations check tailscale` for the live device. If the system app is missing, the launcher reports the problem and exits without installing it, opening a GUI or starting a second network service. The [offline test](test-tailscale-cli.nix) uses a disposable command to check argument forwarding, output, exit status and the missing-app case.
 
 The Apple silicon workstation selects signed Stats when `macos.managedApps` is enabled. Set `macos.signedStats = false` for the Nixpkgs build. Switching signing identities can require fresh Location Services and Bluetooth approval. Run the [offline verification](stats.md) before adoption and check the [live readings](../permissions/README.md) afterwards.
 
