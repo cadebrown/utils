@@ -33,7 +33,7 @@ releases; recheck the bundle, defaults domain and behavior when upgrading.
 | linearmouse | 0.13.0 | 2.0.2-156-g07c71beb | com.lujjjh.LinearMouse |
 | qlmarkdown | 1.5.7 | 2.10.0 | org.sbarex.QLMarkdown |
 | syntax-highlight | 2.1.32 | 2.9.1 | org.sbarex.SourceCodeSyntaxHighlight |
-| thaw | 3.0.1 | 2.10.1 | com.stonerl.Thaw |
+| thaw | 3.0.2 | 2.11.0 | com.stonerl.Thaw |
 | hammerspoon | 1.1.1 | 2.6.4 | org.hammerspoon.Hammerspoon |
 | rex-app | 1.0.2 | 2.10.1-1-gfda4edfa | com.superlogical.rex |
 
@@ -83,7 +83,16 @@ receipt contains a private copy of each changed file. Do not commit it.
 `setup settings rollback` restores the most recent settings operation only
 when its files have not changed.
 
-[Thaw 3.0.1 onboarding](https://github.com/thaw-app/Thaw/blob/3.0.1/Thaw/App/AppState.swift#L352-L356)
+On Apple silicon, the [Thaw package](managed-apps/thaw.nix) replaces only
+the 3.0.1 pin with [3.0.2, build 136](https://github.com/thaw-app/Thaw/releases/tag/3.0.2).
+It retains the macOS 27 minimum. The [release ZIP](https://api.github.com/repos/thaw-app/Thaw/releases/tags/3.0.2)
+has SHA-256 `86f50c6de9066435503698305d71178efbb880d3cd053803a7cf181d4df8e350`.
+Run `bash desktop/macos/managed-apps/test-thaw.sh "$result/Applications/Thaw.app"`
+on the Nix output to check the bundle metadata, Developer ID and nested
+signatures. Quit Thaw before replacing the copied app, including when the
+only differences are permissions on framework links.
+
+[Thaw 3.0.2 onboarding](https://github.com/thaw-app/Thaw/blob/3.0.2/Thaw/App/AppState.swift#L352-L356)
 can reset both Sparkle choices. Decline automatic updates in onboarding,
 then check the two preferences after a normal quit and reopen. Review drift
 before accepting any new values. Leave consent to the user.

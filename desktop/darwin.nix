@@ -91,6 +91,12 @@ let
         IDEFileExtensionDisplayMode = 1;
       };
     };
+    # Thaw needs a visible menu bar to arrange status items. Keep this
+    # choice separate from the meters so full-screen apps can opt out.
+    visible-menu-bar.CustomUserPreferences.NSGlobalDomain = {
+      _HIHideMenuBar = false;
+      AppleMenuBarVisibleInFullscreen = true;
+    };
     menu-tools.CustomUserPreferences = {
       "org.hammerspoon.Hammerspoon" = {
         MJShowDockIconKey = false;

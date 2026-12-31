@@ -3,7 +3,7 @@ name: workspace-access
 description: Choose and verify official Google Workspace access through gwscli or Google's hosted MCP servers for Drive, Gmail, Calendar and other Workspace services. Use for connector setup, missing tool coverage or repeatable terminal queries.
 ---
 
-Honor a requested interface. For one-off work, use an already connected service if it covers the operation and account. For repeatable local queries or precise schemas, use `gwscli`. For server-managed tools and interactive approvals in a compatible client, use the hosted service endpoint. These have distinct grants. Never route around a denied approval.
+Honor a requested interface. Start with `gwscli` for supported operations, including one-off queries. Use an approved connector for a missing operation, a client approval flow or an account available only there. These have distinct grants. Never route around a denied approval.
 
 - For CLI discovery, inspect `gwscli version`, `gwscli drive search_files --help --show-scopes` and `gwscli drive search_files --schema`. Substitute the desired service and operation. Confirm the selected account privately with `gwscli auth status` before a data request.
 - For hosted MCP, inspect the client's tools and OAuth state. Google's public `tools/list` works before sign-in. Verify actual access through a narrowly scoped read the user requested. A missing tool, missing scope and disconnected account require different fixes.

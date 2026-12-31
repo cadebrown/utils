@@ -29,7 +29,7 @@ in {
   containers = guide "Choose a container engine, registry inspector or local virtual machine."
     "Prefer rootless Podman for new local work. Use podman-compose for a Podman project. Use the real docker client and its selected context for Docker projects. On a supported Mac, container is Apple's separate runtime. Inspect the engine, socket, architecture and volumes before changes. Start services only when needed.";
   integrations = guide "Discover Google Workspace, Google Cloud, Cloudflare and local conversation-search tools."
-    "Use an existing connection if it fits the requested task. Check the selected account and permissions before operations. Service discovery can use the network even without a login.";
+    "Prefer an installed CLI for supported requests. Use an approved connector for missing features or an account available only there. Check account and permissions first. Service discovery can use the network even without a login.";
   python = guide "Find scientific Python, acceleration, notebook and type-checking tools."
     "Use the provided interpreter for a scratch calculation, or uv with a project's own lock. Run check-torch-device to verify the selected hardware. Use Ruff and ty for the default Python checks.";
   rust = guide "Build, test, profile and inspect Rust crates."

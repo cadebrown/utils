@@ -153,7 +153,7 @@
     "thaw": {
       "name": "Thaw",
       "bundleId": "com.stonerl.Thaw",
-      "referenceVersion": "3.0.1",
+      "referenceVersion": "3.0.2",
       "checks": [
         {
           "feature": "Hide and reveal menu items",
@@ -178,7 +178,7 @@
         }
       ],
       "sources": [
-        "https://github.com/thaw-app/Thaw/blob/3.0.1/docs/PERMISSIONS.md",
+        "https://github.com/thaw-app/Thaw/blob/3.0.2/docs/PERMISSIONS.md",
         "https://support.apple.com/guide/mac-help/mchl211c911f/mac"
       ]
     },
