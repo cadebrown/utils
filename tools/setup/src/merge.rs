@@ -366,6 +366,17 @@ pub(crate) fn snapshot(home: &Path, relative: &str) -> io::Result<Option<String>
     }
 }
 
+// Lock a stable directory, not a client file that will be replaced by rename.
+// Every setup writer for the same home must hold this descriptor from the
+// first snapshot through the final receipt change. Rejected writes and reads
+// leave no lock files. Other programs can still edit files, so recheck bytes.
+pub(crate) fn lock_writes(home: &Path) -> io::Result<File> {
+    let flags = OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC;
+    let dir = File::from(rustix::fs::open(home, flags, Mode::empty())?);
+    dir.lock()?;
+    Ok(dir)
+}
+
 fn changed() -> io::Error {
     io::Error::other("settings changed during planning, review the diff again")
 }
@@ -492,6 +503,7 @@ fn execute(
     if candidate.is_some() && apply {
         return Err(io::Error::other("candidate input is preview-only"));
     }
+    let _writer = apply.then(|| lock_writes(home)).transpose()?;
     let default_directory = home.join(".config/setup/desired");
     let input = candidate.unwrap_or(&default_directory);
     if candidate.is_some() && !input.is_dir() {

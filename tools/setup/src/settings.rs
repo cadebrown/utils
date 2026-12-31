@@ -9,6 +9,8 @@ use std::{
     path::Path,
 };
 
+mod audit;
+
 #[derive(Args)]
 pub struct Options {
     #[command(subcommand)]
@@ -21,6 +23,18 @@ enum Command {
     Macos {
         #[command(subcommand)]
         action: NativeAction,
+    },
+    /// Count declared and local-only preferences without printing keys or values.
+    /// Returns 1 for differences, missing inputs or unreadable targets.
+    Audit {
+        #[command(flatten)]
+        selection: Selection,
+        /// Compare a staged profile directory containing templates/ without activating it
+        #[arg(long)]
+        from: Option<std::path::PathBuf>,
+        /// Emit a versioned report keyed by template name
+        #[arg(long)]
+        json: bool,
     },
     /// Preview changes and conflicts.
     Diff {
@@ -112,6 +126,31 @@ struct Spec {
     target: &'static str,
     format: Format,
 }
+impl Spec {
+    fn desired(&self, home: &Path, preview: Option<&Path>) -> io::Result<Option<String>> {
+        match preview {
+            Some(root) => merge::snapshot(root, &format!("templates/{}", self.template)),
+            None => template_snapshot(home, self.template),
+        }
+    }
+}
+
+impl Selection {
+    fn specs(&self) -> impl Iterator<Item = Spec> {
+        specs().into_iter().filter(|spec| {
+            // Optional apps require explicit selection. Claude Desktop is macOS-only here.
+            if spec.app == App::ClaudeDesktop && !cfg!(target_os = "macos") {
+                return false;
+            }
+            if self.app.is_empty() {
+                !matches!(spec.app, App::Antigravity | App::ClaudeDesktop)
+            } else {
+                self.app.contains(&spec.app)
+            }
+        })
+    }
+}
+
 fn specs() -> Vec<Spec> {
     let mac = cfg!(target_os = "macos");
     vec![
@@ -588,10 +627,16 @@ fn destination(home: &Path, spec: &Spec) -> io::Result<String> {
 struct MouseSchemes {
     projected: String,
     others: Vec<Value>,
-    slot: usize,
+    slot: Option<usize>,
     schema: Option<Value>,
 }
 impl MouseSchemes {
+    // A custom template with other schemes must keep its array atomic.
+    fn generic_template(raw: &str) -> io::Result<Option<Self>> {
+        let template = Self::read(raw)?;
+        Ok((template.others.is_empty() && template.slot.is_some()).then_some(template))
+    }
+
     fn read(raw: &str) -> io::Result<Self> {
         let mut root: Value =
             serde_json::from_str(raw).map_err(|_| err("invalid LinearMouse JSON"))?;
@@ -616,9 +661,9 @@ impl MouseSchemes {
         if hits.len() > 1 {
             return Err(err("multiple default mouse schemes need a manual choice"));
         }
-        let slot = hits.first().copied().unwrap_or(0);
-        if !hits.is_empty() {
-            obj.insert("schemes".into(), rows.remove(slot));
+        let slot = hits.first().copied();
+        if let Some(index) = slot {
+            obj.insert("schemes".into(), rows.remove(index));
         }
         Ok(Self {
             projected: serde_json::to_string(&root)?,
@@ -633,7 +678,7 @@ impl MouseSchemes {
             .as_object_mut()
             .ok_or_else(|| err("invalid mouse settings"))?;
         if let Some(row) = obj.remove("schemes") {
-            self.others.insert(self.slot, row);
+            self.others.insert(self.slot.unwrap_or(0), row);
         }
         if let Some(schema) = self.schema.or_else(|| template.schema.clone()) {
             obj.insert("$schema".into(), schema);
@@ -650,6 +695,7 @@ fn operation(
     preview: Option<&Path>,
     out: &mut impl Write,
 ) -> io::Result<bool> {
+    let _writer = apply.then(|| merge::lock_writes(home)).transpose()?;
     let previous_receipt = merge::snapshot(home, RECEIPT)?;
     if apply && let Some(bytes) = &previous_receipt {
         let previous: Receipt =
@@ -665,21 +711,9 @@ fn operation(
     let mut destinations = Vec::new();
     let mut found = false;
     let mut conflict = false;
-    for spec in specs() {
-        // Optional apps require an explicit selection; Claude Desktop is macOS-only here.
-        if (!selection.app.is_empty() && !selection.app.contains(&spec.app))
-            || (selection.app.is_empty()
-                && matches!(spec.app, App::Antigravity | App::ClaudeDesktop))
-            || (spec.app == App::ClaudeDesktop && !cfg!(target_os = "macos"))
-        {
-            continue;
-        }
+    for spec in selection.specs() {
         let template = format!(".config/setup/templates/{}", spec.template);
-        let candidate = match preview {
-            Some(root) => merge::snapshot(root, &format!("templates/{}", spec.template))?,
-            None => template_snapshot(home, spec.template)?,
-        };
-        let Some(wanted) = candidate else {
+        let Some(wanted) = spec.desired(home, preview)? else {
             continue;
         };
         found = true;
@@ -712,18 +746,14 @@ fn operation(
                 Some(wanted.clone())
             }
         } else {
-            let mouse = if spec.app == App::Linearmouse {
-                let template = MouseSchemes::read(&wanted)?;
-                // Unknown schemes in a custom template are an atomic array.
-                if template.others.is_empty() && template.projected.contains("\"schemes\"") {
-                    Some((
-                        MouseSchemes::read(old)?,
-                        MouseSchemes::read(current)?,
-                        template,
-                    ))
-                } else {
-                    None
-                }
+            let mouse = if spec.app == App::Linearmouse
+                && let Some(template) = MouseSchemes::generic_template(&wanted)?
+            {
+                Some((
+                    MouseSchemes::read(old)?,
+                    MouseSchemes::read(current)?,
+                    template,
+                ))
             } else {
                 None
             };
@@ -873,6 +903,7 @@ fn operation(
     Ok(true)
 }
 fn rollback(home: &Path, out: &mut impl Write) -> io::Result<bool> {
+    let _writer = merge::lock_writes(home)?;
     let text =
         merge::snapshot(home, RECEIPT)?.ok_or_else(|| err("no settings rollback available"))?;
     let receipt: Receipt =
@@ -927,6 +958,11 @@ pub fn run(options: Options) -> io::Result<bool> {
     match options.command {
         #[cfg(target_os = "macos")]
         Command::Macos { action } => native(action),
+        Command::Audit {
+            selection,
+            from,
+            json,
+        } => audit::run(home, &selection, from.as_deref(), json, out),
         Command::Diff { selection, from } => {
             operation(home, &selection, false, from.as_deref(), out)
         }

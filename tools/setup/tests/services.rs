@@ -10,6 +10,51 @@ fn invoke(manifest: &std::path::Path, args: &[&str]) -> std::process::Output {
 }
 
 #[test]
+fn versioned_selection_preserves_the_previous_clients_manifest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join(".config/setup");
+    fs::create_dir_all(&root).unwrap();
+    let previous = root.join("services.json");
+    let current = root.join("services.v2.json");
+    let read = || {
+        Command::new(env!("CARGO_BIN_EXE_setup"))
+            .env("HOME", tmp.path())
+            .env_remove("SETUP_SERVICES")
+            .args(["services", "--json"])
+            .output()
+            .unwrap()
+    };
+    let rows = |out: std::process::Output| {
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    assert!(!read().status.success());
+    for (file, schema, id) in [(&previous, 1, "prior"), (&current, 2, "current")] {
+        let items = json!({"schemaVersion":schema,"services":[
+            {"id":id,"name":"Service","kind":"user","state":"planned","next":"Review"}
+        ]});
+        fs::write(file, items.to_string()).unwrap();
+        assert_eq!(rows(read())[0]["id"], id);
+    }
+    assert_eq!(
+        rows(invoke(&previous, &["services", "--json"]))[0]["id"],
+        "prior"
+    );
+    fs::write(&current, "{").unwrap();
+    assert!(!read().status.success());
+    #[cfg(unix)]
+    {
+        fs::remove_file(&current).unwrap();
+        std::os::unix::fs::symlink("absent", &current).unwrap();
+        assert!(!read().status.success());
+    }
+}
+
+#[test]
 fn inventory_and_explicit_health_checks() {
     let temp = tempfile::tempdir().unwrap();
     let file = temp.path().join("services.json");
@@ -57,6 +102,75 @@ fn rejects_invalid_manifest() {
     let file = temp.path().join("services.json");
     fs::write(&file, json!({"schemaVersion":1,"services":[{"id":"--bad","name":"Bad","kind":"user","state":"existing","next":"Review","adapter":"systemd","unit":"--bad"}]}).to_string()).unwrap();
     assert!(!invoke(&file, &["services"]).status.success());
+}
+
+#[test]
+fn scoped_jobs_reject_controls_and_invalid_selectors_before_inspection() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("services.json");
+    let entry = json!({"id":"example","name":"Example","kind":"user","state":"existing",
+        "next":"Review","on":{"macos":{"unit":"example.job"},"linux":{"unit":"example.service"}},
+        "health":{"running":true}});
+    let write = |version, value: &Value| {
+        fs::write(
+            &file,
+            json!({"schemaVersion":version,"services":[value]}).to_string(),
+        )
+        .unwrap();
+    };
+    write(1, &entry);
+    assert!(!invoke(&file, &["services"]).status.success());
+    for changes in [
+        json!({"on":{}}),
+        json!({"on":{"linux":{"unit":"--broken"}}}),
+        json!({"on":{"linux":{"unit":"job.service","host":"../bad"}}}),
+        json!({"on":{"macos":{"unit":"example.job","executable":"../path"}}}),
+        json!({"on":{"macos":{"unit":"example.job","executable":"/absolute"}}}),
+        json!({"manage":true}),
+        json!({"health":{"manager":true,"running":true}}),
+        json!({"health":{"tcp":"127.0.0.1:9000"}}),
+        json!({"kind":"infrastructure"}),
+        json!({"adapter":"systemd","unit":"test.service"}),
+    ] {
+        let mut invalid = entry.clone();
+        invalid
+            .as_object_mut()
+            .unwrap()
+            .extend(changes.as_object().unwrap().clone());
+        write(2, &invalid);
+        assert!(!invoke(&file, &["services"]).status.success(), "{changes}");
+    }
+    write(2, &entry);
+    for op in ["logs", "start", "stop", "restart"] {
+        let output = invoke(&file, &["services", op, "example"]);
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("not locally manageable"));
+    }
+}
+
+#[test]
+fn inventory_omits_foreign_jobs_without_exposing_labels() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("services.json");
+    let foreign = if cfg!(target_os = "macos") {
+        "linux"
+    } else {
+        "macos"
+    };
+    fs::write(&file,json!({"schemaVersion":2,"services":[
+        {"id":"foreign","name":"Foreign","kind":"user","state":"existing","next":"Inspect",
+         "on":{(foreign):{"unit":"example.foreign"}},"health":{"running":true}},
+        {"id":"future","name":"Future","kind":"infrastructure","state":"planned","next":"Review"}
+    ]}).to_string()).unwrap();
+    let out = invoke(&file, &["services", "--json"]);
+    assert!(out.status.success());
+    let rows: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["id"], "future");
+    assert_eq!(rows[0].as_object().unwrap().len(), 6);
+    let out = invoke(&file, &["services", "check", "foreign"]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Unknown service id"));
 }
 
 #[cfg(unix)]

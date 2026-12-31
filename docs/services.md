@@ -1,10 +1,65 @@
 # Services
 
-`setup services` reads a local JSON inventory, shows local manager state where
-available, and leaves health checks untested. It never discovers a checkout or
-opens an SSH connection. Select the manifest with `SETUP_SERVICES`, or place it
-at `~/.config/setup/services.json`. `setup services --json` emits an array of
-rows with `id`, `name`, `kind`, `state`, `check`, and `next` strings.
+`setup services` reads selected jobs on this machine and leaves health checks
+untested. It never looks for a checkout or opens SSH. Keep service details in
+`~/.config/setup/services.json`, or set `SETUP_SERVICES` to preview a different
+file. Keep credentials and raw logs out of it. The file must be a regular file
+of at most 1 MiB. Service IDs must be unique.
+
+For a staged upgrade, install the new manifest at `~/.config/setup/services.v2.json`.
+This client checks that path first. Earlier clients continue to use
+`services.json`. A malformed or dangling versioned file stops discovery.
+An explicit `SETUP_SERVICES` selection takes precedence over both names.
+
+## Observe the same job on different machines
+
+Use a version 2 manifest to give a service local job names for each platform.
+An optional `host` limits a job to one short hostname. Matching ignores case
+and the machine's domain suffix. A missing hostname cannot match a host-specific
+job. Only matching jobs appear in the report or count toward a check.
+
+```json
+{"schemaVersion":2,"services":[
+  {"id":"history","name":"Local history","kind":"user","state":"existing",
+   "on":{"macos":{"unit":"example.history"},"linux":{"unit":"history.service"}},
+   "health":{"running":true},"next":"Check the age of the index."},
+  {"id":"menu","name":"Menu app","kind":"user","state":"existing",
+   "on":{"macos":{"host":"sample","unit":"example.open-menu",
+                   "executable":"Applications/Example.app/Contents/MacOS/Example"}},
+   "health":{"running":true},"next":"Check the visible menu item."}
+]}
+```
+
+Save the example as `candidate.json` and replace the sample names with the local
+ones. Try both commands before replacing an older manifest.
+
+```sh
+SETUP_SERVICES=./candidate.json setup services --json
+SETUP_SERVICES=./candidate.json setup services --json check history
+```
+
+The first command can show `running` with `check` still set to `untested`. The
+second explicitly checks for running evidence. Use `{"manager":true}` instead
+for jobs that only need to be loaded, such as on-demand agents.
+
+| Source | Evidence |
+| --- | --- |
+| macOS user job | An exact label with a positive PID in the current user's `launchctl list` indicates a running job. A loaded job without a PID is idle or has a previous failure. |
+| macOS login app | The launcher can finish while the app stays open. Specify the exact executable relative to the user’s home directory. A running check requires both a loaded login job and the selected process. Helpers and other copies do not count. A running app without its job appears as `app-only`. |
+| Linux user or system job | The manager must report a loaded, active unit in the running substate with a positive main PID. A timer or completed one-shot can be active without a running process. |
+
+Entries using `on` support existing local jobs only. They cannot run controls,
+display logs, check TCP or use the top-level `adapter` and `unit` fields.
+The macOS checks read job metadata and executable names without arguments or
+environment variables. A passing check cannot establish index freshness,
+clipboard behavior, account access or endpoint readiness.
+
+Keep the previous manifest until every consuming CLI understands version 2.
+To roll back, restore the previous manifest before selecting an older binary.
+
+## Existing adapters and controls
+
+Versions 1 and 2 also support the original entries.
 
 ```json
 {"schemaVersion":1,"services":[
@@ -16,45 +71,40 @@ rows with `id`, `name`, `kind`, `state`, `check`, and `next` strings.
 ]}
 ```
 
-`kind` is `user`, `system`, or `infrastructure`. Inventory `state` is
-`existing`, `planned`, or `unmanaged`; the first is not itself proof of a
-running service. Only existing local user/system entries may specify an
-`adapter` and `unit`, together. Adapters are `systemd` and `launchd`; a
-mismatched platform or inaccessible manager reports unavailable. An existing
-entry without an adapter has unknown local state. launchd reports unknown even
-when its service target exists because Apple does not provide a stable
-machine-readable `print` format. The manifest is limited to 1 MiB and rejects duplicate identifiers and control characters. No credentials
-or log contents belong in it.
+`kind` is `user`, `system` or `infrastructure`. Inventory `state` is `existing`,
+`planned` or `unmanaged`. Only existing local user or system entries may
+specify an `adapter` and `unit` together. The `systemd` adapter reads
+[systemctl's machine-readable show](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html).
+The original `launchd` adapter reports unknown state even when a job exists,
+because Apple does not provide a stable machine-readable `print` format.
+A mismatched platform or inaccessible manager reports unavailable. An
+existing entry without an adapter or `on` has unknown local state.
 
-`setup services check [id]` runs an explicitly configured check. A health entry
-`{"tcp":"127.0.0.1:8000"}` connects to a numeric IP and port, with a
-two-second timeout; a remote address contacts that endpoint. This proves TCP
-reachability, not application health. Alternatively, `{"manager":true}`
-checks whether the local manager knows the service: launchd's `print` command
-must succeed, or systemd must report `LoadState=loaded`. A passing manager check
-means **loaded**, not running or healthy. Set exactly one check per entry.
+`setup services check [id]` runs the explicitly configured check. A TCP check
+connects to a numeric IP and port with a two-second timeout. A remote address
+contacts that endpoint. This measures TCP reachability only. Alternatively,
+`{"manager":true}` checks registration. The launchd `print` command must
+succeed or systemd must report `LoadState=loaded`. Specify at most one check.
 
-Checks report `passed`, `failed`, `unknown` (no check configured), `unavailable`
-(manager cannot be inspected), or `untested` (planned or unmanaged). A targeted
-check exits successfully only when it passes. An aggregate check fails if no
-existing services were selected, or any existing service is not verified;
-planned and unmanaged entries remain untested. `next` is operator guidance,
-not a command.
+`setup services logs ID` displays up to 100 local entries with
+[journalctl's unit filter](https://www.freedesktop.org/software/systemd/man/latest/journalctl.html).
+For launchd, specify `log_subsystem` to display the last hour of matching macOS
+unified logs. A subsystem can differ from the service label. An empty result
+does not rule out other logs. Logs may contain sensitive data.
 
-`setup services logs ID` displays up to 100 local systemd journal entries.
-For launchd, specify an optional `log_subsystem` in the entry to display the
-last hour of matching macOS unified logs. A subsystem is not necessarily the
-launchd label; an empty result does not mean the service has no logs. Logs can
-contain sensitive data. `setup services start|stop|restart ID` prompts for the literal
-`yes`, or accepts an explicit `--yes`. Controls are disabled unless an
-existing local entry explicitly sets `"manage":true` in its manifest. Enable
-this only for services you intend to operate, especially system services.
-These operations use the invoking user's permissions and do not elevate or
-install anything. For launchd, stop sends SIGTERM; service policy can restart
-it. Use the native manager to recover or change its policy. These commands do
-not adopt or operate remote infrastructure.
+`setup services start|stop|restart ID` prompts for the literal `yes` or accepts
+an explicit `--yes`. Controls require `"manage":true` on a local adapter.
+These operations run with the invoking user's permissions. They never elevate
+or install software. A launchd stop sends SIGTERM and service policy may
+restart it. Use the native manager to change that policy.
 
-The adapters use [systemctl's machine-readable `show`](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html),
-[journalctl's unit filter](https://www.freedesktop.org/software/systemd/man/latest/journalctl.html),
-and the locally installed `launchctl` interface (`man launchctl`). Manager
-availability, permissions, and logging configuration vary by system.
+## Read a report
+
+`setup services --json` emits an array of rows with `id`, `name`, `kind`,
+`state`, `check` and `next` strings. The report omits process IDs, paths and
+unit labels. `next` is operator guidance. Checks report `passed`, `failed`,
+`unknown` for a missing check, `unavailable` for missing evidence, or
+`untested` for skipped checks. A targeted check exits successfully only
+when it passes. The aggregate check requires at least one existing service
+and a passing result for each selected existing service. Planned and
+unmanaged entries remain untested.

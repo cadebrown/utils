@@ -44,7 +44,7 @@ fn invalid(message: &str) -> io::Error {
     io::Error::other(message)
 }
 
-fn read_catalog(from: Option<PathBuf>) -> io::Result<Catalog> {
+pub(super) fn read_document(from: Option<PathBuf>, name: &str) -> io::Result<String> {
     let absolute = |key| {
         env::var_os(key)
             .map(PathBuf::from)
@@ -54,24 +54,31 @@ fn read_catalog(from: Option<PathBuf>) -> io::Result<Catalog> {
         .or_else(|| {
             absolute("XDG_CONFIG_HOME")
                 .or_else(|| absolute("HOME").map(|p| p.join(".config")))
-                .map(|p| p.join("setup/environment/catalog.json"))
+                .map(|p| p.join("setup").join(name))
         })
-        .ok_or_else(|| invalid("Set HOME or XDG_CONFIG_HOME to locate the catalog"))?;
+        .ok_or_else(|| invalid("Set HOME or XDG_CONFIG_HOME to locate the profile"))?;
     let metadata = fs::metadata(&path)
-        .map_err(|e| invalid(&format!("Cannot inspect catalog ({})", e.kind())))?;
+        .map_err(|e| invalid(&format!("Cannot inspect {name} ({})", e.kind())))?;
     if !metadata.is_file() {
-        return Err(invalid("Catalog must be a regular file"));
+        return Err(invalid(&format!("{name} must be a regular file")));
+    }
+    if metadata.len() > LIMIT {
+        return Err(invalid(&format!("{name} exceeds 8 MiB")));
     }
     let mut bytes = Vec::new();
     fs::File::open(path)?
         .take(LIMIT + 1)
         .read_to_end(&mut bytes)?;
     if bytes.len() as u64 > LIMIT {
-        return Err(invalid("Catalog exceeds 8 MiB"));
+        return Err(invalid(&format!("{name} exceeds 8 MiB")));
     }
+    String::from_utf8(bytes).map_err(|_| invalid("Invalid UTF-8 in profile"))
+}
+
+pub(super) fn parse_document(text: &str) -> io::Result<serde_json::Value> {
     // Reject terminal control characters even when escaped in otherwise valid JSON.
     let value: serde_json::Value =
-        serde_json::from_slice(&bytes).map_err(|_| invalid("Malformed catalog JSON"))?;
+        serde_json::from_str(text).map_err(|_| invalid("Malformed catalog JSON"))?;
     fn safe(v: &serde_json::Value) -> bool {
         match v {
             serde_json::Value::String(s) => !s.chars().any(char::is_control),
@@ -85,6 +92,11 @@ fn read_catalog(from: Option<PathBuf>) -> io::Result<Catalog> {
     if !safe(&value) {
         return Err(invalid("Catalog contains control characters"));
     }
+    Ok(value)
+}
+
+fn read_catalog(from: Option<PathBuf>) -> io::Result<Catalog> {
+    let value = parse_document(&read_document(from, "environment/catalog.json")?)?;
     let catalog: Catalog =
         serde_json::from_value(value).map_err(|_| invalid("Invalid catalog structure"))?;
     if catalog.schema_version != 1 {
@@ -100,11 +112,19 @@ fn read_catalog(from: Option<PathBuf>) -> io::Result<Catalog> {
     Ok(catalog)
 }
 
-fn matches(query: &str, fields: &[&str]) -> bool {
+pub(super) fn matches(query: &str, fields: &[&str]) -> bool {
     let haystack = fields.join(" ").to_lowercase();
     query
         .split_whitespace()
         .all(|word| haystack.contains(&word.to_lowercase()))
+}
+
+pub(super) fn validate_query(query: &str, group: Option<&str>) -> io::Result<()> {
+    if query.chars().any(char::is_control) || group.is_some_and(|g| g.chars().any(char::is_control))
+    {
+        return Err(invalid("Query contains control characters"));
+    }
+    Ok(())
 }
 
 pub fn run(
@@ -118,13 +138,7 @@ pub fn run(
 ) -> io::Result<bool> {
     let catalog = read_catalog(from)?;
     let query = filter.unwrap_or_default();
-    if query.chars().any(char::is_control)
-        || group
-            .as_ref()
-            .is_some_and(|g| g.chars().any(char::is_control))
-    {
-        return Err(invalid("Query contains control characters"));
-    }
+    validate_query(&query, group.as_deref())?;
     let selected = if let Some(name) = &group {
         Some(
             catalog

@@ -11,6 +11,8 @@ use std::{
     time::Duration,
 };
 
+mod local;
+
 #[derive(Args)]
 pub struct Services {
     /// Output the inventory as JSON
@@ -64,6 +66,8 @@ struct Service {
     adapter: Option<String>,
     unit: Option<String>,
     log_subsystem: Option<String>,
+    /// Read-only jobs, selected on the machine that runs the command.
+    on: Option<local::Targets>,
     #[serde(default)]
     manage: bool,
     /// Explicit TCP endpoint; checked only on request.
@@ -75,16 +79,31 @@ struct Health {
     tcp: Option<SocketAddr>,
     #[serde(default)]
     manager: bool,
+    #[serde(default)]
+    running: bool,
 }
 
-fn manifest() -> Result<Manifest, String> {
-    let path = env::var_os("SETUP_SERVICES")
-        .map(PathBuf::from)
-        .or_else(|| {
-            env::var_os("HOME").map(|h| PathBuf::from(h).join(".config/setup/services.json"))
-        })
-        .ok_or("Set SETUP_SERVICES or HOME")?;
-    let metadata = fs::metadata(&path)
+// An earlier generation may still be running when a new manifest is staged.
+// Fall back only on absence. A broken link or invalid selection needs review.
+fn manifest_path() -> Result<Option<PathBuf>, String> {
+    if let Some(path) = env::var_os("SETUP_SERVICES") {
+        return Ok(Some(path.into()));
+    }
+    let home = env::var_os("HOME").ok_or("Set SETUP_SERVICES or HOME")?;
+    let directory = PathBuf::from(home).join(".config/setup");
+    for name in ["services.v2.json", "services.json"] {
+        let candidate = directory.join(name);
+        match fs::symlink_metadata(&candidate) {
+            Ok(_) => return Ok(Some(candidate)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(format!("Cannot inspect services manifest: {}", e.kind())),
+        }
+    }
+    Ok(None)
+}
+
+fn manifest(path: &std::path::Path) -> Result<Manifest, String> {
+    let metadata = fs::metadata(path)
         .map_err(|e| format!("Cannot inspect services manifest: {}", e.kind()))?;
     if !metadata.is_file() {
         return Err("Services manifest must be a regular file".into());
@@ -98,9 +117,9 @@ fn manifest() -> Result<Manifest, String> {
     if data.len() > 1_048_576 {
         return Err("Services manifest exceeds 1 MiB".into());
     }
-    let m: Manifest =
+    let mut m: Manifest =
         serde_json::from_slice(&data).map_err(|_| "Invalid services manifest JSON or structure")?;
-    if m.schema_version != 1 {
+    if !matches!(m.schema_version, 1 | 2) {
         return Err("Unsupported services schema version".into());
     }
     let mut ids = HashSet::new();
@@ -130,10 +149,23 @@ fn manifest() -> Result<Manifest, String> {
         if s.manage && s.adapter.is_none() {
             return Err("Manage requires a local adapter".into());
         }
-        if let Some(h) = &s.health
-            && (h.tcp.is_some() == h.manager || (h.manager && s.adapter.is_none()))
+        if let Some(targets) = &s.on
+            && (m.schema_version != 2
+                || s.adapter.is_some()
+                || s.unit.is_some()
+                || s.kind == "infrastructure"
+                || s.state != "existing"
+                || s.health.as_ref().is_some_and(|h| h.tcp.is_some())
+                || !targets.valid(&s.kind, token))
         {
-            return Err("Health requires exactly one TCP or local manager check".into());
+            return Err("Invalid local service selection".into());
+        }
+        if let Some(h) = &s.health
+            && (u8::from(h.tcp.is_some()) + u8::from(h.manager) + u8::from(h.running) != 1
+                || (h.manager && s.adapter.is_none() && s.on.is_none())
+                || (h.running && s.on.is_none()))
+        {
+            return Err("Health requires exactly one supported service check".into());
         }
         match (&s.adapter, &s.unit) {
             (None, None) => (),
@@ -145,6 +177,13 @@ fn manifest() -> Result<Manifest, String> {
             _ => return Err("Invalid service adapter or unit".into()),
         }
     }
+    // Validate the entire file before selecting this machine. An incorrect
+    // host or platform must never redirect a check or a control operation.
+    let host = sysinfo::System::host_name();
+    m.services.retain(|s| {
+        s.on.as_ref()
+            .is_none_or(|targets| targets.selected(env::consts::OS, host.as_deref()).is_some())
+    });
     Ok(m)
 }
 
@@ -235,7 +274,19 @@ fn cmd(s: &Service, operation: &str) -> Result<Command, String> {
     Ok(c)
 }
 
-fn row(s: &Service, check: bool) -> Value {
+fn row(s: &Service, check: bool, snapshot: &local::Snapshot) -> Value {
+    if let Some(targets) = &s.on {
+        let result = snapshot.observe(targets, &s.kind);
+        let health = if !check {
+            "untested"
+        } else if let Some(h) = &s.health {
+            result.check(h.running)
+        } else {
+            "unknown"
+        };
+        return json!({"id":s.id,"name":s.name,"kind":s.kind,"state":result.state,
+                      "check":health,"next":s.next});
+    }
     let state = if s.state != "existing" {
         s.state.clone()
     } else if s.adapter.is_none() {
@@ -293,16 +344,20 @@ fn row(s: &Service, check: bool) -> Value {
     json!({"id":s.id,"name":s.name,"kind":s.kind,"state":state,"check":health,"next":s.next})
 }
 
+fn rows(m: &Manifest, id: Option<&str>, check: bool) -> Vec<Value> {
+    let snapshot = local::Snapshot::default();
+    m.services
+        .iter()
+        .filter(|s| id.is_none_or(|id| s.id == id))
+        .map(|s| row(s, check, &snapshot))
+        .collect()
+}
+
 pub fn report(check: bool) -> Result<Vec<Value>, String> {
-    if env::var_os("SETUP_SERVICES").is_none()
-        && let Some(home) = env::var_os("HOME")
-    {
-        let path = PathBuf::from(home).join(".config/setup/services.json");
-        if matches!(fs::metadata(path), Err(ref e) if e.kind() == io::ErrorKind::NotFound) {
-            return Ok(Vec::new());
-        }
-    }
-    Ok(manifest()?.services.iter().map(|s| row(s, check)).collect())
+    let Some(path) = manifest_path()? else {
+        return Ok(Vec::new());
+    };
+    Ok(rows(&manifest(&path)?, None, check))
 }
 
 fn show(rows: &[Value], json_output: bool) -> Result<(), String> {
@@ -328,12 +383,10 @@ fn show(rows: &[Value], json_output: bool) -> Result<(), String> {
 }
 
 pub fn run(args: Services) -> Result<(), String> {
-    let m = manifest()?;
+    let path = manifest_path()?.ok_or("No services manifest selected")?;
+    let m = manifest(&path)?;
     match args.command {
-        None => show(
-            &m.services.iter().map(|s| row(s, false)).collect::<Vec<_>>(),
-            args.json,
-        ),
+        None => show(&rows(&m, None, false), args.json),
         Some(Action::Check { id }) => {
             if id
                 .as_ref()
@@ -341,12 +394,7 @@ pub fn run(args: Services) -> Result<(), String> {
             {
                 return Err("Unknown service id".into());
             }
-            let rows: Vec<_> = m
-                .services
-                .iter()
-                .filter(|s| id.as_ref().is_none_or(|id| &s.id == id))
-                .map(|s| row(s, true))
-                .collect();
+            let rows = rows(&m, id.as_deref(), true);
             show(&rows, args.json)?;
             if let Some(id) = id {
                 if rows[0]["check"] != "passed" {
