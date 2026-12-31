@@ -6,7 +6,7 @@ The profile owns `~/.memex/config.toml`, the guide and discovery files under `~/
 
 ## Google Workspace
 
-Use a connected app for a one-off request it supports. Choose [Google's CLI](https://developers.google.com/workspace/guides/workspace-cli) for local pipelines and schema inspection. Choose [hosted MCP](https://developers.google.com/workspace/guides/configure-mcp-servers) for client-native tool discovery and approvals. Each method has its own authorization state.
+Start with [Google's CLI](https://developers.google.com/workspace/guides/workspace-cli) for supported operations, including one-off requests. Choose [hosted MCP](https://developers.google.com/workspace/guides/configure-mcp-servers) for missing capabilities, client-native tool discovery or approvals. Each method has its own authorization state.
 
 **CLI.** Check `gwscli version` and `gwscli help` offline. The [CLI discovers schemas at runtime](https://developers.google.com/workspace/guides/workspace-cli#discover-commands-and-schemas), so `gwscli drive search_files --schema` can contact Google even though it performs no search. For a personal setup, create a Desktop OAuth client with Google's personal onboarding, enable the relevant APIs and MCP services and keep the downloaded client file private. On a machine with a local browser, run the following steps when ready to authorize a Drive search.
 

@@ -2,6 +2,23 @@
 let
   inherit (builtins) attrNames mapAttrs concatStringsSep listToAttrs map;
   join = concatStringsSep ", ";
+  # Package names can differ from their executable names. Only advertise
+  # these starting points when the corresponding package was selected.
+  commands = {
+    gh = "GitHub gh";
+    gwscli = "Workspace gwscli";
+    google-cloud-sdk = "Google Cloud gcloud / bq";
+    cf = "Cloudflare cf";
+    wrangler = "Wrangler wrangler";
+    cloudflared = "Tunnels cloudflared";
+    "1password-cli" = "1Password op";
+    huggingface-hub = "Hugging Face hf";
+    memex = "History memex";
+    qmd = "Local search qmd";
+    ripgrep = "Code search rg";
+    playwright-cli = "Browser tests playwright-cli";
+  };
+  selected = builtins.filter (name: builtins.elem name tools) (attrNames commands);
   lines = concatStringsSep "\n";
   items = set: lines (map (key: "- `${key}` — ${set.${key}}") (attrNames set));
   sections = {
@@ -27,6 +44,8 @@ let
     ${if tools == [] then "Confirm tool availability first." else ''
       The profile selects ${toString (builtins.length tools)} packages. Use setup tools --groups for the task map, setup tools --commands TERM for executable names and setup tools --docs TERM for local guides and manuals. Check the active PATH and any project override before use.
     ''}
+    ${if selected == [] then "" else "Selected CLI routes to verify here — " + join (map (name: commands.${name}) selected) + "."}
+    ${if skills ? tool-routing then "Use the tool-routing skill to compare CLI coverage with connector-only features. Run setup agents skills to locate installed skill files." else ""}
     ${if languages == {} then "" else "Language servers available for configuration include " + join (attrNames languages) + "."}
     ${if servers == {} then "" else "Configured server candidates include " + join (attrNames servers) + "."}
     Use setup agents list skills --find TERM for workflow discovery and setup agents doctor for local client evidence. A selected package or integration may still need installation, permissions, sign-in or a running service.

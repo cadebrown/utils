@@ -11,7 +11,7 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parent
 SKILLS = {
-    "agent-usage", "browser-workflow", "capture-eval", "delegate", "desktop-control",
+    "agent-usage", "tool-routing", "browser-workflow", "capture-eval", "delegate", "desktop-control",
     "domain-modeling", "explain-results", "long-running-work", "research",
     "runtime-tools", "scientific-review", "deslop", "environment", "handoff", "tldr", "lean", "git-workflow", "native-debug", "mlir", "second-opinion", "source-review", "pull-request",
 }
@@ -108,6 +108,15 @@ def check_render():
             assert "persistent tracking goal only when the user explicitly requests that action" in variant[path], path
             assert "Use internal subagents for parallel work" in variant[path], path
             assert "Stream output and errors there" in variant[path], path
+            assert "Prefer an installed CLI" in variant[path], path
+            assert "tool-routing" in variant[path], path
+            assert "Selected CLI routes" not in variant[path], path
+    selected = render('tools = [ "google-cloud-sdk" "gwscli" "gh" "gh" ];')["files"]
+    for path in instructions:
+        for route in ("GitHub gh", "Workspace gwscli", "Google Cloud gcloud / bq"):
+            assert selected[path].count(route) == 1, path
+        assert "Cloudflare cf" not in selected[path], path
+    assert "tool-routing" not in render('excludedSkills = [ "tool-routing" ];')["files"][".codex/AGENTS.md"]
     previews = {row["mcp"] for row in clients.values()}
     catalog = json.loads(trusted["files"][catalog_path])
     assert catalog["schemaVersion"] == 1

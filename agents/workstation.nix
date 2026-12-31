@@ -183,7 +183,7 @@ assert builtins.isString extraContext;
       Use cursor-agent for Cursor and grok for Grok Build. Before dispatch, preview setup agents delegate in the intended project and confirm the provider is appropriate.${lib.optionalString trusted " This environment requests automatic approvals for Gemini and OpenCode launches."}
       Use native resume${lib.optionalString localHistory ", local Memex search"} and explicit handoffs for unfinished work. Check the actual job before resuming. Keep private text, credentials and account details out of external tools, public changes and handoffs.
       Use RTK explicitly for noisy output. Leave commands unmodified by default. Inspect raw output for exact diffs, diagnostics and final checks.
-      For Workspace use an existing authorized connection or gwscli. For Google Cloud use gcloud, gcloud storage and bq, or a verified connection for the chosen project. Check account, project and billing scope first.
+      Check the selected account, project and billing scope before cloud operations. A disabled connection stays disabled.
       Follow the project's toolchain. Prefer Rust and Ratatui for reusable CLIs, Python with uv for short experiments, TypeScript for web work and CMake with Ninja for native builds.
       Use podman and podman-compose by default and the real docker client for Docker projects.${lib.optionalString mac " Apple's container CLI is available for Mac-specific workflows."} Keep engines on demand. Verify the endpoint before writing. Preserve images, volumes, contexts and VM disks.
       Check generated profile guides, the active toolchain and the resolved executable before installing a duplicate. Prefer cargo nextest run and cargo test --doc where supported.

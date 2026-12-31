@@ -4,6 +4,8 @@ Use [common.md](common.md) on its own as a starting point for user instructions,
 
 ## Preview
 
+Each client receives the CLI preference and examples filtered by the selected packages. The [tool-routing skill](skills/tool-routing/SKILL.md) compares command coverage with hosted tools. For example, check `setup tools --commands gwscli` before requesting another Workspace connection. The active client still determines tool access, and this guidance never registers or starts servers.
+
 From the repository root, inspect a synthetic selection without installing packages or writing into your home directory.
 
 ```sh
