@@ -8,7 +8,7 @@ in {
     "baseline" "finder-navigation" "text" "animation" "windows"
     "navigation" "editor-tools" "menu-tools" "quiet-desktop" "web-development"
     "finder-list" "finder-hide-desktop" "short-screenshot-name" "desktop-details"
-    "opaque-menus" "managed-login" "alt-tab-windows" "stats-refresh"
+    "opaque-menus" "managed-login" "alt-tab-windows" "stats-refresh" "visible-menu-bar"
   ] ++ (if trusted then [
     "quiet-backup-prompts" "finder-no-icloud-warning" "finder-no-trash-warning"
   ] else []);

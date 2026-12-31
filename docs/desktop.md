@@ -93,6 +93,10 @@ Hammerspoon handles plain Command + Shift + 3, 4 and 5 in the keyboard event tap
 
 ### Menu bar and app ownership
 
+The full Mac preset includes `visible-menu-bar`. It keeps the menu bar visible on the desktop and in full screen. Omit that section if you prefer automatic hiding. Thaw can stop arranging icons while the bar hides.
+
+When a connected app reports a missing icon, check **System Settings → Menu Bar → Allow in the Menu Bar** first. Then open **Thaw → Layout** and move Stats and Tailscale from **Hidden** to **Visible**. In Simple Mode, use the sections preview. Confirm both still appear after changing workspaces. Thaw owns placement locally, so keep the display-specific layout out of shared preferences.
+
 The `stats-refresh` selection sets the app updater to **Never**. Stats stores its [release schedule](https://github.com/exelban/stats/blob/v3.0.21/Kit/types.swift#L41-L59) as a string. A numeric value here does not change the sampling rate. Check General → Check for updates after relaunch.
 
 The `menu-tools` defaults show CPU, GPU, RAM, network and disk activity together in Stats. Battery, Bluetooth and sensors are enabled where available. `workstation-permissions --app stats` explains why throughput can work while the network name is hidden. Review Location Services and Bluetooth separately in macOS. The command never reads device names or grants access.

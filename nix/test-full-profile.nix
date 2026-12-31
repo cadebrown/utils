@@ -35,6 +35,11 @@ assert builtins.map (pkg: pkg.outPath) cursor == [ expectedCursor.outPath ];
 assert p.inventory.versions.cursor-cli == expectedCursor.version;
 assert pkgs.lib.versionAtLeast p.inventory.versions.cursor-cli "0-unstable-2026-12-29";
 assert bindings.cursor-cli.groups == [ "harnesses" ];
+assert !mac || (prefs.NSGlobalDomain._HIHideMenuBar == false && prefs.NSGlobalDomain.AppleMenuBarVisibleInFullscreen);
+assert (bindings ? thaw) == mac;
+assert !mac || prefs."com.stonerl.Thaw" == spark;
+assert system != "aarch64-darwin" || p.inventory.versions.thaw ==
+  (builtins.fromJSON (builtins.readFile ../desktop/macos/permissions/manifest.json)).apps.thaw.referenceVersion;
 assert !mac || prefs."boo.peekaboo.mac" == spark // { autoUpdateEnabled = false; };
 assert !mac || prefs."com.obsproject.obs-studio" == spark;
 assert (!mac && !(bindings ? peekaboo)) || (mac && bindings.peekaboo.native == [ "boo.peekaboo.mac" ]);

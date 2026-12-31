@@ -67,6 +67,15 @@ class DarwinDefaults(unittest.TestCase):
         self.assertNotIn("com.apple.TimeMachine", apps)
         self.assertNotIn("com.apple.CrashReporter", apps)
 
+    def test_menu_bar_visibility_is_independent_of_meters(self):
+        meters = json.loads(evaluate(["menu-tools"]).stdout)["CustomUserPreferences"]
+        self.assertNotIn("NSGlobalDomain", meters)
+        combined = json.loads(evaluate(["visible-menu-bar", "menu-tools"]).stdout)["CustomUserPreferences"]
+        self.assertEqual(combined.pop("NSGlobalDomain"), {
+            "_HIHideMenuBar": False, "AppleMenuBarVisibleInFullscreen": True,
+        })
+        self.assertEqual(combined, meters)
+
     def test_stats_disables_the_native_updater_with_its_string_enum(self):
         prefs = json.loads(evaluate(["menu-tools", "stats-refresh"]).stdout)
         self.assertEqual(prefs["CustomUserPreferences"]["eu.exelban.Stats"]["update-interval"], "Never")

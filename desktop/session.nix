@@ -41,7 +41,8 @@ let
     (if pkgs.stdenv.hostPlatform.system == "aarch64-darwin"
       then import ./macos/managed-apps/firefox.nix { inherit pkgs; }
       else firefox-bin)
-  ] ++ lib.optional (macos.thaw or false) pkgs.thaw ++ adapter.packages ++ capture.packages;
+  ] ++ lib.optional (macos.thaw or false) (import ./macos/managed-apps/thaw.nix { inherit pkgs; })
+    ++ adapter.packages ++ capture.packages;
   linuxPackages = with pkgs; [
     foot fuzzel yazi tmux mako swaylock wireplumber playerctl wl-clipboard ghostty
     niri linuxCapture xdg-utils shared-mime-info
