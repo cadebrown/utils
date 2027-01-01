@@ -197,7 +197,7 @@ assert builtins.isString extraContext;
       Use Zsh for interactive logins and pinned Bash for Bash-specific scripts. Fish and Nushell are also available. Invoke Bash explicitly for remote commands that need it. Never assume a TTY or startup aliases.
       Run ordinary builds without administrator access. For an explicitly authorized privileged action, try sudo -n -N where supported to avoid extending its timestamp. A cached timestamp grants no authority. Never collect passwords, relay input or refresh sudo in the background.
       ${if mac then "For local authentication, use a fresh visible Rex window in the task's named session for a private, single-use script. Show the exact operation, let the user authenticate with Touch ID or their local password and run only the approved work in that terminal. Check the result independently." else "Identify the target and exact approved command before authentication. Keep SSH approvals on the target. Authenticate in the same terminal that runs the command."}
-      Grok Build uses grok for terminal agents and grok-build for the editor. Reserve cursor-agent for the legacy CLI. Before dispatch, preview setup agents delegate in the intended project and confirm the provider is appropriate.${lib.optionalString trusted " This environment requests automatic approvals for Gemini and OpenCode launches."}
+      Use grok for the unified terminal agent. The optional grok-build command opens the desktop editor. Before dispatch, preview setup agents delegate in the intended project and confirm the provider is appropriate.${lib.optionalString trusted " This environment requests automatic approvals for Gemini and OpenCode launches."}
       Use native resume${lib.optionalString localHistory ", local Memex search"} and explicit handoffs for unfinished work. Check the actual job before resuming. Keep private text, credentials and account details out of external tools, public changes and handoffs.
       Use RTK explicitly for noisy output. Leave commands unmodified by default. Inspect raw output for exact diffs, diagnostics and final checks.
       Check the selected account, project and billing scope before cloud operations. A disabled connection stays disabled.
@@ -214,7 +214,7 @@ assert builtins.isString extraContext;
     pluginManifest = if withPlugins then pluginPolicy.manifest else null;
     packageNames = [
       # This group resolves the pinned CLI overlay, independently of the GUI.
-      "cursor-cli" "antigravity-cli" "grok-build" "github-copilot-cli" "code-cursor"
+      "antigravity-cli" "grok-build" "github-copilot-cli" "code-cursor"
       "antigravity-ide" "zed-editor" "gemini-cli"
     ];
     vendorClients = [ "kimi" "devin" ];

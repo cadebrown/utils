@@ -59,7 +59,7 @@ def check():
     registry = json.loads((ROOT.parent / "harnesses/registry.json").read_text())
     assert set(clients) == set(registry)
     assert json.loads(files[INDEX]) == clients
-    assert clients["cursor"] == clients["cursor-cli"]
+    assert "cursor-cli" not in clients and {"cursor", "grok-build"} <= set(clients)
     assert clients["antigravity"] == clients["antigravity-cli"]
     assert all(not Path(path).is_absolute() and ".." not in Path(path).parts for path in files)
     assert all(path == INDEX or path.endswith(".md") or path.startswith(DESIRED) for path in files)
@@ -100,7 +100,7 @@ def check():
             assert client["omitted"] == {}
             local, docs = full["local-index"], full["docs"]
             ref = "${%s}"
-            if key in {"vscode", "cursor", "cursor-cli", "devin"}:
+            if key in {"vscode", "cursor", "devin"}:
                 ref = "${env:%s}"
             if key == "opencode":
                 ref = "{env:%s}"
@@ -203,7 +203,7 @@ def clients_check(root, server):
       local-index = {{ command = "sample-index"; args = [ "two words" ]; envVars = [ "INDEX_DIR" ]; }};
       docs = {{ url = "http://127.0.0.1:{server.server_port}/mcp"; bearerTokenEnvVar = "DOCS_TOKEN"; }};
     }}''', major)
-    for key in ("pi-coding-agent", "opencode", "gemini-cli", "cursor"):
+    for key in ("pi-coding-agent", "opencode", "gemini-cli"):
         client = output["clients"][key]
         target = home / client["target"]
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -215,7 +215,7 @@ def clients_check(root, server):
     assert resolved["docs"]["headers"]["Authorization"] in {"***", "Bearer fixture-only"}
     assert resolved["local-index"]["environment"]["INDEX_DIR"] == "fixture dir"
     print(f"OpenCode {major}.x parsed its configuration and resolved the command environment.")
-    for executable in ("opencode", "pi", "gemini", "cursor-agent"):
+    for executable in ("opencode", "pi", "gemini"):
         command = (executable, "mcp", "list")
         marker = home / "stdio-ok"
         marker.unlink(missing_ok=True)

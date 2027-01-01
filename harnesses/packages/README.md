@@ -36,30 +36,18 @@ For each update, compare the new stable release with both platforms' vendor chec
 
 ## Editor clients
 
-The workstation keeps one Nix package per explicit command. The [CLI pins](editor-clis.nix)
-cover Apple silicon macOS and x86-64 glibc Linux. Equal or newer nixpkgs
-versions take precedence. Each package keeps its existing launcher and
-client-owned account state.
+The [editor](../../editors/linux/README.md) and the [unified terminal](https://docs.grok.com/build/whats-new) are separate packages. The terminal wraps the vendor's embedded agent host and sets [GROK_DISABLE_AUTOUPDATER](https://docs.grok.com/build/settings/reference) for each invocation. The workstation keeps the editor's existing profile and does not install the former standalone agent. Running the [vendor installer](https://x.ai/cli/unified/install.sh) separately can change shell startup files and replace links.
 
-| Command | Selection reviewed 31 December 2026 UTC | Verification |
+| Command | Package | Expected behavior |
 | --- | --- | --- |
-| `grok-build` | [Grok Build editor 3.37.9](../../editors/linux/README.md) | Same signed Mac app or Linux AppImage as `cursor`. The two names resolve to one executable. |
-| `cursor-agent` | [Legacy Grok Build CLI](https://docs.grok.com/build/agents-window/subagents) release `2026.12.29-c9d2c23` | Fixed release archives match the publisher’s [Mac](https://downloads.cursor.com/lab/2026.12.29-c9d2c23/darwin/arm64/agent-cli-package.tar.gz.sha256) and [Linux](https://downloads.cursor.com/lab/2026.12.29-c9d2c23/linux/x64/agent-cli-package.tar.gz.sha256) SHA-256 files. |
-| `grok` | [Grok terminal stable channel](https://x.ai/cli/stable) 1.0.122 | Pin each platform’s SHA-256 from its versioned vendor binary. The Mac binary verified under publisher team `5Y6N3AJ54S`. |
-| `agy` | [Antigravity CLI](https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.7/manifest.json) 1.6.7 | Both SHA-512 hashes come from the versioned manifest. The Mac binary verified under publisher team `EQHXZ8M8AV`. |
+| `grok-build` | Grok Build editor 3.37.9 | Open the editor. The compatibility name `cursor` resolves to the same executable. |
+| `grok` | [Grok unified CLI](grok-unified.nix) 2.0.31 | Start the terminal. `grok --version` also reports the related 1.x public build in parentheses. Check the leading 2.x version and the unified marker. |
+| `agent` | Same terminal | An existing higher-priority package can own this alias. Write `grok` in scripts. |
+| `agy` | [Antigravity CLI](editor-clis.nix) 1.6.7 | Apple silicon and x86-64 glibc packages use upstream SHA-512 pins. |
 
-The [new CLI](https://docs.grok.com/build/whats-new) has a separate distribution. The vendor’s [unified Grok installer](https://x.ai/cli/unified/install.sh)
-selects a different [agent-host release](https://x.ai/cli/unified/latest),
-2.0.31 at review time. It can replace command links, add a background host
-and change update-channel settings. Adopting it is a client migration.
-The maintenance pins leave both independent clients in place. No installer
-script runs in this profile. Review the `grok` update setting separately
-with `setup agents diff`. Verify client-owned updater behavior before relying
-on it.
+Before retiring an old installation, verify the intended sign-in independently and review any scripts invoking `cursor-agent`. The direct terminal command uses different arguments. Keep user data in `.cursor` and `.grok`. Changing binaries does not combine accounts or subscriptions. The [sign-in guide](https://docs.grok.com/x-subscription/sign-in) distinguishes login from account linking and billing changes. The [account unification guide](https://docs.grok.com/x-subscription/unify-accounts) says linking Grok with Grok Build is permanent. Verify the exact accounts and obtain separate approval before linking.
 
-The short name `agent` points to Grok when no other package supplies it.
-A normal-priority package wins a collision with Grok’s low-priority alias.
-Use explicit names in scripts and agent guidance.
+Review upgrades against the [unified version feed](https://x.ai/cli/unified/latest). Compare the published [Mac digest](https://x.ai/cli/unified/agent-host-2.0.31-macos-aarch64.sha256) and [Linux digest](https://x.ai/cli/unified/agent-host-2.0.31-linux-x86_64.sha256) with independently fetched artifacts. Check the Apple silicon signature against developer team `5Y6N3AJ54S`. The vendor runtime can unpack under `GROK_HOME` on first use. The package uses temporary directories for its own checks and never signs in or launches a session.
 
 To check the real command links and a synthetic collision without opening a
 profile, run this command at the repository root on each target platform.
@@ -69,7 +57,7 @@ nix build --impure --no-link --print-out-paths --expr '
   let pkgs = import (import ./nix/test-nixpkgs.nix) {
     system = builtins.currentSystem;
     config.allowUnfreePredicate = p: builtins.elem (p.pname or "") [
-      "cursor" "cursor-cli" "grok-build" "antigravity-cli"
+      "cursor" "grok-build" "antigravity-cli"
     ];
   };
   in import ./harnesses/packages/test-editor-links.nix { inherit pkgs; }'

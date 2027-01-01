@@ -3,7 +3,7 @@
 { pkgs }:
 let
   inherit (pkgs) lib;
-  packageNames = [ "code-cursor" "cursor-cli" "grok-build" "antigravity-cli" ];
+  packageNames = [ "code-cursor" "grok-build" "antigravity-cli" ];
   selection = import ../. { inherit pkgs packageNames; };
   clients = lib.take (builtins.length packageNames) selection.packages;
   joined = paths: pkgs.buildEnv {
@@ -21,6 +21,7 @@ in pkgs.runCommand "check-editor-command-owners" {} ''
     test "${commands}/bin/${pkg.meta.mainProgram}" -ef "${lib.getExe pkg}"
     test "${withOtherOwner}/bin/${pkg.meta.mainProgram}" -ef "${lib.getExe pkg}"
   '') clients}
+  test ! -e "${commands}/bin/cursor-agent"
   test "${commands}/bin/agent" -ef "${commands}/bin/grok"
   test "${withOtherOwner}/bin/agent" -ef "${alternative}/bin/agent"
   test "${commands}/bin/grok-build" -ef "${commands}/bin/cursor"

@@ -15,17 +15,7 @@ fn plan_and_dispatch_use_stdin_and_client_flags() {
     fs::create_dir(&bin).unwrap();
     fs::create_dir(&cwd).unwrap();
     for name in [
-        "codex",
-        "claude",
-        "opencode",
-        "pi",
-        "gemini",
-        "cursor-agent",
-        "kimi",
-        "copilot",
-        "agy",
-        "devin",
-        "grok",
+        "codex", "claude", "opencode", "pi", "gemini", "kimi", "copilot", "agy", "devin", "grok",
     ] {
         let script = bin.join(name);
         fs::write(
@@ -70,7 +60,6 @@ exit "${CHILD_EXIT:-0}"
         ("opencode", "run\n--format\njson\n--model\nexample-model\n"),
         ("pi", "--print\n--model\nexample-model\n"),
         ("gemini", "--model\nexample-model\n"),
-        ("cursor", "--print\n--model\nexample-model\n"),
         ("kimi", "--prompt\n--stdin\n--model\nexample-model\n"),
         ("copilot", "--model\nexample-model\n"),
         (
@@ -79,6 +68,7 @@ exit "${CHILD_EXIT:-0}"
         ),
         ("devin", "--print\n--model\nexample-model\n--prompt-file\n"),
         ("grok", "--model\nexample-model\n--prompt-file\n"),
+        ("agent", "--model\nexample-model\n--prompt-file\n"),
     ] {
         let mut base = Command::new(env!("CARGO_BIN_EXE_setup"));
         base.env_remove("SETUP_DELEGATE_AUTONOMOUS")
@@ -139,7 +129,7 @@ exit "${CHILD_EXIT:-0}"
             assert_eq!(task, b"sensitive task marker \"quoted\"\nsecond line\n");
         }
         let actual_args = fs::read_to_string(root.join("args")).unwrap();
-        if matches!(client, "devin" | "grok") {
+        if matches!(client, "devin" | "grok" | "agent") {
             let task_path = fs::read_to_string(root.join("task-path")).unwrap();
             assert_eq!(actual_args, format!("{expected}{task_path}\n"));
             assert_eq!(
@@ -223,4 +213,25 @@ fn missing_client_fails() {
         .unwrap();
     assert_eq!(output.status.code(), Some(3));
     assert!(output.stdout.is_empty());
+}
+
+#[test]
+fn retired_delegate_never_launches_or_redirects_a_task() {
+    let temp = tempfile::tempdir().unwrap();
+    for exe in ["grok", "agent", "cursor-agent"] {
+        let bin = temp.path().join(exe);
+        fs::write(&bin, "#!/bin/sh\n: > INVOKED\n").unwrap();
+        fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    for old in ["cursor", "cursor-cli", "cursor-agent"] {
+        let r = Command::new(env!("CARGO_BIN_EXE_setup"))
+            .env("PATH", temp.path())
+            .args(["agents", "delegate", old, "--cwd"])
+            .arg(temp.path())
+            .arg("--run")
+            .output()
+            .unwrap();
+        assert_eq!(r.status.code(), Some(2));
+    }
+    assert!(!temp.path().join("INVOKED").exists());
 }

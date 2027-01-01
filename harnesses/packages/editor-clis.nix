@@ -1,5 +1,5 @@
 # Track the independent clients already selected by the workstation.
-# Keep nixpkgs packaging and prefer an equal or newer upstream release.
+# Keep platform pins explicit. The unified terminal has a separate release feed.
 { pkgs }:
 let
   inherit (pkgs) lib;
@@ -10,16 +10,6 @@ let
     let base = pkgs.${name};
     in if lib.versionAtLeast base.version version then base
        else base.overrideAttrs (old: { inherit version; } // attrs old);
-  grok = "1.0.122";
-  cursor = "2026.12.29-c9d2c23";
-  cursorSource = target: hash: pkgs.fetchurl {
-    inherit hash;
-    url = "https://downloads.cursor.com/lab/${cursor}/${target}/agent-cli-package.tar.gz";
-  };
-  cursorSources = {
-    aarch64-darwin = cursorSource "darwin/arm64" "sha256-sbzLnnP0Dtr2jnyT/semg9NSfg/QIGDMHnejhFknCXE=";
-    x86_64-linux = cursorSource "linux/x64" "sha256-ZKZpORm4UAP4r12pSFzS5qscHe1F+Lpy+inu5lvrz1Y=";
-  };
   agy = "1.6.7";
   archive = suffix: hash: {
     inherit hash;
@@ -33,21 +23,7 @@ let
       "sha512-LeIVUNjuv5iyHnxbu0MNrezj3GahrgIcqz/uqy/kK3b8Vyn0RvTXFY9kUiUDS3hGXcvbzaS3yrIFAHRN5Y+6aw==";
   };
 in lib.optionalAttrs (mac || (system == "x86_64-linux" && host.libc == "glibc")) {
-  grok-build = newer "grok-build" grok (_: {
-    src = pkgs.fetchurl {
-      url = "https://x.ai/cli/grok-${grok}-${if mac then "macos-aarch64" else "linux-x86_64"}";
-      hash = if mac then "sha256-CoGaiBjQ+hfDu6hh63M+TZKZhzCvLHhr2eYWvYUB/Tk="
-        else "sha256-oTz3iSVWK/2YUX8nJnXXNfaIG0mDykCGK8id7o+eh/M=";
-    };
-  });
-  cursor-cli = newer "cursor-cli" "0-unstable-2026-12-29" (old: {
-    src = cursorSources.${system};
-    passthru = old.passthru // { sources = cursorSources; };
-    postInstall = (old.postInstall or "") + ''
-      test -x "$out/bin/cursor-agent"
-      test "$out/bin/cursor-agent" -ef "$out/share/cursor-agent/cursor-agent"
-    '';
-  });
+  grok-build = import ./grok-unified.nix { inherit pkgs; };
   antigravity-cli = newer "antigravity-cli" agy (old: {
     src = pkgs.fetchurl agySources.platforms.${system}.${host.libc};
     passthru = old.passthru // { sources = agySources; };

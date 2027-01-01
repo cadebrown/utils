@@ -13,11 +13,12 @@ Use this when an application and your setup both edit the same settings file. Ke
 | Kimi Code | `~/.config/setup/desired/kimi-settings.toml` | `~/.kimi-code/config.toml` |
 | Kimi TUI | `~/.config/setup/desired/kimi-tui-settings.toml` | `~/.kimi-code/tui.toml` |
 | GitHub Copilot CLI | `~/.config/setup/desired/copilot-settings.json` | `~/.copilot/settings.json` |
-| Cursor CLI | `~/.config/setup/desired/cursor-cli-settings.json` | `~/.cursor/cli-config.json` |
 | Antigravity CLI | `~/.config/setup/desired/antigravity-cli-settings.json` | `~/.gemini/antigravity-cli/settings.json` |
 | Grok Build | `~/.config/setup/desired/grok-settings.toml` | `~/.grok/config.toml` |
 
 OpenCode v2's `opencode-settings.json` is preview-only: the command reports its selection but does not compare, write, or record a baseline for it. V1 and v2 can use the same global path and OpenCode also supports `opencode.jsonc`, so the input alone cannot establish a safe target. If it is the only input, apply returns an error. Other selected clients can still be applied; inspect the report for the skipped fragment.
+
+Grok Build v2 uses the terminal profile in `~/.grok`. A stale `cursor-cli-settings.json` file cannot change `~/.cursor/cli-config.json`. The editor still owns its `.cursor` settings and plugins. No terminal settings or credentials are moved between profiles.
 
 Copilot 1.0.129 stores user settings in `settings.json`; `config.json` is application state and is not a merge target. Copilot also supports JSONC: this merger rejects comments and trailing commas rather than stripping them. See [Copilot's configuration reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference), [Kimi's data locations](https://www.kimi.com/code/docs/en/kimi-code-cli/configuration/data-locations.html), [Gemini settings](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/settings.md), [Antigravity's reference](https://antigravity.google/docs/cli/reference/?app=antigravity), [Grok settings](https://docs.grok.com/build/settings/reference), and [OpenCode configuration](https://opencode.ai/docs/config/).
 

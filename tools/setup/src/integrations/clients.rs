@@ -17,9 +17,6 @@ fn guidance(id: &str) -> &'static str {
         "harness-opencode" => "Check the selected model's provider in OpenCode",
         "harness-grok-build" => "Check grok models in a private terminal",
         "harness-antigravity-cli" => "Check agy login --status in a private terminal",
-        "harness-cursor-cli" => {
-            "Legacy client only. Check cursor-agent status in a private terminal"
-        }
         _ => "Verify sign-in in the client",
     }
 }
@@ -93,13 +90,6 @@ fn native_login(id: &str, ssh: bool) -> Option<Command> {
         "harness-antigravity-cli" => command("agy", &["login"]),
         "harness-copilot" if ssh => command("copilot", &["login", "--device-code"]),
         "harness-copilot" => command("copilot", &["login"]),
-        "harness-cursor-cli" => {
-            let mut cmd = command("cursor-agent", &["login"]);
-            if ssh {
-                cmd.env("NO_OPEN_BROWSER", "1");
-            }
-            cmd
-        }
         "harness-grok-build" if ssh => command("grok", &["login", "--device-auth"]),
         "harness-grok-build" => command("grok", &["login"]),
         "harness-devin" => command("devin", &["auth", "login", "--process-model", "in-process"]),
@@ -135,20 +125,14 @@ fn evidence(id: &str, bytes: &[u8]) -> Evidence {
     let json = || serde_json::from_slice::<serde_json::Value>(bytes).ok();
     match id {
         "harness-antigravity-cli" => SignedIn, // agy login --status defines exit 0.
-        "harness-cursor-cli" => {
-            let Some(v) = json() else { return Unknown };
-            match (v["status"].as_str(), v["isAuthenticated"].as_bool()) {
-                (Some("authenticated"), Some(true)) => SignedIn,
-                (Some("unauthenticated"), Some(false)) => SignedOut,
-                _ => Unknown,
-            }
-        }
         "harness-grok-build" => {
             let Ok(text) = std::str::from_utf8(bytes) else {
                 return Unknown;
             };
-            match text.lines().next().map(str::trim) {
-                Some("You are logged in with grok.com.") => SignedIn,
+            match text.lines().next() {
+                Some("You are logged in with grok.com." | "You are logged in with cursor.com.") => {
+                    SignedIn
+                }
                 Some("You are not authenticated.") => SignedOut,
                 _ => Unknown,
             }
@@ -176,7 +160,6 @@ fn evidence(id: &str, bytes: &[u8]) -> Evidence {
 fn status_command(id: &str) -> Option<Command> {
     Some(match id {
         "harness-antigravity-cli" => command("agy", &["login", "--status"]),
-        "harness-cursor-cli" => command("cursor-agent", &["status", "--format", "json"]),
         "harness-grok-build" => command("grok", &["models"]),
         "harness-opencode" => command(
             "opencode",
@@ -223,12 +206,12 @@ mod tests {
     #[test]
     fn metadata_is_not_authentication() {
         let rows = offline();
-        assert_eq!(rows.len(), 13);
+        assert_eq!(rows.len(), 12);
         for row in rows {
             assert!(row.id.starts_with("harness-"));
             assert!(!matches!(
                 row.id.as_str(),
-                "harness-claude-code" | "harness-codex"
+                "harness-claude-code" | "harness-codex" | "harness-cursor-cli"
             ));
             assert_eq!(row.check, "untested");
         }
@@ -238,23 +221,20 @@ mod tests {
     fn failures_and_native_output_stay_private() {
         let mut row = offline()
             .into_iter()
-            .find(|r| r.id == "harness-cursor-cli")
+            .find(|r| r.id == "harness-grok-build")
             .unwrap();
         row.installed = Some(false);
         check_with(&mut row, |_| panic!("missing binary must not start"));
         assert_eq!(row.check, "unavailable");
         row.installed = Some(true);
         check_with(&mut row, |cmd| {
-            assert_eq!(cmd.get_program(), "cursor-agent");
-            assert_eq!(
-                cmd.get_args().collect::<Vec<_>>(),
-                ["status", "--format", "json"]
-            );
+            assert_eq!(cmd.get_program(), "grok");
+            assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["models"]);
             assert!(
                 cmd.get_envs()
                     .any(|(k, v)| k == "OP_SERVICE_ACCOUNT_TOKEN" && v.is_none())
             );
-            Ok(br#"{"status":"authenticated","isAuthenticated":true,"extra":"withheld"}"#.to_vec())
+            Ok(b"You are logged in with grok.com.\nwithheld".to_vec())
         });
         assert_eq!(row.check, "passed");
         assert!(!serde_json::to_string(&row).unwrap().contains("withheld"));
@@ -274,6 +254,7 @@ mod tests {
     fn native_login_is_allowlisted_and_headless_aware() {
         for id in [
             "harness-cursor",
+            "harness-cursor-cli",
             "harness-vscode",
             "harness-unknown",
             "cursor-cli",
@@ -298,38 +279,46 @@ mod tests {
                 );
             }
         }
-        let c = native_login("harness-cursor-cli", true).unwrap();
-        assert_eq!(c.get_program(), "cursor-agent");
+        let c = native_login("harness-grok-build", false).unwrap();
+        assert_eq!(c.get_program(), "grok");
+        assert_eq!(c.get_args().collect::<Vec<_>>(), ["login"]);
         assert!(
             c.get_envs()
-                .any(|(key, val)| key == "NO_OPEN_BROWSER" && val.is_some())
-        );
-        assert!(
-            c.get_envs()
-                .any(|(key, val)| key == "CURSOR_API_KEY" && val.is_none())
+                .any(|(key, val)| key == "XAI_API_KEY" && val.is_none())
         );
     }
 
     #[test]
     fn only_unambiguous_assertions_establish_sign_in() {
         use Evidence::*;
-        let parsed = |s: &str| evidence("harness-cursor-cli", s.as_bytes());
+        // Grok 2.0.31 also exits successfully when it has no user session.
         assert_eq!(
-            parsed(r#"{"status":"authenticated","isAuthenticated":true}"#),
+            evidence("harness-grok-build", b"You are logged in with grok.com."),
             SignedIn
         );
         assert_eq!(
-            parsed(r#"{"status":"unauthenticated","isAuthenticated":false}"#),
-            SignedOut
+            evidence(
+                "harness-grok-build",
+                b"You are logged in with cursor.com.\r\n\r\nDefault model: default"
+            ),
+            SignedIn
         );
         for unexpected in [
             "",
-            "not json",
-            "{}",
-            r#"{"status":"partially-authenticated","isAuthenticated":false}"#,
-            r#"{"status":"unauthenticated","isAuthenticated":true}"#,
+            "You are logged in with cursor.com",
+            "You are logged in with cursor.com.example.",
+            "You are logged in with cursor.com. (expired)",
+            "Error: You are logged in with cursor.com.",
+            "Warning\nYou are logged in with cursor.com.",
+            " You are logged in with cursor.com.",
+            "You are using XAI_API_KEY.",
+            "Default model: default",
+            "You are logged in with an unknown service.",
         ] {
-            assert_eq!(parsed(unexpected), Unknown);
+            assert_eq!(
+                evidence("harness-grok-build", unexpected.as_bytes()),
+                Unknown
+            );
         }
         assert_eq!(
             evidence("harness-grok-build", b"You are not authenticated."),

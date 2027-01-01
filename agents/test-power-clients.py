@@ -37,15 +37,12 @@ assert trusted["devin-settings.json"] == {"auto_update": False, "permission_mode
 assert base["copilot-settings.json"] == {"autoUpdate": False, "effortLevel": "high"}
 assert trusted["copilot-settings.json"]["defaultPermissionMode"] == "allow-all"
 assert "cursor-cli-settings.json" not in base
-assert trusted["cursor-cli-settings.json"] == {
-    "approvalMode": "unrestricted", "notifications": True, "autoAcceptWebSearch": False,
-    "exploreSubagentModel": "default",
-}
+assert "cursor-cli-settings.json" not in trusted
 assert trusted["antigravity-cli-settings.json"] == {"toolPermission": "always-proceed", "notifications": True}
 assert "antigravity-cli-settings.json" not in base
 assert base["grok-settings.toml"] == {"cli": {"auto_update": False}}
 assert trusted["grok-settings.toml"]["ui"]["permission_mode"] == "always-approve"
-assert len(base) == 7 and len(trusted) == 9
+assert len(base) == 7 and len(trusted) == 8
 print("candidate fragments parse and trusted modes require opt-in")
 
 subprocess.run(["python3", "-B", root.parent / "harnesses/test-plugins.py"], check=True)
