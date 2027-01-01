@@ -42,6 +42,20 @@ Use `setup auth refresh google` for an explicit Workspace refresh. The command a
 - **Cloudflare and GitLab.** SSH sessions use device authorization. Cloudflare keeps its keyring enabled. [GitLab CLI](https://docs.gitlab.com/cli/auth/login/) can fall back to plaintext storage if the keyring is unavailable. Check the keyring first.
 - **Google Workspace.** Use an existing [Desktop app OAuth client configured for AI-powered agents](https://developers.google.com/workspace/guides/workspace-cli). Configuring a replacement client with `gwscli auth setup` discards existing grants. Confirm the correct account before adding scopes. The browser must reach the temporary callback on the host running `gwscli`. Use that host's browser or forward only the announced loopback port for the duration of the sign-in. The client normally refreshes existing scopes automatically.
 
+## Google Workspace
+
+For a personal Google account, use [Personal Mode](https://developers.google.com/workspace/guides/workspace-cli#quick-setup-personal-mode) to register a single-user Desktop OAuth client for AI agents. Review the project and APIs in Google's console. Store the downloaded file in a private directory outside Git and Nix. On a new host, run `gwscli auth status` before registering the client. Use `gwscli auth setup` only for initial registration or a deliberate replacement. It removes existing local grants. Keep a separate session on each host.
+
+Select `google` in the manifest. The default reads a single page of recent Drive metadata with content snippets disabled. For read access to Gmail too, add `"google_gmail": true` at the top level. This also checks one page of Gmail thread IDs. Neither check prints the results. Use `setup login --plan google` to inspect the choice, `setup login google` to request access and `setup auth verify google` to recheck it. A connection in an agent app or Google Cloud CLI is independent.
+
+For a personal editing profile, set `"google_edit": true` instead. This includes Gmail. Preview the requested permissions with the pinned CLI.
+
+```sh
+gwscli auth login drive gmail docs sheets slides calendar tasks people --print-scope-only
+```
+
+This selection allows Gmail sending, drafts, label and filter changes, Calendar management, document and task editing, and reading contacts. [Drive file writes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) apply only to files the app creates or has been given access to. Google Chat writes require an organization account. Decide which external actions need confirmation independently of OAuth. The check confirms the selected scopes and the two reads. It never sends, edits, shares or deletes anything. A failed read with a valid grant calls for checking API availability before reauthorizing.
+
 ## Selection
 
 Without a selection the CLI lists its built-in providers. Select a subset in `~/.config/setup/integrations.json` or point `SETUP_INTEGRATIONS` at another manifest. This synthetic example selects an automation identity separately from an interactive one.
@@ -64,7 +78,7 @@ Select a name from the table below. The manifest cannot supply executable comman
 | 1password | [Desktop CLI integration](https://developer.1password.com/docs/cli/app-integration/) and `op whoami`. Enroll the app first. Keep the recovery kit separate. |
 | github | [GitHub CLI web sign-in](https://cli.github.com/manual/gh_auth_login). Reads the authenticated login at github.com without ambient GitHub tokens and compares it to the optional expected username. |
 | github-app | Explicit `setup github` commands for an installed App. Existing Git and gh identities stay in place. `github_repo` selects the repository for a targeted integration check. Keep it equal to the configured repository for a pinned installation. |
-| google | [Google Workspace CLI](https://developers.google.com/workspace/guides/workspace-cli) named gwscli. Set up the desktop OAuth client as required by the provider, authorize Drive search and try a bounded metadata-only search. A separate gws installation or connected application has independent credentials. |
+| google | The [Workspace route](#google-workspace) uses Google's official `gwscli` for Drive, optional Gmail and the opt-in editing profile. |
 | google-cloud | Google Cloud CLI. The check asks for a fresh session without showing the token, because an expired account still appears in the list. Check access to the intended project separately. |
 | cloudflare | [Cloudflare CLI](https://developers.cloudflare.com/cf/get-started/). Checks authenticated status and token validity. Environment tokens are labeled separately from named profiles. |
 | gitlab | glab login and an authenticated user read on gitlab.com. |

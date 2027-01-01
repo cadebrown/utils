@@ -16,6 +16,7 @@ use std::{
 
 mod claude;
 mod clients;
+mod google;
 mod machine;
 mod mcp;
 mod service;
@@ -111,6 +112,10 @@ struct Selection {
     #[serde(default)]
     github_repo: Option<String>,
     #[serde(default)]
+    google_gmail: bool,
+    #[serde(default)]
+    google_edit: bool,
+    #[serde(default)]
     references: BTreeMap<String, String>,
     #[serde(default)]
     machine_vault: Option<String>,
@@ -170,12 +175,11 @@ const PROVIDERS: &[Provider] = &[
         file: "",
         probe: &[
             "drive",
-            "search_files",
-            "--query=title contains 'setup-identity-check'",
+            "list_recent_files",
             "--pageSize=1",
             "--excludeContentSnippets",
         ],
-        login: &["auth", "login", "drive", "search_files"],
+        login: &["auth", "login", "drive search_files"],
     },
     Provider {
         id: "google-cloud",
@@ -286,6 +290,8 @@ fn selection() -> io::Result<Selection> {
             integrations: PROVIDERS.iter().map(|p| p.id.to_owned()).collect(),
             github_user: None,
             github_repo: None,
+            google_gmail: false,
+            google_edit: false,
             references: BTreeMap::new(),
             machine_vault: None,
             mcp: Vec::new(),
@@ -302,6 +308,7 @@ fn selection() -> io::Result<Selection> {
         serde_json::from_slice(&data).map_err(|_| error("Invalid integration manifest"))?;
     let mut ids = HashSet::new();
     if s.schema != 1
+        || ((s.google_edit || s.google_gmail) && !s.integrations.iter().any(|id| id == "google"))
         || s.integrations
             .iter()
             .any(|v| !PROVIDERS.iter().any(|p| p.id == v) || !ids.insert(v.clone()))
@@ -384,12 +391,20 @@ fn offline(s: &Selection) -> Vec<Row> {
             } else {
                 "Register the GitHub App and configure its signing key".into()
             }
+        } else if p.id == "google" {
+            google::plan(s)
         } else {
             format!("setup auth login {id}")
         };
         rows.push(Row {
             id: id.clone(),
-            name: p.name.into(),
+            name: if p.id == "google" && s.google_edit {
+                "Google Workspace · edit".into()
+            } else if p.id == "google" && s.google_gmail {
+                "Google Drive + Gmail".into()
+            } else {
+                p.name.into()
+            },
             installed: Some(installed),
             configured,
             auth: "unknown",
@@ -637,6 +652,9 @@ fn check(s: &Selection, r: &mut Row) {
         return;
     }
     let p = PROVIDERS.iter().find(|p| p.id == r.id).unwrap();
+    if p.id == "google" {
+        return google::check(p, s, r);
+    }
     let mut c = if p.id == "github-app" {
         if r.configured != Some(true) {
             r.check = "unavailable";
@@ -691,20 +709,6 @@ fn check(s: &Selection, r: &mut Row) {
             if p.id == "1password" && workflow::over_ssh() {
                 r.next = "For unattended jobs check setup auth machine status. Personal sign-in is separate.".into();
             }
-            if p.id == "google" {
-                let mut status = provider_cmd(p);
-                status.args(["auth", "status"]);
-                if probe(status).is_ok_and(|b| {
-                    String::from_utf8_lossy(&b)
-                        .to_ascii_lowercase()
-                        .replace('-', " ")
-                        .contains("no logged in user")
-                }) {
-                    r.auth = "signed out";
-                }
-                r.next = "Review the existing Workspace OAuth client, then run setup login google"
-                    .into();
-            }
             return;
         }
     };
@@ -745,14 +749,6 @@ fn check(s: &Selection, r: &mut Row) {
             "github-app" => data["verified"] == true,
             "gitlab" => data["id"].as_u64().is_some(),
             "1password" => personal_account(&data),
-            "google" => {
-                data["files"].is_array()
-                    || (data.is_object()
-                        && data.get("error").is_none()
-                        && data["nextPageToken"]
-                            .as_str()
-                            .is_some_and(|v| !v.is_empty()))
-            }
             "cloudflare" => data["authenticated"] == true && data["tokenValid"] == true,
             "claude" => data["loggedIn"] == true,
             "tailscale" => data["BackendState"] == "Running",

@@ -169,6 +169,211 @@ fn provider_responses_and_mcp_configuration_are_distinct() {
 }
 
 #[test]
+fn google_gmail_is_opt_in_and_the_plan_is_offline() {
+    let f = Fixture::new(json!({"schema":1,"integrations":["google"]}));
+    f.fake("gwscli", r#"printf '{"files":[]}'"#);
+    let plan = f.run(&["login", "--plan", "google"]);
+    assert!(plan.status.success());
+    let text = String::from_utf8(plan.stdout).unwrap();
+    assert!(text.contains("Personal Mode") && text.contains("gwscli auth setup"));
+    assert!(!text.contains("Gmail"));
+    assert!(f.calls().is_empty());
+    assert!(f.run(&["auth", "verify", "google"]).status.success());
+    assert_eq!(
+        f.calls(),
+        "gwscli drive list_recent_files --pageSize=1 --excludeContentSnippets\n"
+    );
+
+    for config in [
+        json!({"schema":1,"integrations":["google-cloud"],"google_gmail":true}),
+        json!({"schema":1,"integrations":["google"],"google_gmail":"true"}),
+    ] {
+        let bad = Fixture::new(config);
+        bad.fake("gwscli", "exit 1");
+        assert!(!bad.run(&["login", "--plan"]).status.success());
+        assert!(bad.calls().is_empty());
+    }
+}
+
+#[test]
+fn google_verification_requires_both_selected_operations_and_redacts_output() {
+    let f = Fixture::new(json!({"schema":1,"integrations":["google"],"google_gmail":true}));
+    let plan = f.run(&["login", "--plan", "google"]);
+    assert!(plan.status.success());
+    f.fake(
+        "gwscli",
+        r#"
+        case "$1" in
+            drive) echo '{"files":[{"id":"synthetic-file","name":"synthetic-name"}]}' ;;
+            gmail) echo '{"threads":[{"id":"synthetic-thread"}]}' ;;
+            *) exit 1 ;;
+        esac"#,
+    );
+    let info = f.run(&["auth", "status", "--json"]);
+    assert_eq!(rows(&info)[0]["name"], "Google Drive + Gmail");
+    assert!(f.calls().is_empty());
+    let check = f.run(&["auth", "verify", "--json", "google"]);
+    assert!(check.status.success());
+    assert_eq!(rows(&check)[0]["check"], "passed");
+    assert!(!String::from_utf8_lossy(&check.stdout).contains("synthetic-"));
+    assert_eq!(
+        f.calls().lines().nth(1),
+        Some("gwscli gmail search_threads --view=THREAD_VIEW_IDS_ONLY --pageSize=1")
+    );
+    assert_eq!(f.calls().lines().count(), 2);
+}
+
+#[test]
+fn google_edit_needs_explicit_grants_and_independent_read_checks() {
+    let f = Fixture::new(json!({"schema":1,"integrations":["google"],"google_edit":true}));
+    let scopes = "calendar calendar.events.readonly calendar.readonly contacts.readonly \
+        directory.readonly documents documents.readonly drive.file drive.metadata.readonly \
+        drive.readonly gmail.compose gmail.labels gmail.labels.readonly gmail.messages.modify \
+        gmail.messages.readonly gmail.modify gmail.readonly gmail.send gmail.settings.basic \
+        presentations presentations.readonly spreadsheets spreadsheets.readonly tasks \
+        tasks.readonly userinfo.profile";
+    let full = format!(
+        "Granted the following scopes:\n{}\n\nLogged in as synthetic-user",
+        scopes
+            .split_whitespace()
+            .map(|s| format!("  - https://www.googleapis.com/auth/{s}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let check = |status: &str, mail: &str| {
+        f.fake("gwscli", &format!(r#"
+            case "$*" in
+                "drive list_recent_files --pageSize=1 --excludeContentSnippets") echo '{{"files":[]}}' ;;
+                "gmail search_threads --view=THREAD_VIEW_IDS_ONLY --pageSize=1") echo '{mail}' ;;
+                "auth status") echo '{status}' ;;
+                *) exit 9 ;;
+            esac"#));
+        let out = f.run(&["auth", "verify", "google", "--json"]);
+        assert!(!String::from_utf8_lossy(&out.stdout).contains("synthetic-"));
+        assert!(!String::from_utf8_lossy(&out.stderr).contains("synthetic-"));
+        (out.status.success(), rows(&out)[0].clone())
+    };
+    let mail = r#"{"threads":[]}"#;
+    let (ok, row) = check(&full, mail);
+    assert!(ok && row["auth"] == "scopes verified");
+    assert!(row["next"].as_str().unwrap().contains("No writes tested"));
+    let plan = String::from_utf8(f.run(&["login", "--plan", "google"]).stdout).unwrap();
+    for term in [
+        "sending mail",
+        "filters",
+        "Calendar",
+        "People is read-only",
+        "Drive",
+    ] {
+        assert!(plan.contains(term));
+    }
+    for scope in [
+        "drive.file",
+        "gmail.send",
+        "gmail.settings.basic",
+        "spreadsheets",
+        "tasks",
+        "contacts.readonly",
+        "calendar",
+        "documents",
+        "presentations",
+    ] {
+        let partial = full.replace(&format!("/auth/{scope}\n"), "/auth/synthetic-other\n");
+        let (ok, row) = check(&partial, mail);
+        assert!(!ok && row["auth"] == "missing scopes");
+        assert!(row["next"].as_str().unwrap().contains(scope));
+    }
+    for unknown in [
+        "",
+        "Logged in as synthetic-user",
+        "No logged in user found.",
+        &full.replace("Logged in as", "Unknown"),
+    ] {
+        let (ok, row) = check(unknown, mail);
+        assert!(!ok && row["auth"] == "scopes unknown" && row["check"] == "unknown");
+    }
+    let (ok, row) = check(&full, "{}");
+    assert!(!ok && row["auth"] == "reads unverified");
+    assert!(
+        row["next"]
+            .as_str()
+            .unwrap()
+            .contains("Gmail read unverified")
+    );
+    assert!(f.calls().lines().all(|c| c == "gwscli auth status"
+        || c.starts_with("gwscli drive list_recent_files ")
+        || c.starts_with("gwscli gmail search_threads ")));
+}
+
+#[test]
+fn google_distinguishes_missing_access_from_uncertain_evidence() {
+    for (drive, gmail, auth, missing) in [
+        (
+            r#"{"files":[]}"#,
+            r#"{"threads":[],"error":"synthetic-secret"}"#,
+            "Drive only",
+            "Gmail",
+        ),
+        ("{}", r#"{"threads":[]}"#, "Gmail only", "Drive"),
+        (
+            r#"{"files":[]}"#,
+            r#"{"files":[],"nextPageToken":"synthetic-secret"}"#,
+            "Drive only",
+            "Gmail",
+        ),
+        (r#"{"files":[{}]}"#, "{}", "unverified", ""),
+        ("{}", "{}", "unverified", ""),
+    ] {
+        let f = Fixture::new(json!({"schema":1,"integrations":["google"],"google_gmail":true}));
+        f.fake(
+            "gwscli",
+            &format!(
+                r#"
+            case "$1" in
+                drive) echo '{drive}' ;;
+                gmail) echo '{gmail}' ;;
+                auth) echo 'synthetic-secret' >&2; exit 1 ;;
+            esac"#
+            ),
+        );
+        let check = f.run(&["integrations", "--json", "check", "google"]);
+        assert!(!check.status.success());
+        let answer = &rows(&check)[0];
+        assert_eq!(answer["auth"], auth);
+        assert_eq!(answer["check"], "unknown");
+        assert!(answer["next"].as_str().unwrap().contains(missing));
+        assert!(!String::from_utf8_lossy(&check.stdout).contains("synthetic-"));
+        assert!(!String::from_utf8_lossy(&check.stderr).contains("synthetic-"));
+        assert!(!f.calls().contains("auth login") && !f.calls().contains("auth setup"));
+    }
+}
+
+#[test]
+fn google_reports_first_use_only_after_an_explicit_signed_out_status() {
+    let f = Fixture::new(json!({"schema":1,"integrations":["google"],"google_gmail":true}));
+    f.fake(
+        "gwscli",
+        r#"case "$*" in
+       "auth status") echo "No logged in user found." ;;
+       *) echo "synthetic-error" >&2; exit 1 ;;
+    esac"#,
+    );
+    let check = f.run(&["auth", "verify", "--json", "google"]);
+    assert!(!check.status.success());
+    let answer = &rows(&check)[0];
+    assert_eq!(answer["auth"], "signed out");
+    assert!(answer["next"].as_str().unwrap().contains("Personal Mode"));
+    assert!(
+        answer["next"]
+            .as_str()
+            .unwrap()
+            .contains("gwscli auth setup")
+    );
+    assert!(!f.calls().contains("auth login") && !f.calls().contains("auth setup"));
+    assert!(!String::from_utf8_lossy(&check.stderr).contains("synthetic-error"));
+}
+
+#[test]
 fn malformed_unknown_and_noninteractive_login_rejected_without_calls() {
     let f = Fixture::new(json!({"schema":1,"integrations":["github"]}));
     f.fake("gh", "exit 0");
