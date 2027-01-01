@@ -78,6 +78,9 @@ enum Command {
         /// List commands from the catalog
         #[arg(long, conflicts_with_all = ["docs", "versions"])]
         commands: bool,
+        /// Compare this process's PATH to the active Home Manager generation without executing tools
+        #[arg(long, conflicts_with_all = ["groups", "group", "commands", "docs", "versions", "settings", "from"])]
+        check: bool,
         /// List documentation from the catalog
         #[arg(long, conflicts_with = "versions")]
         docs: bool,
@@ -258,10 +261,14 @@ fn run(command: Command) -> io::Result<bool> {
             groups,
             group,
             commands,
+            check,
             docs,
             settings,
             from,
         } => {
+            if check {
+                return tools::check(filter, json);
+            }
             if settings {
                 return tools_settings::run(filter, json, group, from);
             }

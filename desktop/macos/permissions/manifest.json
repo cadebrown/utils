@@ -425,7 +425,7 @@
       "referenceVersion": "26.1218.102019",
       "team": "2DC432GLL2",
       "updateMode": "requirements",
-      "updateCheck": "Check features.in_app_updates in the system requirements.toml. Verify the desktop policy and UI separately from CLI update checks.",
+      "updateCheck": "Compare the system update requirement with both stored Sparkle switches. Resolve conflicting values in the effective desktop policy before relying on them. CLI update prompts are separate.",
       "checks": [
         {"feature": "Project access", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
         {"feature": "Task completion", "setting": "System Settings → Notifications", "check": "Check one harmless local notification and its sender. Review Focus settings separately."},
@@ -551,9 +551,9 @@
       "updateMode": "bundled",
       "updateCheck": "Refresh with the parent package. Verify the installed helper and its permissions again after an upgrade.",
       "checks": [
-        {"feature": "Selected source preview", "setting": "System Settings → General → Login Items & Extensions", "check": "Review the signed extension and enable only the intended provider. Test a local file with Quick Look."}
+        {"feature": "Supplementary source document handler", "setting": "Finder → Get Info → Open with", "check": "Review setup openers diff --json. Check an example source document with an imported type and verify that it opens in the intended editor. Avoid changing unrelated file types."}
       ],
-      "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
+      "sources": ["https://developer.apple.com/documentation/uniformtypeidentifiers/defining-file-and-data-types-for-your-app"]
     },
     "qlmarkdown": {
       "name": "QLMarkdown",
@@ -776,6 +776,19 @@
         {"feature": "Optional local playback devices", "setting": "System Settings → Privacy & Security → Local Network", "check": "Confirm the selected service or test endpoint is one you own. Only review this permission when the feature is in use."}
       ],
       "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://support.spotify.com/article/updating-spotify/"]
+    },
+    "maxon-app": {
+      "name": "Maxon",
+      "bundleId": "net.maxon.app-manager",
+      "referenceVersion": "2027.1.1",
+      "team": "4ZY22YGXQG",
+      "updateMode": "vendor",
+      "updateCheck": "Check the installed Maxon app separately from its installer and Cinema 4D. Compare signed releases with the selected pin before updating. Keep vendor licensing and project data separate.",
+      "checks": [
+        {"feature": "License manager identity", "setting": "Maxon → About", "check": "Verify the app version and publisher. Confirm the intended product appears locally without exporting account or license data."},
+        {"feature": "Vendor background helpers", "setting": "System Settings → General → Login Items & Extensions", "check": "Review the registered Maxon helpers separately from the app. Verify the intended licensed application can reopen a disposable project before archiving a prior release."}
+      ],
+      "sources": ["https://www.maxon.net/en/downloads", "https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac"]
     },
     "cinema4d": {
       "name": "Cinema 4D",

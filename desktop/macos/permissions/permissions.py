@@ -9,8 +9,14 @@ import subprocess
 from pathlib import Path
 from xml.parsers.expat import ExpatError
 
+try:
+    import tomllib
+except ImportError:  # Standalone Python 3.10 has no standard TOML parser.
+    tomllib = None
+
 MANIFEST = Path(__file__).with_name("manifest.json")
 REFERENCE = MANIFEST.with_name("update-reference.json")
+REQUIREMENTS = Path("/etc/codex/requirements.toml")
 # Only the installed build can invoke the pinned inventory helper. Never use PATH.
 ORIGINS = None
 USAGE = {
@@ -21,7 +27,7 @@ USAGE = {
 }
 ORIGIN_ISSUES = {
     "duplicate", "missing", "version-mismatch", "signature-unverified",
-    "unexpected-managed-app", "running-unmatched", "running-elsewhere",
+    "unexpected-managed-app", "running-unmatched", "running-elsewhere", "secondary-unverified",
 }
 
 
@@ -106,6 +112,8 @@ def candidates(root, app):
 def inspect_copy(root, folder, path, app, verify, origin):
     relative = path.relative_to(root)
     try:
+        # Path.is_dir can hide permission errors as absence on Python 3.14.
+        path.stat()
         if not path.is_dir():
             return None
         if path.resolve() != root.resolve() / relative:
@@ -113,6 +121,8 @@ def inspect_copy(root, folder, path, app, verify, origin):
         plist = path / "Contents" / "Info.plist"
         if plist.resolve() != path.resolve() / "Contents" / "Info.plist":
             return {"folder": folder, "status": "unexpected-link"}
+    except (FileNotFoundError, NotADirectoryError):
+        return None
     except (OSError, RuntimeError):
         return {"folder": folder, "status": "unreadable"}
     info = load(plist, plistlib.loads)
@@ -131,6 +141,16 @@ def inspect_copy(root, folder, path, app, verify, origin):
         framework = "Net" if module == "Network" else module
         resource = path / "Contents/Frameworks" / (framework + ".framework/Resources/config.plist")
         result.setdefault("moduleResources", {})[module] = resource.is_file()
+    if app["bundleId"] == "org.workstation.source":
+        document_types = info.get("CFBundleDocumentTypes")
+        result["declaresDocumentHandler"] = isinstance(document_types, list) and any(
+            isinstance(item, dict) and item.get("CFBundleTypeRole") == "Viewer"
+            and item.get("LSHandlerRank") == "Alternate"
+            and isinstance(item.get("LSItemContentTypes"), list)
+            and any(isinstance(t, str) and t.startswith("org.workstation.source.")
+                    for t in item["LSItemContentTypes"])
+            for item in document_types
+        )
     if verify:
         result["signature"] = signing(path, app)
         label = f"{folder}/{relative.as_posix()}"
@@ -161,9 +181,30 @@ def preference(domain, key, target):
     return "matches" if value.stdout.strip() == expected else "different"
 
 
+def codex_requirement():
+    # Parse TOML rather than matching comments, strings or unrelated sections.
+    if tomllib is None:
+        return "unknown"
+    config = load(REQUIREMENTS, lambda raw: tomllib.loads(raw.decode("utf-8"))) or {}
+    features = config.get("features")
+    if not isinstance(features, dict) or "in_app_updates" not in features:
+        return "unknown"
+    value = features["in_app_updates"]
+    if type(value) is not bool:
+        return "different-type"
+    return "different" if value else "matches"
+
+
 def updates(app, reference, verify):
     mode = app["updateMode"]
     domain = app["bundleId"]
+    if mode == "requirements" and domain == "com.openai.codex":
+        # These are observations, never writes to undocumented app preferences.
+        return {
+            "features.in_app_updates": codex_requirement() if verify else "not-probed",
+            **{key: preference(domain, key, False) if verify else "not-probed"
+               for key in ("SUEnableAutomaticChecks", "SUAutomaticallyUpdate")},
+        }
     if mode == "system-policy":
         domain = "/Library/Preferences/" + domain
         keys = reference.get("systemPreferences", {}).get(domain, {})
@@ -210,8 +251,28 @@ def report(manifest, home, system, selected=None, verify=False):
             for c in copies
         )):
             availability = "review-identity"
-        apps[key] = {**app, "copies": copies, "checks": checks, "availability": availability,
-                     "originIssues": issues, "updateChecks": updates(app, reference, verify and bool(copies))}
+        identified = any(c["status"] == "identifier-matches" for c in copies)
+        update_checks = updates(app, reference, verify and identified)
+        entry = {**app, "copies": copies, "checks": checks, "availability": availability,
+                 "originIssues": issues, "updateChecks": update_checks}
+        if "features.in_app_updates" in update_checks:
+            # A known mismatch is actionable even if the second switch is absent.
+            policy = update_checks["features.in_app_updates"]
+            stored = {v for k, v in update_checks.items() if k.startswith("SU")}
+            opposite = {"matches": "different", "different": "matches"}.get(policy)
+            entry["updateConflict"] = (True if opposite in stored
+                                       else False if opposite and stored == {policy} else None)
+        # The pinned origin checker alone decides whether a configured support
+        # copy is valid. Never discover arbitrary user support paths here.
+        secondary = origin.get("expected", {}).get("secondaryPaths", [])
+        if secondary:
+            approved = [c for c in origin.get("copies", [])
+                        if c.get("approvedSecondary") is True and c.get("path") in secondary]
+            entry["supportCopies"] = {
+                "approved": len(approved),
+                "running": sum(c.get("running") is True for c in approved),
+            }
+        apps[key] = entry
     status = ("checked" if inventory is not None else "unavailable") if verify else "not-probed"
     known = {app["bundleId"] for app in manifest["apps"].values()}
     unmatched = None if inventory is None else sum(
@@ -234,6 +295,11 @@ def display(data):
         print(f'  Updates · {app["updateMode"]} · {app["updateCheck"]}')
         for name, value in app["updateChecks"].items():
             print(f"    {name} · {value}")
+        if app.get("updateConflict") is True:
+            print("    Review conflicting system and Sparkle updater values. Effective policy unknown.")
+        if "supportCopies" in app:
+            support = app["supportCopies"]
+            print(f'  Verified support copies · {support["approved"]} · running {support["running"]}')
         if app["originIssues"]:
             print("  Origin review · " + ", ".join(app["originIssues"]))
         if not app["copies"]:
@@ -254,6 +320,9 @@ def display(data):
                 detail += " · " + copy["signature"]
                 detail += " · running " + {True: "yes", False: "no", None: "unknown"}[copy["running"]]
             print(f'  {copy["folder"]} · {detail}')
+            if "declaresDocumentHandler" in copy:
+                found = "present" if copy["declaresDocumentHandler"] else "absent"
+                print("    Alternate source document declaration · " + found)
             if "moduleResources" in copy:
                 found = [k for k, present in copy["moduleResources"].items() if present]
                 print("    Module resources found · " + (", ".join(found) or "none"))
@@ -271,7 +340,7 @@ def main(argv=None, *, home=None, system=Path("/Applications")):
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     parser = argparse.ArgumentParser(prog="workstation-permissions",
         description="Review signed apps and setup prerequisites without changing permissions.")
-    parser.add_argument("--version", action="version", version="%(prog)s 1.1.0")
+    parser.add_argument("--version", action="version", version="%(prog)s 1.2.0")
     parser.add_argument("--app", choices=manifest["apps"], help="Limit the checklist to one application.")
     parser.add_argument("--verify", action="store_true",
                         help="Verify local signatures, active copies and selected updater keys. May take time.")

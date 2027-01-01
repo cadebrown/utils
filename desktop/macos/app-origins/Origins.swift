@@ -4,7 +4,7 @@ import Security
 
 private let help = """
 Usage: workstation-app-origins [--all] [--json] [--deep] [--release DIR]
-                               [--system-app NAME ID VERSION TEAM]...
+                               [--system-app NAME ID VERSION TEAM [--secondary-path PATH]...]...
 Compare the Nix Applications directory with Home Manager Apps, /Applications,
 ~/Applications and the running copies of those apps. No settings change.
 --all       Include matching and unselected apps in the text report.
@@ -12,6 +12,7 @@ Compare the Nix Applications directory with Home Manager Apps, /Applications,
 --deep      Inspect more than one level of app folders. This may take longer.
 --release   Defaults to ~/.nix-profile/Applications.
 --system-app   Expect NAME.app in /Applications under its publisher's team ID.
+--secondary-path   Optional exact ~/Library/Application Support/.../*.app path for the preceding system app.
 Example: workstation-app-origins --all
 Exit 0 for no findings, 1 for findings, 2 for an invalid or unavailable input.
 """
@@ -23,6 +24,7 @@ struct Failure: Error {
 
 struct SystemApp {
   let name, id, version, team: String
+  private(set) var secondaryPaths: [String] = []
 
   init(_ name: String, _ id: String, _ version: String, _ team: String) throws {
     guard !name.lowercased().hasSuffix(".app"),
@@ -36,7 +38,21 @@ struct SystemApp {
     self.team = team
   }
 
-  // Restrict this check to signature metadata. No executable or resource scan.
+  mutating func addSecondary(_ label: String) throws {
+    // Accept one literal bundle at a time. Never enumerate Application Support.
+    let parts = label.components(separatedBy: "/")
+    guard parts.count >= 5, parts.prefix(3) == ["~", "Library", "Application Support"],
+          parts.last?.hasSuffix(".app") == true,
+          parts.dropFirst(3).allSatisfy({ part in
+            part.range(of: #"^[A-Za-z0-9][A-Za-z0-9 ._+-]*\z"#, options: .regularExpression) != nil
+              && !part.hasSuffix(" ") && !part.hasSuffix(".") && !part.lowercased().hasSuffix(".noindex")
+          }),
+          !parts.dropLast().contains(where: { $0.lowercased().hasSuffix(".app") })
+    else { throw Failure("Expected a literal app path under ~/Library/Application Support/<vendor>/.") }
+    secondaryPaths.append(label)
+  }
+
+  // Require full signature checks before treating a second copy as intentional.
   func matchesSigner(at path: URL) -> Bool {
     let rule = """
       anchor apple generic and identifier "\(id)" and certificate leaf[subject.OU] = "\(team)"
@@ -47,7 +63,8 @@ struct SystemApp {
     guard SecStaticCodeCreateWithPath(path as CFURL, [], &code) == errSecSuccess, let code,
           SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,
           let requirement else { return false }
-    let flags = SecCSFlags(rawValue: kSecCSBasicValidateOnly | kSecCSCheckAllArchitectures)
+    let checks = secondaryPaths.isEmpty ? kSecCSBasicValidateOnly : kSecCSStrictValidate | kSecCSCheckNestedCode
+    let flags = SecCSFlags(rawValue: checks | kSecCSCheckAllArchitectures)
     return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
   }
 }
@@ -67,14 +84,37 @@ struct Metadata: Encodable {
     return version ?? build ?? "unknown version"
   }
 
-  static func read(_ bundle: URL) -> Self? {
+  static func read(_ bundle: URL) throws -> Self {
     let info = bundle.appendingPathComponent("Contents/Info.plist")
-    guard info.resolvingSymlinksInPath().path == info.path,
-          let attrs = try? info.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-          attrs.isRegularFile == true, let size = attrs.fileSize, size <= 4_194_304,
-          let data = try? Data(contentsOf: info),
-          let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-          let id = plist["CFBundleIdentifier"] as? String, !id.isEmpty else { return nil }
+    guard info.resolvingSymlinksInPath().path == info.path else { throw Failure("redirected-plist") }
+    var status = stat()
+    guard lstat(info.path, &status) == 0 else {
+      guard errno == ENOENT else { throw Failure("inaccessible") }
+      // Identify a wrapped layout by the literal link only. Never follow it.
+      let marker = bundle.appendingPathComponent("WrappedBundle", isDirectory: false)
+      if let target = try? fm.destinationOfSymbolicLink(atPath: marker.path),
+         target.range(of: #"^Wrapper/[^/.][^/]*[.]app\z"#, options: .regularExpression) != nil {
+        throw Failure("wrapped-layout")
+      }
+      throw Failure("missing-plist")
+    }
+    guard status.st_mode & S_IFMT != S_IFLNK else { throw Failure("redirected-plist") }
+    guard status.st_mode & S_IFMT == S_IFREG else { throw Failure("nonregular-plist") }
+    guard status.st_size <= 4_194_304 else { throw Failure("oversized-plist") }
+    let data = try Data(contentsOf: info)
+    var format = PropertyListSerialization.PropertyListFormat.xml
+    guard let plist = try? PropertyListSerialization.propertyList(from: data, format: &format) as? [String: Any]
+      else { throw Failure("invalid-plist") }
+    guard let id = plist["CFBundleIdentifier"] as? String, !id.isEmpty else {
+      // The plist reader accepts some malformed XML. Refine the reason only
+      // for existing failures so valid installations keep the same behavior.
+      if format == .xml {
+        let parser = XMLParser(data: data)
+        parser.shouldResolveExternalEntities = false
+        if !parser.parse() || parser.parserError != nil { throw Failure("invalid-plist") }
+      }
+      throw Failure("missing-bundle-id")
+    }
     func value(_ key: String) -> String? {
       let field = (plist[key] as? String) ?? (plist[key] as? NSNumber)?.stringValue
       return field?.isEmpty == false ? field : nil
@@ -104,12 +144,14 @@ struct Expected: Encodable {
   let path: String
   let info: Metadata
   let team: String?
+  let secondaryPaths: [String]
 }
 
 struct Copy: Encodable {
   let path: String
   let info: Metadata
   let running: Bool
+  let approvedSecondary: Bool
 }
 
 struct App: Encodable {
@@ -123,6 +165,7 @@ struct Report: Encodable {
   let schemaVersion = 1
   let apps: [App]
   let unreadable: [String]
+  let unreadableReasons: [String: String]?
   var findings: Int { apps.filter { !$0.issues.isEmpty }.count + unreadable.count }
 
   func printText(all: Bool) {
@@ -138,10 +181,11 @@ struct Report: Encodable {
         line("  expect \(target.path) · \(target.info.display)")
       }
       for copy in app.copies {
-        line("  \(copy.path) · \(copy.info.display)" + (copy.running ? " · running" : ""))
+        line("  \(copy.path) · \(copy.info.display)"
+          + (copy.approvedSecondary ? " · verified secondary" : "") + (copy.running ? " · running" : ""))
       }
     }
-    for path in unreadable { line("unreadable · \(path)") }
+    for path in unreadable { line("unreadable · \(path) · \(unreadableReasons?[path] ?? "inaccessible")") }
   }
 }
 
@@ -157,6 +201,22 @@ private struct Identity: Hashable {
   }
 }
 
+// A missing optional copy is normal before the app has been used. A broken
+// link, inaccessible directory or unreadable bundle needs explicit review.
+private func secondaryBundle(_ label: String, home: URL) throws -> URL? {
+  var url = home.resolvingSymlinksInPath()
+  for part in label.components(separatedBy: "/").dropFirst() {
+    url.appendPathComponent(part, isDirectory: true)
+    var status = stat()
+    if lstat(url.path, &status) != 0 {
+      if errno == ENOENT { return nil }
+      throw Failure("inaccessible")
+    }
+    guard status.st_mode & S_IFMT == S_IFDIR else { throw Failure("invalid-support-path") }
+  }
+  return url
+}
+
 private let managedPath = "~/Applications/Home Manager Apps"
 private let fm = FileManager.default
 
@@ -167,11 +227,18 @@ func audit(release: URL, home: URL, system: URL, pins: [SystemApp], running: [Ru
   let applicationRoots = [system, user].map { $0.resolvingSymlinksInPath().path + "/" }
   let releaseRoot = release.resolvingSymlinksInPath().path + "/"
   var unreadable: [String] = []
+  var reasons: [String: String] = [:]
+  func record(_ label: String, _ reason: String = "inaccessible") {
+    unreadable.append(label)
+    reasons[label] = reason
+  }
   var seen = Set<Identity>()
   var expected: [String: Expected] = [:]
   var copies: [String: [Copy]] = [:]
   var matched = Set<Int>()
   var failedSigner = Set<String>()
+  var failedSecondary = Set<String>()
+  var wrongVersion = Set<String>()
 
   func add(_ target: Expected) throws {
     guard expected[target.info.id] == nil, !expected.values.contains(where: { $0.path == target.path })
@@ -181,13 +248,13 @@ func audit(release: URL, home: URL, system: URL, pins: [SystemApp], running: [Ru
 
   func scan(_ root: URL, _ label: String, profile: Bool = false, descend: Bool = true) throws {
     let root = root.resolvingSymlinksInPath()
-    guard let identity = Identity(root) else { unreadable.append(label); return }
+    guard let identity = Identity(root) else { record(label); return }
     guard seen.insert(identity).inserted else { return }
     let children: [URL]
     do {
       children = try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
                                             options: .skipsHiddenFiles)
-    } catch { unreadable.append(label); return }
+    } catch { record(label); return }
     for child in children.sorted(by: { $0.path < $1.path }) {
       let name = child.lastPathComponent
       let path = label + "/" + name
@@ -211,14 +278,17 @@ func audit(release: URL, home: URL, system: URL, pins: [SystemApp], running: [Ru
         continue
       }
       guard linkedInside || resolved.path.hasPrefix("/nix/store/") || resolved.path.hasPrefix(releaseRoot),
-            !resolved.pathComponents.contains(where: { $0.lowercased().hasSuffix(".noindex") }),
-            let key = Identity(resolved), let info = Metadata.read(resolved) else {
-        unreadable.append(path)
+            !resolved.pathComponents.contains(where: { $0.lowercased().hasSuffix(".noindex") }) else {
+        record(path, "outside-scan-roots")
         continue
       }
+      guard let key = Identity(resolved) else { record(path); continue }
+      let info: Metadata
+      do { info = try Metadata.read(resolved) }
+      catch { record(path, (error as? Failure)?.message ?? "inaccessible"); continue }
       if profile {
         guard info.version != nil || info.build != nil else { throw Failure("Profile app has no version or build.") }
-        try add(Expected(path: path, info: info, team: nil))
+        try add(Expected(path: path, info: info, team: nil, secondaryPaths: []))
         continue
       }
       guard seen.insert(key).inserted else { continue }
@@ -226,7 +296,7 @@ func audit(release: URL, home: URL, system: URL, pins: [SystemApp], running: [Ru
         running[$0].id == info.id && running[$0].bundle.flatMap(Identity.init) == key
       }
       matched.formUnion(active)
-      copies[info.id, default: []].append(Copy(path: path, info: info, running: !active.isEmpty))
+      copies[info.id, default: []].append(Copy(path: path, info: info, running: !active.isEmpty, approvedSecondary: false))
       if let pin = pins.first(where: { $0.id == info.id && path == "/Applications/" + $0.name + ".app" }),
          attrs?.isSymbolicLink != false || !signer(pin, resolved) { failedSigner.insert(info.id) }
     }
@@ -236,27 +306,72 @@ func audit(release: URL, home: URL, system: URL, pins: [SystemApp], running: [Ru
   guard !expected.isEmpty, unreadable.isEmpty else {
     throw Failure("Incomplete Nix application metadata. Check the Applications directory supplied to --release.")
   }
+  var declaredPaths = Set<String>()
   for pin in pins {
+    for path in pin.secondaryPaths {
+      guard declaredPaths.insert(path.lowercased()).inserted else {
+        throw Failure("Two entries select the same secondary app path.")
+      }
+    }
     try add(Expected(path: "/Applications/" + pin.name + ".app",
-                     info: Metadata(id: pin.id, version: pin.version), team: pin.team))
+                     info: Metadata(id: pin.id, version: pin.version), team: pin.team,
+                     secondaryPaths: pin.secondaryPaths))
   }
   seen.removeAll()
   try scan(managed, managedPath)
   try scan(system, "/Applications")
   try scan(user, "~/Applications")
+  for pin in pins where !pin.secondaryPaths.isEmpty {
+    let primary = copies[pin.id]?.first { $0.path == expected[pin.id]?.path }
+    let primaryOK = primary?.info.version == pin.version && !failedSigner.contains(pin.id)
+    for label in pin.secondaryPaths {
+      let url: URL
+      let key: Identity
+      let info: Metadata
+      do {
+        guard let found = try secondaryBundle(label, home: home) else { continue }
+        url = found
+        guard let identity = Identity(url), seen.insert(identity).inserted else { throw Failure("invalid-support-path") }
+        key = identity
+        info = try Metadata.read(url)
+        guard info.id == pin.id else { throw Failure("unexpected-bundle-id") }
+      } catch {
+        failedSecondary.insert(pin.id)
+        record(label, (error as? Failure)?.message ?? "inaccessible")
+        continue
+      }
+      let signed = signer(pin, url)
+      let sameVersion = info.version == pin.version && info.build == primary?.info.build
+      let approved = primaryOK && sameVersion && signed
+      if !signed { failedSigner.insert(pin.id) }
+      if !sameVersion && primary != nil { wrongVersion.insert(pin.id) }
+      if !approved { failedSecondary.insert(pin.id) }
+      let active = running.indices.filter { i in
+        guard running[i].id == pin.id, let path = running[i].bundle else { return false }
+        return path.standardizedFileURL.path == url.standardizedFileURL.path && Identity(path) == key
+      }
+      matched.formUnion(active)
+      copies[pin.id, default: []].append(Copy(path: label, info: info, running: !active.isEmpty,
+                                             approvedSecondary: approved))
+    }
+  }
   let ids = Set(expected.keys).union(copies.keys)
   let apps = ids.sorted().map { id in
     let actual = copies[id] ?? []
     let target = expected[id]
     var issues: [String] = []
-    if actual.count > 1 { issues.append("duplicate") }
+    if actual.filter({ !$0.approvedSecondary }).count > 1 { issues.append("duplicate") }
     if let target {
       if let present = actual.first(where: { $0.path == target.path }) {
-        if present.info.version != target.info.version || (target.team == nil && present.info.build != target.info.build) {
+        if wrongVersion.contains(id) || present.info.version != target.info.version
+            || (target.team == nil && present.info.build != target.info.build) {
           issues.append("version-mismatch")
         }
       } else { issues.append("missing") }
-      if actual.contains(where: { $0.running && $0.path != target.path }) { issues.append("running-elsewhere") }
+      if failedSecondary.contains(id) { issues.append("secondary-unverified") }
+      if actual.contains(where: { $0.running && !$0.approvedSecondary && $0.path != target.path }) {
+        issues.append("running-elsewhere")
+      }
       if failedSigner.contains(id) { issues.append("signature-unverified") }
     } else if actual.contains(where: { $0.path.hasPrefix(managedPath + "/") }) {
       issues.append("unexpected-managed-app")
@@ -266,7 +381,7 @@ func audit(release: URL, home: URL, system: URL, pins: [SystemApp], running: [Ru
     }
     return App(id: id, expected: target, copies: actual, issues: issues)
   }
-  return Report(apps: apps, unreadable: unreadable)
+  return Report(apps: apps, unreadable: unreadable, unreadableReasons: reasons.isEmpty ? nil : reasons)
 }
 
 #if !TESTING
@@ -281,7 +396,7 @@ func audit(release: URL, home: URL, system: URL, pins: [SystemApp], running: [Ru
       while let arg = args.next() {
         switch arg {
         case "--help", "-h": print(help); return
-        case "--version": print("workstation-app-origins 1.0.0"); return
+        case "--version": print("workstation-app-origins 1.1.0"); return
         case "--json": json = true
         case "--all": all = true
         case "--deep": deep = true
@@ -292,6 +407,11 @@ func audit(release: URL, home: URL, system: URL, pins: [SystemApp], running: [Ru
           guard let name = args.next(), let id = args.next(), let version = args.next(), let team = args.next()
             else { throw Failure("Expected --system-app NAME ID VERSION TEAM.") }
           pins.append(try SystemApp(name, id, version, team))
+        case "--secondary-path":
+          guard !pins.isEmpty, let path = args.next() else {
+            throw Failure("Expected --system-app before --secondary-path PATH.")
+          }
+          try pins[pins.count - 1].addSecondary(path)
         default: throw Failure("Unknown option. Use --help.")
         }
       }

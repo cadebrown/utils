@@ -34,6 +34,33 @@ build:
 tools *args:
     @cargo run --quiet --locked -- tools "$@"
 
+# Compare this shell to its active home, then check the Mac portfolio in this checkout.
+installs:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    result=0
+    # Launch directly. A Cargo runner can change PATH and hide the user's actual selection.
+    cli=$(cargo build --quiet --locked --offline --bin setup --message-format=json-render-diagnostics |
+      jq -ers '[.[] | select(.reason == "compiler-artifact" and .target.name == "setup" and .executable != null) | .executable] | if length == 1 then first else error("expected one setup binary") end')
+    "$cli" tools --check || { result=$?; [[ $result == 1 ]] || exit "$result"; }
+    if [[ $(uname -sm) == "Darwin arm64" ]]; then
+      for check in mac-apps app-origins; do
+        out=$(nix build --offline --no-update-lock-file --no-link --print-out-paths ".#checks.aarch64-darwin.$check")
+        case "$check" in
+          mac-apps)
+            "$out/bin/workstation-mac-apps" check-all | jq -er '
+              if type != "array" or length == 0 then error("no installer selections") else
+                (.[] | select(.exists or (.ok | not)) |
+                  [.key, .role, (.version // "-"), (if .ok then "verified" else .error end)] | @tsv),
+                "\(map(.key)|unique|length) products, \(map(select(.verified))|length) verified copies"
+              end' || result=1
+            ;;
+          app-origins) "$out/bin/workstation-app-origins" || result=1 ;;
+        esac
+      done
+    fi
+    exit "$result"
+
 status:
     cargo run --locked --quiet -- status
 

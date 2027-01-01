@@ -45,7 +45,7 @@ import Foundation
     precondition(result.apps[0].copies.count == 1 && result.apps[0].copies[0].running)
     let encoded = try JSONEncoder().encode(result)
     let json = try JSONSerialization.jsonObject(with: encoded) as! [String: Any]
-    precondition(json["schemaVersion"] as? Int == 1)
+    precondition(json["schemaVersion"] as? Int == 1 && json["unreadableReasons"] == nil)
     precondition(!String(decoding: encoded, as: UTF8.self).contains(root.lastPathComponent))
 
     // A pair of links to a profile app share one installed identity.
@@ -85,9 +85,34 @@ import Foundation
     precondition(result.apps[0].issues == ["duplicate"])
     let invalid = user.appendingPathComponent("Invalid.app/Contents")
     try fm.createDirectory(at: invalid, withIntermediateDirectories: true)
-    try Data([1, 2, 3]).write(to: invalid.appendingPathComponent("Info.plist"))
-    result = try report()
-    precondition(result.unreadable == ["~/Applications/Invalid.app"])
+    let plist = invalid.appendingPathComponent("Info.plist")
+    func expectReason(_ reason: String) throws {
+      let report = try report()
+      let label = "~/Applications/Invalid.app"
+      precondition(report.findings == 1 && report.unreadable == [label])
+      precondition(report.unreadableReasons == [label: reason])
+      let data = try JSONEncoder().encode(report)
+      let record = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+      precondition(record["unreadable"] as? [String] == [label])
+      precondition(record["unreadableReasons"] as? [String: String] == [label: reason])
+    }
+    try expectReason("missing-plist")
+    let marker = invalid.deletingLastPathComponent().appendingPathComponent("WrappedBundle")
+    try fm.createSymbolicLink(atPath: marker.path, withDestinationPath: "Wrapper/Example App.app")
+    try expectReason("wrapped-layout")
+    try fm.removeItem(at: marker)
+    try fm.createSymbolicLink(atPath: marker.path, withDestinationPath: "Wrapper/../Other.app")
+    try expectReason("missing-plist")
+    try fm.removeItem(at: marker)
+    try Data([1, 2, 3]).write(to: plist)
+    try expectReason("invalid-plist")
+    try Data("<plist><dict/></plist><".utf8).write(to: plist)
+    try expectReason("invalid-plist")
+    try Data("<plist><dict/></plist>".utf8).write(to: plist)
+    try expectReason("missing-bundle-id")
+    try fm.removeItem(at: plist)
+    try fm.createSymbolicLink(at: plist, withDestinationURL: demo.appendingPathComponent("Contents/Info.plist"))
+    try expectReason("redirected-plist")
     try fm.removeItem(at: invalid.deletingLastPathComponent())
 
     let escaped = user.appendingPathComponent("Elsewhere.app")
@@ -112,6 +137,100 @@ import Foundation
       _ = try SystemApp("Vendor", "org.example.vendor", "1.0", "injected\"")
       fatalError("Invalid team should fail")
     } catch is Failure {}
+
+    // A vendor can legitimately launch a second signed copy. The primary
+    // must still exist and match, even when only the support copy runs.
+    let relative = "Library/Application Support/Example Tools/Vendor.app"
+    let label = "~/" + relative
+    var pinned = vendor
+    try pinned.addSecondary(label)
+    let support = home.appendingPathComponent(relative, isDirectory: true)
+    let activeSupport = Running(id: pinned.id, bundle: support)
+    func verify(_ current: [Running] = [], primaryOK: Bool = true, secondaryOK: Bool = true) throws -> App {
+      let report = try audit(release: release, home: home, system: system, pins: [pinned], running: current) { app, path in
+        guard app.team == vendor.team, app.id == vendor.id else { return false }
+        if path.path == bundle.resolvingSymlinksInPath().path { return primaryOK }
+        return secondaryOK && path.path == support.resolvingSymlinksInPath().path
+      }
+      return report.apps.first { $0.id == vendor.id }!
+    }
+    var own = try verify()
+    precondition(own.issues.isEmpty && own.copies.count == 1)
+    precondition(own.expected?.secondaryPaths == [label])
+    try put(support, id: vendor.id)
+    own = try verify([activeSupport])
+    precondition(own.issues.isEmpty && own.copies.count == 2)
+    precondition(own.copies.filter(\.running).map(\.path) == [label])
+    precondition(own.copies.filter(\.approvedSecondary).map(\.path) == [label])
+    let proof = try JSONSerialization.jsonObject(with: JSONEncoder().encode(own)) as! [String: Any]
+    let rows = proof["copies"] as! [[String: Any]]
+    precondition(rows.last?["approvedSecondary"] as? Bool == true)
+    precondition((proof["expected"] as! [String: Any])["secondaryPaths"] as? [String] == [label])
+    own = try verify([Running(id: vendor.id, bundle: bundle)])
+    precondition(own.issues.isEmpty && own.copies.filter(\.running).map(\.path) == ["/Applications/Vendor.app"])
+
+    let unknown = try put(home.appendingPathComponent("Library/Application Support/Other/Vendor.app"), id: vendor.id)
+    own = try verify([Running(id: vendor.id, bundle: unknown)])
+    precondition(own.copies.count == 2 && !own.copies.contains(where: \.running))
+    precondition(own.issues == ["running-unmatched"])
+    let third = try put(user.appendingPathComponent("Renamed.app"), id: vendor.id)
+    own = try verify([Running(id: vendor.id, bundle: third)])
+    precondition(own.issues == ["duplicate", "running-elsewhere"])
+    try fm.removeItem(at: third)
+
+    for primaryOK in [true, false] {
+      own = try verify([activeSupport], primaryOK: primaryOK, secondaryOK: !primaryOK)
+      precondition(own.issues.contains("signature-unverified"))
+      precondition(own.issues.contains("secondary-unverified") && own.issues.contains("running-elsewhere"))
+      precondition(!own.copies.contains(where: \.approvedSecondary))
+    }
+    for (version, build) in [("0.9", "3"), ("1.0", "4")] {
+      try put(support, id: vendor.id, version: version, build: build)
+      own = try verify([activeSupport])
+      precondition(own.issues.contains("version-mismatch") && own.issues.contains("duplicate"))
+      precondition(!own.copies.contains(where: \.approvedSecondary))
+    }
+    try put(support, id: "org.example.different")
+    own = try verify([activeSupport])
+    precondition(own.issues.contains("secondary-unverified") && own.issues.contains("running-unmatched"))
+    precondition(own.copies.count == 1)
+    try put(support, id: vendor.id)
+    try fm.removeItem(at: bundle)
+    own = try verify([activeSupport])
+    precondition(own.issues.contains("missing") && own.issues.contains("secondary-unverified"))
+    precondition(!own.copies.contains(where: \.approvedSecondary))
+    try put(bundle, id: vendor.id)
+
+    try fm.removeItem(at: support)
+    for link in [unknown, root.appendingPathComponent("missing")] {
+      try fm.createSymbolicLink(at: support, withDestinationURL: link)
+      own = try verify([activeSupport])
+      precondition(own.issues.contains("secondary-unverified") && own.copies.count == 1)
+      try fm.removeItem(at: support)
+    }
+    let parent = support.deletingLastPathComponent()
+    try fm.removeItem(at: parent)
+    try fm.createSymbolicLink(at: parent, withDestinationURL: unknown.deletingLastPathComponent())
+    own = try verify([activeSupport])
+    precondition(own.issues.contains("secondary-unverified") && own.copies.count == 1)
+    try fm.removeItem(at: parent)
+
+    for invalid in ["/Applications/Vendor.app", "~/Documents/Vendor.app", "~/Library/Application Support/Vendor.app",
+                    "~/Library/Application Support/../Vendor.app", "~/Library/Application Support/*/Vendor.app",
+                    "~/Library/Application Support/Sample.app/Vendor.app", label + "/Contents", label + "\n"] {
+      do {
+        var pin = vendor
+        try pin.addSecondary(invalid)
+        fatalError("Unexpected secondary label accepted")
+      } catch is Failure {}
+    }
+    do {
+      var second = try SystemApp("More", "org.example.more", "1.0", "A123456789")
+      try second.addSecondary(label)
+      _ = try audit(release: release, home: home, system: system, pins: [pinned, second], running: [])
+      fatalError("An ambiguous support path must fail")
+    } catch is Failure {}
+
     try put(release.appendingPathComponent("Duplicate.app"))
     do {
       _ = try report()

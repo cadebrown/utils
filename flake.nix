@@ -24,6 +24,10 @@
           shells = import ./shell/check.nix { inherit pkgs; };
           inventory = pkgs.writeText "inventory.json" (builtins.deepSeq profile.files (builtins.toJSON profile.inventory));
         } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+          app-origins = import ./desktop/macos/app-origins {
+            inherit pkgs;
+            systemApps = import ./desktop/macos/app-origins/system-apps.nix { inherit pkgs; };
+          };
           # Only the metadata and command are needed for the negative tests.
           # No vendor DMGs, credentials or user data enter this build.
           mac-apps = let

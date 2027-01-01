@@ -169,3 +169,69 @@ fn manuals_are_searchable_and_input_provenance_survives_export() {
     assert!(text.contains("pinned input: example (archive)"));
     assert!(text.contains("prebuilt components"));
 }
+
+#[test]
+fn active_profile_check_detects_shadowing_without_executing_anything() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let root = home.join(".local/state/home-manager/gcroots/current-home");
+    let bin = root.join("home-path/bin");
+    let catalog = root.join("home-files/.config/setup/environment/catalog.json");
+    let first = home.join("overrides");
+    let second = home.join("current");
+    for p in [&bin, &first, &second, catalog.parent().unwrap()] {
+        fs::create_dir_all(p).unwrap();
+    }
+    let make = |commands: &[&str]| {
+        fs::write(&catalog,json!({"schemaVersion":1,"groups":{},"packages":{"demo":{"version":"1","description":"demo","commands":commands}}}).to_string()).unwrap()
+    };
+    make(&["match", "override", "missing", "absent"]);
+    for target in [
+        bin.join("match"),
+        bin.join("override"),
+        bin.join("missing"),
+        first.join("override"),
+    ] {
+        fs::write(&target, "#!/bin/sh\n: > \"$HOME/ran\"\n").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    symlink(bin.join("match"), second.join("match")).unwrap();
+    symlink(bin.join("override"), second.join("override")).unwrap();
+    let check = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_setup"))
+            .env_clear()
+            .env("HOME", home)
+            .env("PATH", std::env::join_paths([&first, &second]).unwrap())
+            .args(["tools", "--check"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let out = check(&["--json"]);
+    assert_eq!(out.status.code(), Some(1));
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["checked"], 4);
+    assert_eq!(report["matched"], 1);
+    assert_eq!(report["commands"][0]["status"], "absent-from-profile");
+    assert_eq!(report["commands"][2]["status"], "missing-from-path");
+    assert_eq!(report["commands"][3]["status"], "shadowed");
+    assert!(
+        !String::from_utf8(out.stdout)
+            .unwrap()
+            .contains(home.to_str().unwrap())
+    );
+    assert!(check(&["match"]).status.success());
+    let custom = Command::new(env!("CARGO_BIN_EXE_setup"))
+        .env_clear()
+        .env("XDG_STATE_HOME", home.join(".local/state"))
+        .env("PATH", &second)
+        .args(["tools", "--check", "match"])
+        .output()
+        .unwrap();
+    assert!(custom.status.success());
+    assert_eq!(check(&["--from", "anything"]).status.code(), Some(2));
+    make(&["../escape"]);
+    assert_eq!(check(&[]).status.code(), Some(3));
+    assert!(!home.join("ran").exists());
+}

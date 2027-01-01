@@ -79,7 +79,12 @@ fn inventory_and_explicit_health_checks() {
     assert!(output.status.success());
     let rows: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(rows[0]["check"], "passed");
-    drop(listener);
+    // Keep ownership of the negative control. Closing a listener leaves its
+    // port available for reuse by another test before the child runs.
+    let client = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let mut negative: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    negative["services"][0]["health"]["tcp"] = json!(client.local_addr().unwrap().to_string());
+    fs::write(&file, negative.to_string()).unwrap();
     let failed = invoke(&file, &["services", "--json", "check", "reachable"]);
     assert!(!failed.status.success());
     let failed_rows: Value = serde_json::from_slice(&failed.stdout).unwrap();

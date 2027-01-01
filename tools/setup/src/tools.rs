@@ -122,6 +122,93 @@ fn read_catalog(from: Option<PathBuf>) -> io::Result<Catalog> {
     Ok(catalog)
 }
 
+/// Consult the generation itself. A manifest copied into a project or supplied
+/// via --from cannot tell us what the user's active profile installed.
+pub fn check(filter: Option<String>, json: bool) -> io::Result<bool> {
+    use std::os::unix::fs::MetadataExt;
+    let query = filter.unwrap_or_default();
+    validate_query(&query, None)?;
+    let state = env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| {
+            env::var_os("HOME")
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .map(|p| p.join(".local/state"))
+        })
+        .ok_or_else(|| invalid("Expected an absolute HOME or XDG_STATE_HOME"))?;
+    let root = state
+        .join("home-manager/gcroots/current-home")
+        .canonicalize()
+        .map_err(|_| invalid("No active Home Manager generation"))?;
+    let catalog = read_catalog(Some(
+        root.join("home-files/.config/setup/environment/catalog.json"),
+    ))?;
+    let bin = root.join("home-path/bin");
+    if !bin.is_dir() {
+        return Err(invalid("Missing active profile bin directory"));
+    }
+    let path = env::var_os("PATH").ok_or_else(|| invalid("Missing PATH"))?;
+    let dirs: Vec<_> = env::split_paths(&path).collect();
+    let mut owners: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (pkg, info) in &catalog.packages {
+        for name in &info.commands {
+            if matches!(name.as_str(), "" | "." | "..") || name.contains('/') {
+                return Err(invalid("Expected one executable name"));
+            }
+            if matches(&query, &[name, pkg]) {
+                owners.entry(name).or_default().push(pkg);
+            }
+        }
+    }
+    if owners.is_empty() {
+        return Err(invalid("No matching commands in the active profile"));
+    }
+    let mut rows = Vec::new();
+    let mut matched = 0;
+    let mut out = io::stdout().lock();
+    for (name, packages) in owners {
+        let identity = |dir: &PathBuf| {
+            fs::metadata(dir.join(name))
+                .ok()
+                .filter(|m| m.is_file() && m.mode() & 0o111 != 0)
+                .map(|m| (m.dev(), m.ino()))
+        };
+        let expected = identity(&bin);
+        let found = dirs.iter().find_map(identity);
+        let status = match (expected, found) {
+            (None, _) => "absent-from-profile",
+            (_, None) => "missing-from-path",
+            (Some(a), Some(b)) if a == b => {
+                matched += 1;
+                "match"
+            }
+            _ => "shadowed",
+        };
+        if !json && (status != "match" || !query.is_empty()) {
+            writeln!(out, "{status}\t{name}\t{}", packages.join(", "))?;
+        }
+        rows.push(serde_json::json!({"name":name,"packages":packages,"status":status}));
+    }
+    let count = rows.len();
+    if json {
+        serde_json::to_writer_pretty(
+            &mut out,
+            &serde_json::json!({
+                "schemaVersion":1,"matched":matched,"checked":count,"commands":rows
+            }),
+        )?;
+        writeln!(out)?;
+    } else {
+        writeln!(
+            out,
+            "{matched}/{count} commands resolve to the active profile. Review overrides in this shell."
+        )?;
+    }
+    Ok(matched == count)
+}
+
 pub(super) fn matches(query: &str, fields: &[&str]) -> bool {
     let haystack = fields.join(" ").to_lowercase();
     query

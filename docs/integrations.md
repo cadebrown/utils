@@ -4,6 +4,10 @@ Use `setup integrations` for accounts and hosted tools. Use [services](services.
 
 ## First run
 
+From an SSH terminal, run `setup login github` on the remote machine. Open [GitHub device activation](https://github.com/login/device) on your local machine and enter the code displayed in that terminal. Check the account and requested access there. Keep the SSH connection open until `setup integrations check github` passes.
+
+For this GitHub login only, setup passes `--clipboard=false` and sets `GH_PROMPT_DISABLED=1`. GitHub CLI prints the URL instead of trying to start a browser on the remote desktop. The setup prompt and GitHub’s own consent screen remain in place. Local desktop logins keep their normal behavior. See [GitHub CLI environment options](https://cli.github.com/manual/gh_help_environment) and the [device flow](https://github.com/cli/cli/blob/v2.108.0/internal/authflow/flow.go).
+
 ```sh
 setup auth status
 setup login --plan
