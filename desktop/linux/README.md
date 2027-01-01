@@ -15,6 +15,8 @@ The standalone module defaults to no extra disks and all three switches off. The
 
 The caller supplies the niri configuration and starts the session with `niri-session`. Its graphical session target starts the bar, idle manager and authentication agent. Mako is D-Bus activated. Do not launch another instance of these programs in niri startup. The NixOS module provides the login, audio, portal and PAM configuration; standalone Home Manager needs equivalent host services. NVIDIA systems receive a niri buffer-pool profile only when the NixOS NVIDIA driver is selected.
 
+For a monitorless host, [start a disposable agent desktop](agent-desktop.md) explicitly. It has its own Wayland display and a private viewer socket. The normal login session can stay inactive.
+
 ## Desktop behavior
 
 Hover over CPU to see average frequency and over RAM for GiB used. Network hover shows the interface, address, prefix and incoming and outgoing bytes per second. These values refresh every two seconds using Waybar's own [CPU](https://github.com/Alexays/Waybar/wiki/Module:-CPU), [memory](https://github.com/Alexays/Waybar/wiki/Module:-Memory) and [network](https://github.com/Alexays/Waybar/wiki/Module:-Network) modules. [Disk](https://github.com/Alexays/Waybar/wiki/Module:-Disk) usage refreshes every 30 seconds with decimal TB in the tooltip. The Fuzzel launcher uses Foot for terminal entries without requiring a running Foot server.

@@ -10,3 +10,10 @@ description: Discover and verify Cloudflare account, zone and service operations
 5. For an authorized change, capture the rollback target first. Inspect the request with `--dry-run` where supported. Verify the actual resource and the consumer afterward. Never infer a successful release from an authenticated CLI, a dry run or an Access challenge.
 
 Read the [official CLI guide](https://developers.cloudflare.com/cf/agents/) for command discovery. See `share/doc/cf-inventory/README.md` in the installed package for search terms across platform services.
+
+On a headless profile, distinguish native OAuth from the explicit machine route.
+Verify `setup accounts headless cloudflare`, then bind the intended account
+with `CLOUDFLARE_ACCOUNT_ID` for a supported read. For an authorized job in
+a trusted checkout, use `setup auth run --machine cloudflare-api -- cf …`
+or the corresponding Wrangler command. Never print an authentication header
+or switch identities after a denial. Login and help need no vault read.

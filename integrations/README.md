@@ -96,3 +96,13 @@ From this checkout run `sh integrations/test.sh` with Memex, cf, cloudflared and
 For upgrades review [Memex releases](https://github.com/nicosuave/memex/releases) and [Google CLI changes](https://developers.google.com/workspace/cli/release-notes). Check each platform asset against its release digest when supplied. Inspect the version on the target system and compute each fixed hash with `nix hash file FILE`. Update the version, binary hashes and corresponding license or documentation hashes together in the package recipes. Google's download paths move, so fresh builds can fail after upstream changes. Keep a previous local generation for rollback. The Google binary is for local installation only here. Keep it out of public caches. Its Linux build requires x86-64-v2.
 
 Re-evaluate both targets and run their install checks and the synthetic tests before adoption. To remove, deselect the module and review managed file removals. Revoke any account grants separately. Preserve local credentials and indexes unless their deletion is intended.
+
+## Headless workstations
+
+Enable `machineClients` only on hosts provisioned with an independent automation
+vault. Start with `setup auth machine status` and `setup accounts headless gitlab`
+or `setup accounts headless cloudflare`. Native desktop checks remain separate.
+For example, a named GitLab project can be available to a service token even if
+the project index is unavailable. Use a fixed project number and confirm scope
+before writing. The [account guide](../docs/accounts.md) lists automatic reads,
+explicit program launch and the native override. No shell startup reads a secret.

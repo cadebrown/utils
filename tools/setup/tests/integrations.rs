@@ -660,3 +660,45 @@ fn an_expired_cloud_session_is_not_hidden_by_the_listed_account() {
     assert_eq!(rows(&out)[0]["auth"], "signed in");
     assert!(!String::from_utf8_lossy(&out.stdout).contains("synthetic-access-token"));
 }
+
+#[test]
+fn interactive_checks_are_independent_of_machine_access() {
+    let f = Fixture::new(json!({"schema":1,"integrations":["cloudflare","gitlab"]}));
+    f.fake(
+        "cf",
+        r#"test "$SETUP_NATIVE_AUTH" = 1 || exit 17
+printf '{"authenticated":true,"tokenValid":true}'"#,
+    );
+    f.fake(
+        "glab",
+        r#"test "$SETUP_NATIVE_AUTH" = 1 || exit 17
+printf '{"id":123}'"#,
+    );
+    let out = f.run(&["auth", "verify", "cloudflare", "gitlab", "--json"]);
+    assert!(out.status.success());
+    let result = rows(&out);
+    let entries = result.as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    assert!(entries.iter().all(|r| r["check"] == "passed"));
+}
+
+#[test]
+fn machine_execution_cannot_fall_back_to_a_personal_reference() {
+    let f = Fixture::new(
+        json!({"schema":1,"integrations":["gitlab"],"references":{"gitlab-api":"op://Personal/Example/credential"}}),
+    );
+    f.fake("op", "exit 42");
+    let out = f.run(&[
+        "auth",
+        "run",
+        "--machine",
+        "gitlab-api",
+        "--",
+        "glab",
+        "api",
+        "user",
+    ]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("dedicated machine vault"));
+    assert!(f.calls().is_empty());
+}

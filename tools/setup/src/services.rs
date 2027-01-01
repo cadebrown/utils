@@ -276,7 +276,11 @@ fn cmd(s: &Service, operation: &str) -> Result<Command, String> {
 
 fn row(s: &Service, check: bool, snapshot: &local::Snapshot) -> Value {
     if let Some(targets) = &s.on {
-        let result = snapshot.observe(targets, &s.kind);
+        let result = snapshot.observe(
+            targets,
+            &s.kind,
+            s.health.as_ref().is_some_and(|h| h.running),
+        );
         let health = if !check {
             "untested"
         } else if let Some(h) = &s.health {
@@ -284,8 +288,12 @@ fn row(s: &Service, check: bool, snapshot: &local::Snapshot) -> Value {
         } else {
             "unknown"
         };
+        let mut next = s.next.clone();
+        if result.state == "pending-gui" {
+            next.insert_str(0, "Sign in to the graphical desktop and recheck. ");
+        }
         return json!({"id":s.id,"name":s.name,"kind":s.kind,"state":result.state,
-                      "check":health,"next":s.next});
+                      "check":health,"next":next});
     }
     let state = if s.state != "existing" {
         s.state.clone()
@@ -360,6 +368,23 @@ pub fn report(check: bool) -> Result<Vec<Value>, String> {
     Ok(rows(&manifest(&path)?, None, check))
 }
 
+fn skipped(row: &Value) -> bool {
+    row["check"] == "untested"
+        && matches!(
+            row["state"].as_str(),
+            Some("planned" | "unmanaged" | "pending-gui")
+        )
+}
+
+/// Doctor can run without a service manifest. A desktop-only report still
+/// needs a real passing check before it can certify any existing services.
+pub(crate) fn checks_ok(rows: &[Value]) -> bool {
+    rows.iter()
+        .all(|row| row["check"] == "passed" || skipped(row))
+        && (!rows.iter().any(|row| row["state"] == "pending-gui")
+            || rows.iter().any(|row| row["check"] == "passed"))
+}
+
 fn show(rows: &[Value], json_output: bool) -> Result<(), String> {
     if json_output {
         println!(
@@ -403,27 +428,27 @@ pub fn run(args: Services) -> Result<(), String> {
                         rows[0]["check"].as_str().unwrap()
                     ));
                 }
-            } else {
-                let existing: Vec<_> = m
-                    .services
+            } else if !m.services.iter().any(|s| s.state == "existing") {
+                return Err("No existing services to check".into());
+            } else if !checks_ok(&rows) {
+                let unsuccessful: Vec<_> = rows
                     .iter()
-                    .zip(rows.iter())
-                    .filter(|(s, _)| s.state == "existing")
+                    .filter(|r| r["check"] != "passed" && !skipped(r))
+                    .map(|r| {
+                        format!(
+                            "{} ({})",
+                            r["id"].as_str().unwrap(),
+                            r["check"].as_str().unwrap()
+                        )
+                    })
                     .collect();
-                if existing.is_empty() {
-                    return Err("No existing services to check".into());
+                if unsuccessful.is_empty() {
+                    return Err("All existing services are waiting for a graphical session".into());
                 }
-                let unsuccessful: Vec<_> = existing
-                    .iter()
-                    .filter(|(_, r)| r["check"] != "passed")
-                    .map(|(s, r)| format!("{} ({})", s.id, r["check"].as_str().unwrap()))
-                    .collect();
-                if !unsuccessful.is_empty() {
-                    return Err(format!(
-                        "Service checks did not pass: {}",
-                        unsuccessful.join(", ")
-                    ));
-                }
+                return Err(format!(
+                    "Service checks did not pass: {}",
+                    unsuccessful.join(", ")
+                ));
             }
             Ok(())
         }
@@ -468,6 +493,35 @@ pub fn run(args: Services) -> Result<(), String> {
                 return Err(format!("Service {operation} failed"));
             }
             Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aggregate_requires_evidence_and_never_excuses_a_failed_check() {
+        let passed = json!({"state":"running","check":"passed"});
+        let pending = json!({"state":"pending-gui","check":"untested"});
+        let planned = json!({"state":"planned","check":"untested"});
+        assert!(checks_ok(&[]));
+        assert!(checks_ok(std::slice::from_ref(&planned)));
+        assert!(!checks_ok(&[pending.clone(), planned]));
+        assert!(checks_ok(&[pending.clone(), passed.clone()]));
+        for (state, check) in [
+            ("unknown", "unavailable"),
+            ("failed", "failed"),
+            ("inactive", "failed"),
+            ("pending-gui", "failed"),
+            ("running", "untested"),
+        ] {
+            assert!(!checks_ok(&[
+                pending.clone(),
+                passed.clone(),
+                json!({"state":state,"check":check})
+            ]));
         }
     }
 }

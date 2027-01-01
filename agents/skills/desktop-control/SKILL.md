@@ -22,3 +22,18 @@ Use the application's supported object interface for repeatable changes and its 
 Wait for the application to finish saving. Inspect the output independently, using a separate viewer or reopening a safe copy. Check the properties that a file's existence cannot establish, such as artboard count, page order, transparency or whether the source remains editable. Keep a record of open documents and any state the user must preserve. Leave unrelated windows and clipboard contents alone.
 
 Example — Export just page 2 of an invented three-page booklet to a new PDF. Confirm the range in the export sheet. Open the resulting PDF and verify one page with the expected heading. If the app offers to replace an existing file, preserve it unless replacement was authorized. The completed dialog alone cannot settle what the PDF contains.
+
+## Use an on-demand Linux display
+
+If the task needs a separate GUI, check for `agent-desktop` on the target
+and confirm the intended account. Run `agent-desktop status NAME` before
+starting a new session. Launch a native Wayland application or a headed
+Playwright test with `agent-desktop run NAME -- PROGRAM`. Verify the actual
+target using `agent-desktop run NAME -- niri msg --json windows`.
+A local computer-use client does not automatically follow a remote display.
+Never substitute the owner's live desktop or unlock their login session.
+
+Use `agent-desktop-view HOST NAME` to let the owner observe from macOS or
+Linux. Request `--control` only when input is intended. The session has an
+ephemeral home but shares the Unix account's privileges. Keep results in the
+intended project and stop disposable sessions after verifying the output.
