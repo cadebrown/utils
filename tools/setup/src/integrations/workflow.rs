@@ -274,7 +274,7 @@ fn explain(row: &Row) {
                 "Workspace needs its existing AI-agent OAuth client and the localhost callback on this machine."
             ),
             "1password" => println!(
-                "Unlock the local desktop app on this host. CLI integration does not forward your other machine's vault."
+                "This signs in your personal account on the remote host. For unattended jobs use setup auth machine status and verify the automation vault separately."
             ),
             _ => {}
         }

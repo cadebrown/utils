@@ -81,15 +81,63 @@ pub(super) fn uses_machine(s: &Selection, reference: &str) -> bool {
     })
 }
 
-fn managed_op() -> io::Result<PathBuf> {
+pub(super) fn validate(s: &Selection) -> io::Result<()> {
+    if s.machine_vault.is_none() {
+        return Ok(());
+    }
+    let name = vault(s)?;
+    let mut matched = false;
+    for reference in s.references.values() {
+        let selected = reference
+            .strip_prefix("op://")
+            .and_then(|r| r.split_once('/'))
+            .map(|(v, _)| v)
+            .ok_or_else(|| error("Invalid vault reference"))?;
+        if selected == name {
+            matched = true;
+        } else if selected.trim().eq_ignore_ascii_case(name) {
+            return Err(error(
+                "Use the exact machine_vault spelling in every reference",
+            ));
+        }
+    }
+    if !matched {
+        return Err(error(
+            "No reference matches machine_vault. Check the exact vault name.",
+        ));
+    }
+    Ok(())
+}
+
+struct ManagedTools {
+    op: PathBuf,
+    bin: PathBuf,
+}
+
+fn managed_tools() -> io::Result<ManagedTools> {
     // A project-local executable must never receive the machine credential.
     let root = env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| super::home_path(".local/state"))
         .ok_or_else(|| error("No home state directory"))?;
-    let op = root
-        .join("home-manager/gcroots/current-home/home-path/bin/op")
+    // NixOS can install the profile under /etc/profiles/per-user without
+    // creating ~/.nix-profile. Get both op and its sibling commands from
+    // the same active generation, independently of the caller's PATH.
+    let bin = root
+        .join("home-manager/gcroots/current-home/home-path/bin")
+        .canonicalize()
+        .map_err(|_| error("Cannot locate the active Home Manager profile"))?;
+    let meta = bin.metadata()?;
+    if !bin.starts_with("/nix/store")
+        || !meta.is_dir()
+        || meta.uid() != 0
+        || meta.mode() & 0o022 != 0
+    {
+        return Err(error("Expected a managed Home Manager profile"));
+    }
+    let op = bin
+        .join("op")
         .canonicalize()
         .map_err(|_| error("The active Home Manager profile needs the 1Password CLI"))?;
     let inside = op
@@ -111,7 +159,7 @@ fn managed_op() -> io::Result<PathBuf> {
     {
         return Err(error("Unrecognized 1Password CLI installation"));
     }
-    Ok(op)
+    Ok(ManagedTools { op, bin })
 }
 
 fn service_env() -> io::Result<Command> {
@@ -125,12 +173,11 @@ fn service_env() -> io::Result<Command> {
             "The machine enrollment has expired. Review service account rotation.",
         ));
     }
-    let op = managed_op()?;
+    let tools = managed_tools()?;
     let token = machine::load()?.ok_or_else(|| error("Machine credential unavailable"))?;
-    let mut cmd = Command::new(op);
-    let home = super::home_path(".nix-profile/bin").ok_or_else(|| error("Missing HOME"))?;
+    let mut cmd = Command::new(tools.op);
     let path = env::join_paths([
-        home,
+        tools.bin,
         PathBuf::from("/run/current-system/sw/bin"),
         PathBuf::from("/usr/bin"),
         PathBuf::from("/bin"),
@@ -156,15 +203,17 @@ pub(super) fn check(s: &Selection) -> io::Result<()> {
         .map_err(|_| error("Check machine enrollment, provider access and rate limits"))?;
     let v: Value =
         serde_json::from_slice(&bytes).map_err(|_| error("Unexpected vault response"))?;
-    let ok = v
-        .as_array()
-        .is_some_and(|a| a.len() == 1 && a[0]["name"] == expected);
-    if !ok {
+    if !single_vault(&v, expected) {
         return Err(error(
             "The service account must see exactly the selected automation vault",
         ));
     }
     Ok(())
+}
+
+fn single_vault(v: &Value, expected: &str) -> bool {
+    v.as_array()
+        .is_some_and(|a| a.len() == 1 && a[0]["name"] == expected)
 }
 
 pub(super) fn run(action: MachineAction, s: &Selection) -> io::Result<bool> {
@@ -192,18 +241,21 @@ pub(super) fn run(action: MachineAction, s: &Selection) -> io::Result<bool> {
             return Ok(left != Some(0));
         }
         MachineAction::Preflight => {
-            managed_op()?;
+            managed_tools()?;
             machine::preflight()?;
             println!("Managed CLI and protected storage ready. No account was created.");
         }
         MachineAction::Enroll { days } => {
-            managed_op()?;
+            vault(s)?;
+            managed_tools()?;
             machine::enroll(days)?;
             println!("Machine credential saved. Verify the selected vault before use.");
         }
         MachineAction::Verify => {
             check(s)?;
-            println!("Machine access verified for the selected vault. API fields were not read.");
+            println!(
+                "One matching vault visible. API fields and write permissions were not tested."
+            );
         }
     }
     Ok(true)
@@ -227,4 +279,25 @@ pub(super) fn reference_command(s: &Selection, ref_uri: &str, var: &str) -> io::
         "OP_SERVICE_ACCOUNT_TOKEN",
     ]);
     Ok(c)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn require_a_single_exact_vault_match() {
+        let vault = json!({"name":"Automation"});
+        assert!(single_vault(&json!([vault]), "Automation"));
+        for response in [
+            json!([]),
+            json!([vault, vault]),
+            json!([{"name":"Private"}]),
+            json!([{"name":"automation"}]),
+            json!({"error":"offline"}),
+        ] {
+            assert!(!single_vault(&response, "Automation"));
+        }
+    }
 }

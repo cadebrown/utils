@@ -139,7 +139,10 @@ fn metadata() -> io::Result<Option<Record>> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         other => other?,
     };
-    dir.lock_shared()?;
+    // A provider prompt or a pending Keychain write must never freeze
+    // offline inventory. A subsequent check can retry once the writer exits.
+    dir.try_lock_shared()
+        .map_err(|_| io::Error::other("Machine enrollment busy or unavailable. Retry later."))?;
     read_record(&dir)
 }
 
@@ -221,7 +224,6 @@ pub(super) fn enroll(expiry_days: u32) -> io::Result<()> {
             "Enrollment requires a direct pipe on stdin. Do not type or save a token.",
         ));
     }
-    let dir = fresh(&home()?)?;
     let mut buf = Zeroizing::new(vec![0u8; LIMIT + 3]);
     let mut n = 0;
     while n < buf.len() {
@@ -232,6 +234,7 @@ pub(super) fn enroll(expiry_days: u32) -> io::Result<()> {
         n += got;
     }
     let token = MachineToken::parse(&buf[..n])?;
+    let dir = fresh(&home()?)?;
     let expires_at = if expiry_days == 0 {
         None
     } else {

@@ -316,3 +316,42 @@ fn selected_machine_fields_cannot_fall_back_to_the_personal_desktop() {
     );
     assert!(f.calls().is_empty());
 }
+
+#[test]
+fn invalid_vault_routing_stops_before_provider_access() {
+    for (name, other) in [
+        ("Private", "Private"),
+        ("Team", "Example"),
+        ("Automations", "automations"),
+        ("Automations", "Automations "),
+    ] {
+        let f = Fixture::new(json!({
+            "schema":1, "integrations":[], "machine_vault":name,
+            "references":{"exa": "op://Automations/A/credential",
+                          "tavily":format!("op://{other}/B/credential")}
+        }));
+        f.fake("op", "exit 0");
+        assert!(!f.run(&["auth", "verify", "--vault"]).status.success());
+        assert!(f.calls().is_empty());
+    }
+}
+
+#[test]
+fn run_requires_a_program_before_accessing_any_provider() {
+    let f = Fixture::new(json!({"schema":1,"integrations":[],
+        "references":{"exa":"op://Example/Search/credential"}}));
+    f.fake("op", "exit 0");
+    for invalid in ["", "X=example", "-i", "--"] {
+        assert!(
+            !f.run(&["auth", "run", "exa", "--", invalid])
+                .status
+                .success()
+        );
+    }
+    assert!(f.calls().is_empty());
+    assert!(
+        f.run(&["auth", "run", "exa", "--", "search", "--limit=2"])
+            .status
+            .success()
+    );
+}

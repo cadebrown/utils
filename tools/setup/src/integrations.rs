@@ -324,6 +324,7 @@ fn selection() -> io::Result<Selection> {
             "Invalid schema, duplicate or unsupported provider, name or secret reference",
         ));
     }
+    service::validate(&s)?;
     Ok(s)
 }
 fn executable(name: &str) -> bool {
@@ -680,6 +681,9 @@ fn check(s: &Selection, r: &mut Row) {
                 "Verify {} access and account state before signing in again",
                 p.name
             );
+            if p.id == "1password" && workflow::over_ssh() {
+                r.next = "For unattended jobs check setup auth machine status. Personal sign-in is separate.".into();
+            }
             if p.id == "google" {
                 let mut status = provider_cmd(p);
                 status.args(["auth", "status"]);
@@ -822,12 +826,23 @@ pub fn auth(a: Auth) -> io::Result<bool> {
         AuthAction::Doctor(t) => workflow::report(t, true),
         AuthAction::Refresh { accounts } => workflow::refresh(accounts),
         AuthAction::Run { id, command } => {
+            // /usr/bin/env treats options or assignments without a program
+            // as a request to display the environment.
+            if command
+                .first()
+                .is_none_or(|name| name.is_empty() || name.starts_with('-') || name.contains('='))
+            {
+                return Err(error("Specify a program after -- before its arguments"));
+            }
             let s = selection()?;
             let reference = s
                 .references
                 .get(&id)
                 .ok_or_else(|| error("No 1Password reference selected for this integration"))?;
             let (_, _, var) = API_KEYS.iter().find(|(key, _, _)| *key == id).unwrap();
+            if service::uses_machine(&s, reference) {
+                service::check(&s)?;
+            }
             let mut cmd = service::reference_command(&s, reference, var)?;
             let status = cmd.args(command).status()?;
             Ok(status.success())
