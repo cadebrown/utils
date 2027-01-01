@@ -14,6 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod claude;
 mod clients;
 mod machine;
 mod mcp;
@@ -442,6 +443,9 @@ fn offline(s: &Selection) -> Vec<Row> {
             identity: "Codex",
         });
     }
+    if s.integrations.iter().any(|id| id == "claude") {
+        rows.extend(claude::offline(&s.mcp));
+    }
     rows
 }
 fn provider_cmd(p: &Provider) -> Command {
@@ -584,6 +588,9 @@ fn check(s: &Selection, r: &mut Row) {
     if r.id.starts_with("mcp-") {
         return mcp::inspect(std::slice::from_mut(r));
     }
+    if r.id.starts_with("claude-mcp") {
+        return claude::check(r);
+    }
     if r.id.starts_with("harness-") {
         return clients::check(r);
     }
@@ -704,9 +711,27 @@ fn check(s: &Selection, r: &mut Row) {
     let data: Value = serde_json::from_slice(&out).unwrap_or(Value::Null);
     let text = String::from_utf8_lossy(&out);
     if p.id == "google-cloud" && !text.trim().is_empty() {
-        r.auth = "active profile";
-        r.check = "unknown";
-        r.next = "Confirm the target project and verify access with a read-only operation".into();
+        // A listed account can have an expired session. Ask gcloud for a fresh token
+        // and discard it. A failure can also mean a network problem.
+        let mut c = provider_cmd(p);
+        c.args(["auth", "print-access-token"]);
+        match probe(c) {
+            Ok(token) if token.trim_ascii().len() >= 20 && !token.trim_ascii().contains(&b' ') => {
+                result(r, true, "signed in");
+                r.next = "Check access to the target project separately".into();
+            }
+            Ok(_) => {
+                r.auth = "active profile";
+                r.check = "unknown";
+                r.next = "Confirm the target project and verify access with a read-only operation"
+                    .into();
+            }
+            Err(_) => {
+                r.auth = "session unverified";
+                r.check = "failed";
+                r.next = "Check the network. If it works, sign in again".into();
+            }
+        }
         return;
     }
     let ok = data.get("error").is_none()

@@ -90,8 +90,10 @@ def java(script, home):
     def workspace(parent):
         cwd = home / parent / "src"
         cwd.mkdir(parents=True, exist_ok=True)
+        # Bash treats a socket on stdin as a remote login and resets PATH at startup.
         output = subprocess.check_output(
             ["bash", "-c", script, "jdtls-project", "two words"], env=env, cwd=cwd, text=True,
+            stdin=subprocess.DEVNULL,
         ).splitlines()
         assert output[0] == "-data" and output[2:] == ["two words"]
         cache = Path(output[1])

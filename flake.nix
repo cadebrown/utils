@@ -39,6 +39,7 @@
             builtins.head (import ./desktop/macos/managed-apps/portfolio.nix { inherit pkgs; }).packages;
         } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           firefox-extensions = import ./desktop/linux/test-firefox.nix { inherit pkgs; };
+          gnome-keyring = import ./desktop/linux/test-gnome-keyring.nix { inherit pkgs; };
           clipboard = import ./desktop/clipboard/linux/check.nix { inherit pkgs; };
           document-types = (import ./editors/openers { inherit pkgs; }).package;
           niri = let

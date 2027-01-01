@@ -21,6 +21,14 @@ Hover over CPU to see average frequency and over RAM for GiB used. Network hover
 
 The [MIME defaults](code-mime.nix) live in the NixOS fallback association file. This leaves the user's writable `mimeapps.list` available for a more specific choice. System defaults affect other users without overrides. A browser still owns web links. No generic binary, archive, MPEG stream or directory handler changes. Inspect detected types and effective associations with `setup openers diff` in the graphical session. Distinct TypeScript and video types can share a suffix. Review the detected type before changing a default. See the [XDG lookup order](https://specifications.freedesktop.org/mime-apps-spec/latest/default.html) and [opener guide](../../editors/openers/README.md).
 
+## Keyring
+
+The NixOS module patches GNOME Keyring for a [queue bug](https://gitlab.gnome.org/GNOME/gnome-keyring/-/issues/160) that upstream has not fixed. Three programs asking to unlock a locked keyring at the same time could jam the daemon. Each later `gh` or browser lookup then waited for its timeout until the daemon restarted. The [test](test-gnome-keyring.py) uses a private bus and a throwaway keyring, and reports when the packaged daemon no longer needs the patch.
+
+```sh
+nix build --no-link -L .#checks.x86_64-linux.gnome-keyring
+```
+
 ## Application updates
 
 The Firefox package follows the Nix lock. The browser policy disables its updater, telemetry, studies and Pocket. The opt-in [extension pins](firefox-extensions.nix) use SHA-256 fixed downloads from Mozilla Add-ons for Vimium, uBlock Origin and Firefox Color. Firefox reads the local archive paths using [ExtensionSettings](https://mozilla.github.io/policy-templates/#extensionsettings). The profile keeps Firefox signature verification and disables self-updates only for these three add-ons. Other extensions retain their own policies. Firefox Color has no mandatory palette.

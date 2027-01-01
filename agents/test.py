@@ -57,6 +57,49 @@ def render(extra="", invalid=False):
     return json.loads(result.stdout)
 
 
+def check_cli_auth():
+    hosts = {
+        "github": "https://api.githubcopilot.com/mcp/",
+        "google-cloud": "https://run.googleapis.com/mcp",
+        "huggingface": "https://huggingface.co/mcp",
+    }
+    entries = "".join(f'{k} = {{ url = "{u}"; cliAuth = "{k}"; }};' for k, u in hosts.items())
+    files = render(f"servers = {{ {entries} }};")["files"]
+    claude = json.loads(files[DESIRED + "claude-mcp.json"])["mcpServers"]
+    codex = tomllib.loads(files[DESIRED + "codex.toml"])["mcp_servers"]
+    with tempfile.TemporaryDirectory() as directory:
+        fake = Path(directory)
+        scripts = {
+            "gh": 'test -z "$SIGNED_OUT" || exit 1\necho synthetic-gh',
+            "gcloud": 'test -z "$SIGNED_OUT" || exit 1\necho synthetic-gcloud',
+            "hf": 'test -z "$SIGNED_OUT" || exit 1\necho synthetic-hf',
+        }
+        for name, body in scripts.items():
+            (fake / name).write_text(f"#!/bin/sh\n{body}\n")
+            (fake / name).chmod(0o700)
+        env = {"PATH": f"{fake}{os.pathsep}{os.environ['PATH']}", "HOME": directory}
+        for name, token in (("github", "gh"), ("google-cloud", "gcloud"), ("huggingface", "hf")):
+            helper = claude[name]["headersHelper"]
+            assert claude[name] == {"type": "http", "url": hosts[name], "headersHelper": helper}
+            assert codex[name] == {"url": hosts[name], "http_headers_helper": helper}
+            # Claude Code stops a helper after ten seconds.
+            out = subprocess.run(["sh", "-c", helper], env=env, capture_output=True, text=True, timeout=9)
+            assert json.loads(out.stdout) == {"Authorization": f"Bearer synthetic-{token}"}, (name, out)
+            out = subprocess.run(["sh", "-c", helper], env=env | {"SIGNED_OUT": "1"},
+                                 capture_output=True, text=True, timeout=9)
+            assert out.stdout == "" and out.stderr == "", (name, out)
+    for bad in (
+        'url = "https://example.org/mcp"; cliAuth = "github";',
+        'url = "https://api.githubcopilot.com.example.org/mcp"; cliAuth = "github";',
+        'url = "https://example.org/run.googleapis.com/mcp"; cliAuth = "google-cloud";',
+        'url = "http://localhost/mcp"; cliAuth = "huggingface";',
+        'url = "https://huggingface.co/mcp"; cliAuth = "unknown";',
+        'url = "https://huggingface.co/mcp"; cliAuth = "huggingface"; bearerTokenEnvVar = "HF_TOKEN";',
+        'command = "sample"; cliAuth = "github";',
+    ):
+        render(f"servers.bad = {{ {bad} }};", invalid=True)
+
+
 def check_render():
     pi = render('preferences.pi.shellPath = "/example/bin/bash";')["files"]
     assert json.loads(pi[DESIRED + "pi.json"]) == {"shellPath": "/example/bin/bash"}
@@ -327,6 +370,7 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Run with Python assertions enabled.")
     check_render()
+    check_cli_auth()
     if args.clients:
         with tempfile.TemporaryDirectory(prefix="agent checks ") as directory:
             check_clients(Path(directory))

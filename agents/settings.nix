@@ -5,6 +5,24 @@ let
   only = allowed: attrs: all (key: elem key allowed) (attrNames attrs);
   variable = name: isString name && match "[A-Za-z_][A-Za-z0-9_]*" name != null;
   reference = name: "$" + "{${name}}";
+  # Some providers refuse automatic OAuth registration. Reuse the sign-in their
+  # own CLI already holds. The client runs the command on connection, so no token
+  # reaches Nix or a settings file. Each credential goes only to its provider.
+  bearer = command: ''${command} 2>/dev/null | jq -Rc "{Authorization: (\"Bearer \" + .)}"'';
+  cliAuth = {
+    github = {
+      host = "https://api[.]githubcopilot[.]com/.*";
+      helper = bearer "gh auth token --hostname github.com";
+    };
+    google-cloud = {
+      host = "https://[a-z]+[.]googleapis[.]com/.*";
+      helper = bearer "gcloud auth print-access-token";
+    };
+    huggingface = {
+      host = "https://huggingface[.]co/.*";
+      helper = bearer "hf auth token";
+    };
+  };
   validServer = name: server:
     match "[A-Za-z0-9_-]+" name != null && isAttrs server &&
     (if server ? command then
@@ -13,9 +31,11 @@ let
       isList (server.args or [ ]) && all isString (server.args or [ ]) &&
       isList (server.envVars or [ ]) && all variable (server.envVars or [ ])
     else
-      only [ "url" "bearerTokenEnvVar" ] server && isString (server.url or null) &&
+      only [ "url" "bearerTokenEnvVar" "cliAuth" ] server && isString (server.url or null) &&
       match "(https://[A-Za-z0-9._-]+|http://(localhost|127[.]0[.]0[.]1))(:[0-9]+)?(/[^[:space:]?#]*)?" server.url != null &&
-      (!(server ? bearerTokenEnvVar) || variable server.bearerTokenEnvVar));
+      (!(server ? bearerTokenEnvVar) || variable server.bearerTokenEnvVar) &&
+      (!(server ? cliAuth) || (!(server ? bearerTokenEnvVar) && isString server.cliAuth
+        && cliAuth ? ${server.cliAuth} && match cliAuth.${server.cliAuth}.host server.url != null)));
   codexServer = _: server:
     if server ? command then {
       inherit (server) command;
@@ -23,6 +43,8 @@ let
       env_vars = server.envVars or [ ];
     } else { inherit (server) url; } // (if server ? bearerTokenEnvVar then {
       bearer_token_env_var = server.bearerTokenEnvVar;
+    } else if server ? cliAuth then {
+      http_headers_helper = cliAuth.${server.cliAuth}.helper;
     } else { });
   claudeServer = _: server:
     if server ? command then {
@@ -32,6 +54,8 @@ let
       env = listToAttrs (map (name: { inherit name; value = reference name; }) (server.envVars or [ ]));
     } else { type = "http"; inherit (server) url; } // (if server ? bearerTokenEnvVar then {
       headers.Authorization = "Bearer ${reference server.bearerTokenEnvVar}";
+    } else if server ? cliAuth then {
+      headersHelper = cliAuth.${server.cliAuth}.helper;
     } else { });
 
   # TOML supports JSON-style strings, but uses '=' for members of inline tables.

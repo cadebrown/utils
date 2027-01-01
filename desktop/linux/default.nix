@@ -191,6 +191,7 @@ assert !steam || pkgs.stdenv.hostPlatform.system == "x86_64-linux"
       useTextGreeter = true;
       settings.default_session.command = "${pkgs.tuigreet}/bin/tuigreet --time --asterisks --cmd ${pkgs.niri}/bin/niri-session";
     };
+    nixpkgs.overlays = [ (import ./gnome-keyring.nix) ];
     services.gnome.gnome-keyring.enable = true;
     security.pam.services.greetd.enableGnomeKeyring = true;
     security.pam.services.swaylock = { };

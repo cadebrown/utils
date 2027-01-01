@@ -1,8 +1,8 @@
 //! The queue and TUI share these decisions. Never use a failed connection
 //! or the presence of a settings file as evidence of a missing credential.
 use super::{
-    Action, Login, PROVIDERS, Row, Selection, check, clients, error, login_command, mcp, offline,
-    print_rows, provider_cmd, selection, tui,
+    Action, Login, PROVIDERS, Row, Selection, check, claude, clients, error, login_command, mcp,
+    offline, print_rows, provider_cmd, selection, tui,
 };
 use clap::Args;
 use std::{
@@ -35,7 +35,7 @@ pub(super) fn over_ssh() -> bool {
 
 impl Row {
     pub(super) fn category(&self) -> &'static str {
-        if self.id.starts_with("mcp-") {
+        if self.id.starts_with("mcp-") || self.id.starts_with("claude-mcp") {
             return "MCP";
         }
         if self.id.starts_with("harness-") {
@@ -54,7 +54,7 @@ impl Row {
             return false;
         }
         match self.category() {
-            "MCP" => mcp::can_login(self),
+            "MCP" => mcp::can_login(self) || claude::can_login(self),
             "Harness" => clients::supports_login(&self.id),
             "CLI" | "Device" => PROVIDERS
                 .iter()
@@ -98,7 +98,7 @@ pub(super) fn inspect(s: &Selection, rows: &mut [Row], named: bool, vault: bool)
     let mut machine = None;
     for r in rows {
         match r.category() {
-            "MCP" => continue,
+            "MCP" if r.id.starts_with("mcp-") => continue,
             "Bot" if !named => continue,
             "Vault" if !named && !vault => {
                 if r.id != "1password-machine" {
@@ -229,6 +229,9 @@ fn command(row: &Row, action: Action) -> io::Result<Command> {
         }
         return Ok(c);
     }
+    if let Some(server) = row.id.strip_prefix("claude-mcp-") {
+        return Ok(claude::login(server, over_ssh()));
+    }
     if row.category() == "Harness" {
         return clients::login(&row.id).ok_or_else(unavailable);
     }
@@ -285,6 +288,11 @@ fn invoke(s: &Selection, mut row: Row, action: Action) -> io::Result<Row> {
     interactive()?;
     if matches!(row.auth, "timed out" | "wrong account") {
         row.next = "Resolve the account or connectivity issue before retrying".into();
+        return Ok(row);
+    }
+    if row.id == claude::SERVERS && action == Action::Login {
+        claude::register()?;
+        check(s, &mut row);
         return Ok(row);
     }
     let mut cmd = command(&row, action)?;
@@ -377,7 +385,7 @@ pub(super) fn login(l: Login) -> io::Result<bool> {
             }
             continue;
         }
-        if category != "MCP" {
+        if !row.id.starts_with("mcp-") {
             check(&s, &mut row)
         }
         if row.check == "passed" && !l.force {
@@ -389,16 +397,25 @@ pub(super) fn login(l: Login) -> io::Result<bool> {
         if !row.can_login()
             || matches!(row.auth, "timed out" | "wrong account")
             || (explicit_only && !named)
-            || (l.auto && !matches!(row.auth, "signed out" | "sign in"))
+            || (l.auto && !matches!(row.auth, "signed out" | "sign in" | claude::MISSING))
         {
             println!("{} · {} · {}", row.id, row.auth, row.next);
             review += 1;
             continue;
         }
+        if row.id == claude::SERVERS {
+            claude::explain();
+        }
         if !l.auto {
             print!(
-                "{} ({}) · Enter to sign in, s to skip, q to finish: ",
-                row.name, row.auth
+                "{} ({}) · Enter to {}, s to skip, q to finish: ",
+                row.name,
+                row.auth,
+                if row.id == claude::SERVERS {
+                    "apply"
+                } else {
+                    "sign in"
+                }
             );
             io::stdout().flush()?;
             let mut choice = String::new();

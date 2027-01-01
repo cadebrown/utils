@@ -34,6 +34,8 @@ The batch skips devices, harnesses, MCPs, bot accounts and individual vault fiel
 
 ## Renewal and remote sessions
 
+Sessions expire or get revoked. Run `setup login` again at any time. It checks each account, skips the ones that still work and asks about the rest.
+
 Use `setup auth refresh google` for an explicit Workspace refresh. The command also accepts `github` for GitHub's own refresh flow, `1password` for desktop sign-in and `cloudflare` to force a new Cloudflare sign-in. List one or more supported IDs. Keep the terminal open and verify the result. Other providers manage renewal through their own clients.
 
 - **GitHub over SSH.** Run `setup login github` on the remote host. Open [GitHub device activation](https://github.com/login/device) on your local computer and enter only the code from your own terminal. The remote flow [prints the address](https://github.com/cli/cli/blob/v2.108.0/internal/authflow/flow.go) and leaves your clipboard alone. If verification times out, check connectivity and unlock the remote desktop's login keyring before starting another session.
@@ -63,7 +65,7 @@ Select a name from the table below. The manifest cannot supply executable comman
 | github | [GitHub CLI web sign-in](https://cli.github.com/manual/gh_auth_login). Reads the authenticated login at github.com without ambient GitHub tokens and compares it to the optional expected username. |
 | github-app | Explicit `setup github` commands for an installed App. Existing Git and gh identities stay in place. `github_repo` selects the repository for a targeted integration check. Keep it equal to the configured repository for a pinned installation. |
 | google | [Google Workspace CLI](https://developers.google.com/workspace/guides/workspace-cli) named gwscli. Set up the desktop OAuth client as required by the provider, authorize Drive search and try a bounded metadata-only search. A separate gws installation or connected application has independent credentials. |
-| google-cloud | Google Cloud CLI. The active profile check establishes local account selection only. Check access to the intended project separately. |
+| google-cloud | Google Cloud CLI. The check asks for a fresh session without showing the token, because an expired account still appears in the list. Check access to the intended project separately. |
 | cloudflare | [Cloudflare CLI](https://developers.cloudflare.com/cf/get-started/). Checks authenticated status and token validity. Environment tokens are labeled separately from named profiles. |
 | gitlab | glab login and an authenticated user read on gitlab.com. |
 | codex, claude | The selected client's own login status. Model access and billing remain separate. |
@@ -72,9 +74,15 @@ Select a name from the table below. The manifest cannot supply executable comman
 
 ## Connectors and agent clients
 
-`mcp` entries select Codex server names. `setup auth verify mcp-example` inspects the client registration without calling the server. An OAuth record or a bearer route still needs a permitted read through the actual client. Disabled entries stay disabled. A local process or external helper retains its own authentication method.
+`mcp` entries name the servers that need a sign-in. `setup auth verify mcp-example` inspects the Codex registration without calling the server. An OAuth record or a bearer route still needs a permitted read through the actual client. Disabled entries stay disabled. A local process or external helper retains its own authentication method.
 
 Direct MCP sign-in requires an enabled, recognized endpoint that explicitly reports a missing login. The supported endpoints are the Cloudflare API and the Hugging Face login endpoint. Check the provider CLI first for GitHub, Workspace and Google Cloud. Their connectors can require separate client registration. Use `setup agents connections` to compare the selected routes with each client.
+
+**Shared sign-ins.** GitHub, Google Cloud and Hugging Face connections in Claude Code and Codex can [reuse the CLI sign-in](../agents/adapters.md#credentials-and-recovery). They need no separate login. Codex reports them as an external helper.
+
+**Claude Code.** When `claude` is selected, `claude-mcp` compares the generated server list with Claude Code's own list. `setup login claude-mcp` shows the differences, then adds missing servers through `claude mcp`. It replaces an entry only to add a header command to an otherwise identical plain URL. An entry with other differences is reported and kept. A server from `mcp` that needs its own sign-in appears as `claude-mcp-example`. Codex receives its list through `setup agents apply`.
+
+Setup never adds a server that cannot sign in, such as a Workspace endpoint without a registered client. A local entry would [hide the claude.ai connector](https://code.claude.com/docs/en/mcp#use-mcp-servers-from-claude-ai) at the same URL.
 
 Use `setup login --plan --all` to discover `harness-` IDs. For example, `setup auth verify harness-cursor-cli` checks the terminal client. Its editor has a separate profile. Some clients support native login but cannot report a verifiable session. Review the client's account, provider and selected model. No model request is needed to open the dashboard.
 
