@@ -1,0 +1,2 @@
+# Patch context needs leading spaces, including before tabs and on blank lines.
+*.patch whitespace=-space-before-tab,-trailing-space,-blank-at-eof
