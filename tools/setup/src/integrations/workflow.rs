@@ -1,8 +1,8 @@
 //! The queue and TUI share these decisions. Never use a failed connection
 //! or the presence of a settings file as evidence of a missing credential.
 use super::{
-    Action, Login, PROVIDERS, Row, Selection, check, claude, clients, error, login_command, mcp,
-    offline, print_rows, provider_cmd, selection, tui,
+    Action, Login, PROVIDERS, Row, Selection, check, claude, clients, error, google, login_command,
+    mcp, offline, print_rows, provider_cmd, selection, tui,
 };
 use clap::Args;
 use std::{
@@ -213,7 +213,7 @@ fn interactive() -> io::Result<()> {
     }
 }
 
-fn command(row: &Row, action: Action) -> io::Result<Command> {
+fn command(s: &Selection, row: &Row, action: Action) -> io::Result<Command> {
     let unavailable = || error("No supported interactive action for this route");
     if matches!(action, Action::Verify)
         || !row.can_login()
@@ -251,7 +251,9 @@ fn command(row: &Row, action: Action) -> io::Result<Command> {
             }
             "google" => {
                 let mut c = provider_cmd(p);
-                c.args(["auth", "refresh"]);
+                c.args(["auth", "refresh"])
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null());
                 return Ok(c);
             }
             "cloudflare" => {
@@ -263,6 +265,9 @@ fn command(row: &Row, action: Action) -> io::Result<Command> {
             "1password" => {}
             _ => return Err(unavailable()),
         }
+    }
+    if p.id == "google" {
+        return Ok(google::login(p, s, row.auth));
     }
     Ok(login_command(p, over_ssh()))
 }
@@ -295,9 +300,9 @@ fn invoke(s: &Selection, mut row: Row, action: Action) -> io::Result<Row> {
         check(s, &mut row);
         return Ok(row);
     }
-    let mut cmd = command(&row, action)?;
+    let mut cmd = command(s, &row, action)?;
     println!(
-        "{} · {} in the native client",
+        "{} · {} using the native client",
         row.name,
         if action == Action::Refresh {
             "Refresh"
@@ -306,6 +311,9 @@ fn invoke(s: &Selection, mut row: Row, action: Action) -> io::Result<Row> {
         }
     );
     explain(&row);
+    if row.id == "google" && action == Action::Login && row.auth == "signed out" {
+        google::explain();
+    }
     let status = cmd.status()?;
     if !status.success() {
         row.check = "failed";
@@ -314,6 +322,9 @@ fn invoke(s: &Selection, mut row: Row, action: Action) -> io::Result<Row> {
             "Review the native sign-in, then setup auth verify {}",
             row.id
         );
+        if row.id == "google" && action == Action::Login {
+            row.next = google::plan(s);
+        }
         return Ok(row);
     }
     check(s, &mut row);
@@ -331,6 +342,9 @@ pub(super) fn dashboard() -> io::Result<bool> {
             || !row.can_login()
         {
             return Ok(row);
+        }
+        if row.id == "google" && action == Action::Login && s.google_edit {
+            println!("{}", google::EDIT_ACCESS);
         }
         invoke(&s, row, action)
     })
@@ -405,6 +419,12 @@ pub(super) fn login(l: Login) -> io::Result<bool> {
         }
         if row.id == claude::SERVERS {
             claude::explain();
+        }
+        if row.id == "google" && !l.auto && row.check != "passed" {
+            println!("{}", row.next);
+        }
+        if row.id == "google" && s.google_edit {
+            println!("{}", google::EDIT_ACCESS);
         }
         if !l.auto {
             print!(
