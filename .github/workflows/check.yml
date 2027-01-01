@@ -38,7 +38,7 @@ jobs:
         run: nix build --no-link --no-update-lock-file ".#checks.$(nix eval --impure --raw --expr builtins.currentSystem).shells"
       - name: Validate niri with clipboard history off and on
         if: runner.os == 'Linux'
-        run: nix build --no-link --no-update-lock-file .#checks.x86_64-linux.niri .#checks.x86_64-linux.firefox-extensions
+        run: nix build --no-link --no-update-lock-file .#checks.x86_64-linux.niri .#checks.x86_64-linux.firefox-extensions .#checks.x86_64-linux.gnome-keyring
       - name: Check native utilities with synthetic inputs
         if: runner.os == 'macOS'
         run: |

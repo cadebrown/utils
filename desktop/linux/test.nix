@@ -93,6 +93,9 @@ assert !(home.config.systemd.user.services ? polkit-agent);
 assert system.xdg.portal.config.niri.default == "gtk";
 assert system.xdg.portal.config.niri."org.freedesktop.impl.portal.ScreenCast" == "gnome";
 assert system.services.greetd.enable && system.services.greetd.useTextGreeter;
+assert builtins.any (p: pkgs.lib.getName p == "gnome-keyring" && builtins.any
+  (patch: pkgs.lib.hasSuffix "gnome-keyring-unlock-queue.patch" (toString patch)) (p.patches or [ ]))
+  system.services.dbus.packages;
 assert !(builtins.hasAttr profile system.environment.etc);
 assert builtins.hasAttr profile nvidiaSystem.environment.etc;
 {
