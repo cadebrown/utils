@@ -1,8 +1,10 @@
 # Native Rex 1.0.2 user defaults. The caller decides whether to adopt them.
-{ pkgs, theme, layoutOnly ? false }:
+{ pkgs, theme, layoutOnly ? false, fontPointSize ? null }:
 let
+  size = if fontPointSize == null then 28.0 else fontPointSize;
   # Rex exposes these as Interface → Toolbar, Window and Panes.
   layout = {
+    "Workspace.terminalFontPointSize" = size * 1.0;
     "Workspace.tabStyle" = "vertical";
     "Workspace.sidebarPosition" = "left";
     "Workspace.toolbarBehavior" = "alwaysShow";
@@ -14,7 +16,9 @@ let
     "Workspace.showsActivePaneBorder" = true;
     "Workspace.activePaneBorderTransition" = "off";
   };
-in {
+in
+assert (builtins.isInt size || builtins.isFloat size) && size > 0;
+{
   domains."com.superlogical.rex" = layout // (if layoutOnly then {} else {
     "rex.client.remoteControl" = true;
     "rex.developer-mode-enabled" = true;
@@ -29,7 +33,6 @@ in {
     "Workspace.quickTerminalStyle" = "custom";
     "Workspace.quickTerminalTransparencyPercent" = builtins.floor (100.5 - 100 * (theme.opacity or 0.9));
     "Workspace.terminalFontName" = theme.mono;
-    "Workspace.terminalFontPointSize" = 14.0;
     "Workspace.terminalOptionKeyBehavior" = "leftActsAsAlt";
     "Workspace.terminalCopyOnSelect" = true;
     "Workspace.playsProgramActivitySounds" = false;

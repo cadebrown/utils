@@ -1,6 +1,8 @@
 # Rex native preferences
 
-The Mac `rexFirst` preset selects the layout by default. The separate `nativeRex` option adds terminal appearance, quick-terminal preferences, activity notifications, developer mode and remote control. Only select it when the client should accept remote-control actions. The updater is managed separately by `updates.nix`.
+Both Mac presets, `rexFirst` and `nativeRex`, start Rex terminal text at 28 pt. Set `options.desktop.rexFontPointSize = 18;` to change Rex alone. This is a Mac client preference for local and remote terminals, including the F12 quick terminal. Individual panes can have a temporary zoom. The sidebar has its own text size.
+
+The separate `nativeRex` option also selects the font family, quick-terminal preferences, activity notifications, developer mode and remote control. Only select it when the client should accept remote-control actions. The updater is managed separately by `updates.nix`.
 
 ## Verify the running client
 
@@ -18,9 +20,10 @@ rex --autostart=false -C "$client" do client.setting.interface.panes.density val
 rex --autostart=false -C "$client" do client.setting.interface.panes.headers value=always_show
 rex --autostart=false -C "$client" do client.setting.interface.active_panes.active_border value=true
 rex --autostart=false -C "$client" do client.setting.interface.active_panes.active_border_animation value=off
+rex --autostart=false -C "$client" do client.setting.terminal.typography.size value=28
 ```
 
-With the full native preset, check dark appearance, the selected monospace font at 14 points, copy on selection and left Option sending Alt. Verify the active pane and a second window. Use the Interface settings directly when client control is unavailable.
+With the full native preset, check dark appearance, the selected monospace font, copy on selection and left Option sending Alt. Verify the configured text size in a new pane and the F12 terminal. Use Settings → Terminal → Typography when client control is unavailable.
 
 ## Remaining manual settings
 

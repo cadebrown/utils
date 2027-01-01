@@ -1,5 +1,7 @@
 # Host entries only tune the client. The network resolves the original name.
-{ pkgs, hosts ? [], mode ? "preview", onePasswordHosts ? [], share ? true, macKeychain ? false }:
+{ pkgs, hosts ? [], mode ? "preview", onePasswordHosts ? [], share ? true, macKeychain ? false
+, controlPersistSecondsByHost ? {}
+}:
 let
   inherit (builtins) all concatStringsSep elem isBool isList isString match;
   inherit (pkgs) lib;
@@ -17,9 +19,15 @@ let
     "HashKnownHosts yes"
     "ForwardAgent no"
   ]);
-  policy = lib.optionalString (onePasswordHosts != []) (block onePasswordHosts (
-    [ "IdentityAgent \"${socket}\"" ] ++ lib.optional macKeychain "AddKeysToAgent no"
-  )) + block hosts ([
+  # OpenSSH uses the first matching value. Emit per-peer settings before the defaults.
+  peer = name: block [ name ] (
+    lib.optionals (elem name onePasswordHosts) (
+      [ "IdentityAgent \"${socket}\"" ] ++ lib.optional macKeychain "AddKeysToAgent no"
+    ) ++ lib.optional (controlPersistSecondsByHost ? ${name})
+      "ControlPersist ${toString controlPersistSecondsByHost.${name}}"
+  );
+  overrides = lib.unique (onePasswordHosts ++ builtins.attrNames controlPersistSecondsByHost);
+  policy = lib.concatMapStrings peer overrides + block hosts ([
     "StrictHostKeyChecking yes"
     "HashKnownHosts yes"
   ] ++ defaults ++ (if share then [
@@ -32,6 +40,10 @@ assert isList hosts && all valid hosts && lib.unique hosts == hosts;
 assert isList onePasswordHosts && all (n: elem n hosts) onePasswordHosts
   && lib.unique onePasswordHosts == onePasswordHosts;
 assert isBool share && elem mode [ "preview" "fragment" "managed" ];
+assert builtins.isAttrs controlPersistSecondsByHost && lib.all (name:
+  let seconds = controlPersistSecondsByHost.${name};
+  in share && elem name hosts && builtins.isInt seconds && seconds > 0 && seconds <= 2147483647
+) (builtins.attrNames controlPersistSecondsByHost);
 assert isBool macKeychain && (!macKeychain || (mode == "managed" && pkgs.stdenv.hostPlatform.isDarwin));
 assert mode != "preview" -> hosts != [];
 {

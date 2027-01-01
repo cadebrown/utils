@@ -201,6 +201,32 @@ fn presence<'a>(home: &Path, paths: impl Iterator<Item = &'a PathBuf>) -> &'stat
     state
 }
 
+/// The auth view needs command and config metadata, never plugin or account contents.
+pub(crate) fn auth_clients() -> Vec<(String, bool, Option<bool>)> {
+    let home = env::var_os("HOME").and_then(|h| PathBuf::from(h).canonicalize().ok());
+    let path = env::var_os("PATH").unwrap_or_default();
+    let dirs: Vec<_> = env::split_paths(&path)
+        .filter(|p| p.is_absolute())
+        .collect();
+    registry(REGISTRY)
+        .expect("invalid built-in harness registry")
+        .into_iter()
+        .map(|(name, c)| {
+            let installed = std::iter::once(&c.command)
+                .chain(&c.alternatives)
+                .any(|command| !executables(command, &dirs).is_empty());
+            let configured = home.as_deref().and_then(|home| {
+                match presence(home, c.config.iter().chain(&c.alternate_configs)) {
+                    "present" => Some(true),
+                    "absent" => Some(false),
+                    _ => None,
+                }
+            });
+            (name, installed, configured)
+        })
+        .collect()
+}
+
 fn read_text(path: &Path) -> Probe<String> {
     // Preflight special files and use nonblocking I/O in case of replacement.
     if !path.is_file() {
