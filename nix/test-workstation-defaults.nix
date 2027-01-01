@@ -40,7 +40,7 @@ let
       read = name: builtins.unsafeDiscardStringContext files.".config/setup/desired/${name}";
       clients = fromJSON files.".config/agents/clients.json";
     in {
-      inherit files;
+      inherit files clients;
       codex = fromTOML (read "codex.toml");
       claude = fromJSON (read "claude.json");
       pi = fromJSON (read "pi.json");
@@ -119,6 +119,8 @@ assert lib.all (r:
   && r.claude.effortLevel == "high" && r.pi.defaultThinkingLevel == "high"
   && r.codex.service_tier == "default" && !r.codex.features.fast_mode
   && !r.codex.features.ultrafast_mode && !r.claude.fastMode
-  && builtins.length r.guides == 15 && lib.all (lib.hasInfix "quick-terminal") r.guides
+  && attrNames r.clients == attrNames (fromJSON (builtins.readFile ../harnesses/registry.json))
+  && r.clients ? grok-build && r.clients ? cursor && !(r.clients ? cursor-cli)
+  && lib.all (lib.hasInfix "quick-terminal") r.guides
 ) [ base power ];
 true
