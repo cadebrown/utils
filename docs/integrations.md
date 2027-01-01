@@ -17,9 +17,20 @@ setup integrations check github
 setup doctor --check --json > report.json
 ```
 
-`setup login` and `setup auth login` share an interactive queue. With no names they walk the selection in order. A working sign-in is skipped. Enter starts the displayed flow, **s** skips and **q** stops. Rerun to resume. Use `--auto` to start missing sign-ins consecutively without the extra Enter prompts. The native client still owns authorization, account choice, MFA and browser confirmation. A mismatched GitHub account always gets a separate prompt. Use `--force` to reauthorize a working client. Login requires a terminal. An explicit check can contact providers, start local clients or request the vault unlock.
+`setup login` and `setup auth login` share an interactive queue. With no names they walk the selection in order. A working sign-in is skipped. Enter starts the displayed flow, **s** skips and **q** stops. Rerun to resume. Use `--auto` to start missing sign-ins consecutively without the extra Enter prompts. The native client still owns authorization, account choice, MFA and browser confirmation. A mismatched GitHub account always gets a separate prompt. Use `--force` to reauthorize a working client. Login requires a terminal. Over SSH, or on Linux without a display, MCP sign-ins print an address to open on the device in front of you. An explicit check can contact providers, start local clients or request the vault unlock.
 
 `setup integrations`, `setup auth status`, `setup login --plan` and ordinary `setup doctor` use local evidence only. The Config column shows known file or reference presence. A question mark means the client owns state that this check cannot infer. Reports contain no provider responses, account email, credential values or vault paths. Keep reports private because selected tools and host names can be identifying.
+
+## Sign in again
+
+Provider sessions expire or get revoked. Run `setup login` again at any time. It checks each account, skips the ones that still work and asks only about the rest.
+
+```sh
+setup integrations check    # see what stopped working
+setup login                 # fix those accounts
+```
+
+The Google Cloud check refreshes the session, because a listed account can have an expired sign-in.
 
 ## Selection
 
@@ -44,14 +55,22 @@ Select a name from the table below. The manifest cannot supply executable comman
 | github | [GitHub CLI web sign-in](https://cli.github.com/manual/gh_auth_login). Reads the authenticated login at github.com without ambient GitHub tokens and compares it to the optional expected username. |
 | github-app | Explicit `setup github` commands for an installed App. Existing Git and gh identities stay in place. `github_repo` selects the repository for a targeted integration check. Keep it equal to the configured repository for a pinned installation. |
 | google | [Google Workspace CLI](https://developers.google.com/workspace/guides/workspace-cli) named gwscli. Set up the desktop OAuth client as required by the provider, authorize Drive search and try a bounded metadata-only search. A separate gws installation or connected application has independent credentials. |
-| google-cloud | Google Cloud CLI. The active profile check establishes local account selection only. Check access to the intended project separately. |
+| google-cloud | Google Cloud CLI. The check refreshes the active account's session without showing the token. Check access to the intended project separately. |
 | cloudflare | [Cloudflare CLI](https://developers.cloudflare.com/cf/get-started/). Checks authenticated status and token validity. Environment tokens are labeled separately from named profiles. |
 | gitlab | glab login and an authenticated user read on gitlab.com. |
 | codex, claude | The selected client's own login status. Model access and billing remain separate. |
 | tailscale | The local client's running connection. It does not prove a particular peer accepts SSH. |
 | huggingface | The hf CLI's signed-in user. |
 
-`mcp` entries are selected Codex server names. `setup integrations check mcp-example` checks the enabled route and leaves authentication unknown. Review the configured URL before logging in. Local transports and connections with existing credential helpers retain their client-managed sign-in. Use a permitted operation through the actual client to establish access.
+### MCP servers
+
+GitHub, Google Cloud and Hugging Face connections in Claude Code and Codex reuse the `github`, `google-cloud` and `huggingface` sign-ins above, so they need no separate login.
+
+When `claude` is selected, `claude-mcp` compares the generated server list with Claude Code's own list. `setup login claude-mcp` shows the differences, then adds missing servers through `claude mcp`. It replaces an entry only to add a header command to an otherwise identical plain URL. An entry with other differences is reported and kept. Codex receives its list through `setup agents apply`.
+
+`mcp` entries name the servers that need a sign-in. Each one appears as `mcp-example` for Codex and `claude-mcp-example` for Claude Code when that client declares it. Codex reports a stored sign-in. Claude Code reports its connection, which proves little for a server that accepts anonymous clients. Review the configured URL before logging in.
+
+GitHub and Google reject automatic client registration. An entry there without a header command or a registered OAuth client reports `needs OAuth client` and never starts a login. Setup leaves such a server out of Claude Code, because a local entry [hides a claude.ai connector](https://code.claude.com/docs/en/mcp#use-mcp-servers-from-claude-ai) at the same URL. Local transports and connections with existing credential helpers retain their client-managed sign-in. Use a permitted operation through the actual client to establish access.
 
 ## Secrets and automation
 

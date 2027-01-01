@@ -178,7 +178,7 @@ let
       guidance = ".kimi-code/AGENTS.md";
       target = ".kimi-code/mcp.json";
       preview = "kimi-mcp.json";
-      render = document (s: if s ? command then standard shell s else s);
+      render = document (s: if s ? command then standard shell s else removeAttrs s [ "cliAuth" ]);
       omit = _: localLimit;
       limitations = "Targets Kimi Code at its default data root. Check KIMI_CODE_HOME and older .kimi installations.";
     };

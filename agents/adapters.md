@@ -30,7 +30,7 @@ After selecting files, use `jq '.opencode' ~/.config/agents/clients.json` to see
 | Client | User instructions or project template | MCP preview and destination |
 | --- | --- | --- |
 | [Codex](https://developers.openai.com/codex/mcp/) | `~/.codex/AGENTS.md` | `codex.toml` → merge selected tables into `~/.codex/config.toml`. The preview also contains preferences. |
-| [Claude Code](https://code.claude.com/docs/en/mcp) | `~/.claude/CLAUDE.md` | `claude-mcp.json` → pass the path to `claude --mcp-config` in a trusted workspace. |
+| [Claude Code](https://code.claude.com/docs/en/mcp) | `~/.claude/CLAUDE.md` | `claude-mcp.json` → add missing servers with `setup login claude-mcp`, or pass the path to `claude --mcp-config` in a trusted workspace. |
 | [Cursor editor and CLI](https://docs.grok.com/build/agents-window/mcp) | Project template `cursor/AGENTS.md`. Check [rule discovery](https://docs.grok.com/build/agents-window/rules) before relying on the separately rendered home rule. | `cursor-mcp.json` → `~/.cursor/mcp.json`. Hosted agents use separate settings. |
 | [OpenCode](https://opencode.ai/docs/mcp-servers/) | `~/.config/opencode/AGENTS.md` | `opencode-mcp.json` → `~/.config/opencode/opencode.json`. Set `opencodeMajor = 1;` for `mcp.<name>`. The default 2 uses `mcp.servers.<name>`. |
 | [Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md) | `~/.pi/agent/AGENTS.md` | `pi-mcp.json` → `~/.pi/agent/mcp.json` on versions with built-in MCP. An extension can replace it. |
@@ -49,6 +49,7 @@ Project templates are under `~/.config/setup/templates/` and have no effect ther
 
 Keep secrets out of Nix inputs, including paths, URLs and argument strings. The renderer preserves variable names. The client must have those variables when it starts. Graphical apps may see a different environment from a shell.
 
+- Set `cliAuth` to `github`, `google-cloud` or `huggingface` on a matching provider URL to reuse the sign-in held by `gh`, `gcloud` or `hf`. Claude Code receives a [`headersHelper`](https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication) and Codex an [`http_headers_helper`](https://learn.chatgpt.com/docs/extend/mcp#streamable-http-servers). The client runs that command when it connects. The server gets the same access as the CLI, so review the CLI account and scopes first. Other clients receive the URL alone and need their own sign-in.
 - Antigravity and Zed previews omit commands with required `envVars` and endpoints with a `bearerTokenEnvVar`. The documented settings formats do not establish a portable reference for these values. Configure those servers separately with the client’s supported authentication flow.
 - Kimi Code supports `bearerTokenEnvVar` directly. A command needing `envVars` is omitted until its runtime binding is verified.
 - Pi treats names differing only in `-` and `_` as identical. The renderer omits every member of a conflicting set. Rename the servers in the source selection.

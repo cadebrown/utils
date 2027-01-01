@@ -14,6 +14,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod claude;
+
 #[derive(Args)]
 pub struct Integrations {
     #[arg(long, global = true)]
@@ -145,12 +147,8 @@ const PROVIDERS: &[Provider] = &[
         name: "Google Cloud",
         exe: "gcloud",
         file: ".config/gcloud",
-        probe: &[
-            "auth",
-            "list",
-            "--filter=status:ACTIVE",
-            "--format=value(account)",
-        ],
+        // Listing accounts succeeds after a sign-in expires. Refresh it instead.
+        probe: &["auth", "print-access-token"],
         login: &["auth", "login"],
     },
     Provider {
@@ -391,7 +389,70 @@ fn offline(s: &Selection) -> Vec<Row> {
             identity: "Codex",
         });
     }
+    if s.integrations.iter().any(|id| id == "claude") {
+        claude_rows(s, &mut rows);
+    }
     rows
+}
+const NEEDS_CLIENT: &str = "needs OAuth client";
+const CLIENT_HELP: &str =
+    "Use the provider's CLI or a claude.ai connector, or register an OAuth client";
+fn claude_rows(s: &Selection, rows: &mut Vec<Row>) {
+    let Some(declared) = claude::declared() else {
+        return;
+    };
+    let live = claude::live();
+    let mut push = |id: String, name: String, configured, next| {
+        rows.push(Row {
+            id,
+            name,
+            installed: Some(executable("claude")),
+            configured,
+            auth: "client managed",
+            check: "untested",
+            next,
+            identity: "Claude Code",
+        });
+    };
+    let (ready, next) = match claude::plan(&declared) {
+        Ok(plan) => (Some(plan.done()), plan.summary()),
+        Err(_) => (None, "Review the Claude Code settings file".into()),
+    };
+    push(
+        "claude-mcp".into(),
+        "Claude MCP servers".into(),
+        ready,
+        next,
+    );
+    for name in &s.mcp {
+        let Some(entry) = declared.get(name) else {
+            continue;
+        };
+        let current = live.as_ref().ok().and_then(|live| live.get(name));
+        // A header command uses a sign-in that already has its own row. Leave out
+        // servers that were never added because they cannot sign in.
+        let blocked = claude::needs_client(current.unwrap_or(entry));
+        if entry["headersHelper"].is_string() || (blocked && current.is_none()) {
+            continue;
+        }
+        push(
+            format!("claude-mcp-{name}"),
+            format!("Claude MCP · {name}"),
+            live.as_ref().ok().map(|_| current.is_some()),
+            if blocked {
+                CLIENT_HELP.into()
+            } else {
+                format!("setup auth login claude-mcp-{name}")
+            },
+        );
+    }
+}
+/// No local browser can open here. Print sign-in addresses instead.
+fn headless() -> bool {
+    cfg!(target_os = "linux")
+        && ["DISPLAY", "WAYLAND_DISPLAY"]
+            .iter()
+            .all(|name| env::var_os(name).is_none_or(|value| value.is_empty()))
 }
 fn provider_cmd(p: &Provider) -> Command {
     let mut cmd = Command::new(p.exe);
@@ -513,6 +574,7 @@ fn check(s: &Selection, r: &mut Row) {
             r.next = "Review the MCP route in Codex first".into();
         } else {
             let transport = &config["transport"];
+            let entry = json!({"url": transport["url"]});
             if transport["type"] != "streamable_http"
                 || !transport["http_headers_helper"].is_null()
                 || !transport["bearer_token_env_var"].is_null()
@@ -521,9 +583,44 @@ fn check(s: &Selection, r: &mut Row) {
             {
                 r.next = "Verify the existing client-managed connection".into();
                 r.auth = "external helper";
+            } else if claude::needs_client(&entry) && !codex_client(name) {
+                r.next = "Review setup agents diff, or register an OAuth client".into();
+                r.auth = NEEDS_CLIENT;
+            } else if codex_signed_in(name) {
+                result(r, true, "signed in");
+                return;
             }
         }
         r.check = if ok { "unknown" } else { "unavailable" };
+        return;
+    }
+    if r.id == "claude-mcp" {
+        let plan = claude::declared().and_then(|declared| claude::plan(&declared).ok());
+        let ok = plan.as_ref().is_some_and(claude::Plan::done);
+        result(r, ok, if ok { "registered" } else { "incomplete" });
+        r.configured = Some(ok);
+        r.next = plan.map_or_else(
+            || "Review the Claude Code settings file".into(),
+            |plan| plan.summary(),
+        );
+        return;
+    }
+    if let Some(name) = r.id.strip_prefix("claude-mcp-") {
+        let live = claude::live().unwrap_or_default();
+        let Some(entry) = live.get(name) else {
+            r.configured = Some(false);
+            r.check = "unavailable";
+            r.next = "setup login claude-mcp".into();
+            return;
+        };
+        if claude::needs_client(entry) {
+            // Google answers anonymous clients, so a connection proves nothing.
+            r.check = "failed";
+            r.auth = NEEDS_CLIENT;
+            return;
+        }
+        let (auth, check) = claude::status(name);
+        result(r, check == "passed", auth);
         return;
     }
     if let Some(reference) = s.references.get(&r.id) {
@@ -625,8 +722,7 @@ fn check(s: &Selection, r: &mut Row) {
     let label = match p.id {
         "github" if !ok && valid_id(text.trim()) => "wrong account",
         _ if !ok => "unverified",
-        "google-cloud" => "active profile",
-        "codex" | "claude" => "signed in",
+        "codex" | "claude" | "google-cloud" => "signed in",
         "tailscale" => "connected",
         "cloudflare"
             if data["authSource"]
@@ -723,6 +819,50 @@ pub fn auth(a: Auth) -> io::Result<bool> {
         }
     }
 }
+/// A registered client is visible only in the settings file, not in the report.
+fn codex_client(name: &str) -> bool {
+    env::var_os("CODEX_HOME")
+        .filter(|dir| !dir.is_empty())
+        .map(|dir| PathBuf::from(dir).join("config.toml"))
+        .or_else(|| home_path(".codex/config.toml"))
+        .and_then(|path| fs::read_to_string(path).ok())
+        .and_then(|text| text.parse::<toml::Table>().ok())
+        .and_then(|table| {
+            table
+                .get("mcp_servers")?
+                .get(name)?
+                .get("oauth")?
+                .get("client_id")?
+                .as_str()
+                .map(|id| !id.is_empty())
+        })
+        .unwrap_or(false)
+}
+fn codex_signed_in(name: &str) -> bool {
+    let mut c = Command::new("codex");
+    c.args(["mcp", "list", "--json"]);
+    probe(c)
+        .ok()
+        .and_then(|out| serde_json::from_slice::<Value>(&out).ok())
+        .and_then(|list| {
+            let row = list.as_array()?.iter().find(|row| row["name"] == name)?;
+            Some(row["auth_status"].as_str()?.replace('_', "") == "oauth")
+        })
+        .unwrap_or(false)
+}
+fn mcp_login(client: &str, name: &str, remote: bool) -> Command {
+    let mut cmd = if client == "claude" {
+        claude::command()
+    } else {
+        Command::new(client)
+    };
+    cmd.args(["mcp", "login", name]);
+    if remote {
+        // Print the address. Approve it on the device in front of you.
+        cmd.arg("--no-browser");
+    }
+    cmd
+}
 fn login_command(p: &Provider, over_ssh: bool) -> Command {
     let mut cmd = provider_cmd(p);
     cmd.args(p.login);
@@ -803,16 +943,35 @@ pub fn login(l: Login) -> io::Result<bool> {
             println!("{id}: {}", row.auth);
             continue;
         }
-        if id.starts_with("mcp-") && (row.configured != Some(true) || row.auth == "external helper")
+        if row.auth == "external helper" {
+            println!("{id}: {} · {}", row.auth, row.next);
+            continue;
+        }
+        if row.auth == NEEDS_CLIENT
+            || ((id.starts_with("mcp-") || id.starts_with("claude-mcp-"))
+                && row.configured != Some(true))
         {
             println!("{id}: {}", row.next);
             ok = false;
             continue;
         }
+        let list = (id == "claude-mcp")
+            .then(|| claude::declared().and_then(|declared| claude::plan(&declared).ok()))
+            .flatten();
+        if let Some(plan) = &list {
+            println!("{}", row.name);
+            plan.explain();
+        }
+        if id == "claude-mcp" && !list.as_ref().is_some_and(claude::Plan::pending) {
+            ok &= row.check == "passed";
+            continue;
+        }
         if !l.auto || row.auth == "wrong account" {
             print!(
-                "{} ({}) · Enter to sign in, s to skip, q to finish: ",
-                row.name, row.auth
+                "{} ({}) · Enter to {}, s to skip, q to finish: ",
+                row.name,
+                row.auth,
+                if list.is_some() { "apply" } else { "sign in" }
             );
             io::stdout().flush()?;
             let mut choice = String::new();
@@ -824,16 +983,23 @@ pub fn login(l: Login) -> io::Result<bool> {
                 continue;
             }
         }
+        if let Some(plan) = list {
+            ok &= plan.apply(claude::command);
+            check(&s, &mut row);
+            println!("{id}: {} ({})", row.auth, row.check);
+            ok &= row.check == "passed";
+            continue;
+        }
         println!("Signing in to {}", row.name);
-        let mut c = if let Some(name) = id.strip_prefix("mcp-") {
-            let mut c = Command::new("codex");
-            c.args(["mcp", "login", name]);
-            c
+        let ssh = ["SSH_CONNECTION", "SSH_TTY", "SSH_CLIENT"]
+            .iter()
+            .any(|name| env::var_os(name).is_some_and(|value| !value.is_empty()));
+        let mut c = if let Some(name) = id.strip_prefix("claude-mcp-") {
+            mcp_login("claude", name, ssh || headless())
+        } else if let Some(name) = id.strip_prefix("mcp-") {
+            mcp_login("codex", name, ssh || headless())
         } else {
             let p = PROVIDERS.iter().find(|p| p.id == id).unwrap();
-            let ssh = ["SSH_CONNECTION", "SSH_TTY", "SSH_CLIENT"]
-                .iter()
-                .any(|name| env::var_os(name).is_some_and(|value| !value.is_empty()));
             if p.id == "github" && ssh {
                 println!(
                     "Open https://github.com/login/device on your local device. Enter the code shown by gh there and keep this terminal open."

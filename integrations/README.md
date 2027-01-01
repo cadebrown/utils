@@ -39,7 +39,7 @@ bq version
 
 Choose individual [hosted connections](https://docs.cloud.google.com/mcp/supported-products) through `agent-services.nix` when the client supports their sign-in flow. The four service names are `cloud-run`, `cloud-resmgr`, `cloud-storage` and `bigquery`. Cloud Storage uses `/storage/mcp`. A Workspace endpoint has a different URL and a different grant.
 
-The templates supply URLs only. [CLI credentials](https://docs.cloud.google.com/sdk/docs/authorizing), application default credentials and [remote MCP authentication](https://docs.cloud.google.com/mcp/authenticate-mcp) are separate. Google does not support dynamic client registration for these servers. Use a compatible authorized client or the CLI. Keep tokens, billing details, account names and provider grants outside generated files. Review disabled services and permissions with the project owner before changing them.
+The templates supply URLs only. [CLI credentials](https://docs.cloud.google.com/sdk/docs/authorizing), application default credentials and [remote MCP authentication](https://docs.cloud.google.com/mcp/authenticate-mcp) are separate. Google does not support dynamic client registration for these servers. Claude Code and Codex reuse the active `gcloud` sign-in through [`cliAuth`](../agents/adapters.md#credentials-and-recovery). Use the CLI or a compatible authorized client elsewhere. A connected status proves little here, because Google lists tools without a sign-in. Check a permitted read. Keep tokens, billing details, account names and provider grants outside generated files. Review disabled services and permissions with the project owner before changing them.
 
 ## Cloudflare
 

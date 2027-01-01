@@ -202,7 +202,7 @@ fn load(root: &Path, path: &str, is_toml: bool) -> Result<Option<Value>, ()> {
 // Home Manager places read-only previews behind store symlinks. Live application
 // settings still use the no-follow reader above. Re-open a resolved store target
 // relative to its root so no later substitution can redirect the read.
-fn generated(root: &Path, relative: &str, toml: bool) -> Result<Option<Value>, ()> {
+pub(crate) fn generated(root: &Path, relative: &str, toml: bool) -> Result<Option<Value>, ()> {
     let file = root.join(relative);
     if file.is_symlink() {
         let target = file.canonicalize().map_err(|_| ())?;

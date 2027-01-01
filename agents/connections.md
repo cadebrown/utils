@@ -70,7 +70,7 @@ Omitted renderer entries always need review. Existing extra fields, including
 stale arguments and authentication settings, also require review.
 
 For Codex use `setup agents diff` and review the full plan before
-`setup agents apply`. For Claude Code use its native `claude mcp add-json --scope user`
+`setup agents apply`. For Claude Code use [`setup login claude-mcp`](../docs/integrations.md#mcp-servers), its native `claude mcp add-json --scope user`
 or an explicit `--mcp-config` file at invocation. For VS Code open
 **MCP: Open User Configuration** in the intended profile. Grok Build’s TOML
 is supported only by the read-only comparison.

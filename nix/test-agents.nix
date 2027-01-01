@@ -39,10 +39,15 @@ assert builtins.length (names catalog.clients) == 15;
 assert builtins.length (names catalog.roles) == 12;
 assert names catalog.servers == names codex.mcp_servers;
 assert codex.mcp_servers.playwright.args == [ "--headless" "--isolated" ];
-assert codex.mcp_servers.cloud-storage == { url = "https://storage.googleapis.com/storage/mcp"; };
-assert codex.mcp_servers.cloud-resmgr == { url = "https://cloudresourcemanager.googleapis.com/mcp"; };
-assert codex.mcp_servers.cloud-run == { url = "https://run.googleapis.com/mcp"; };
-assert codex.mcp_servers.bigquery == { url = "https://bigquery.googleapis.com/mcp"; };
+assert lib.mapAttrs (_: s: s.url) (lib.filterAttrs (_: s: s ? http_headers_helper) codex.mcp_servers) == {
+  cloud-storage = "https://storage.googleapis.com/storage/mcp";
+  cloud-resmgr = "https://cloudresourcemanager.googleapis.com/mcp";
+  cloud-run = "https://run.googleapis.com/mcp";
+  bigquery = "https://bigquery.googleapis.com/mcp";
+};
+assert lib.all (name: lib.hasPrefix "gcloud auth print-access-token 2>/dev/null |" codex.mcp_servers.${name}.http_headers_helper)
+  [ "cloud-storage" "cloud-resmgr" "cloud-run" "bigquery" ];
+assert !(codex.mcp_servers.openaiDeveloperDocs ? http_headers_helper);
 assert integrated "google-cloud" && builtins.elem pkgs.google-cloud-sdk selected.packages;
 assert !(builtins.elem pkgs.google-cloud-sdk (import ../integrations { inherit pkgs; }).packages);
 assert role.model_reasoning_effort == "high" && !(role ? model) && !(role.mcp_servers ? nixos);

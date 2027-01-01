@@ -15,6 +15,9 @@ let
     asta = "https://asta-tools.allen.ai/mcp/v1";
   } // hosted.googleCloud
     // lib.mapAttrs' (name: url: lib.nameValuePair "google-${name}" url) hosted.google;
+  # These providers require a registered OAuth app or a token. Use the CLI sign-in.
+  cliAuth = { github = "github"; huggingface = "huggingface"; }
+    // lib.mapAttrs (_: _: "google-cloud") hosted.googleCloud;
   local = {
     nixos = { package = import ./mcp-nixos { inherit pkgs; }; };
     lean-lsp = { package = pkgs.lean-lsp-mcp; };
@@ -23,6 +26,7 @@ let
   selected = lib.unique enable;
   server = name:
     if urls ? ${name} then { url = urls.${name}; }
+      // lib.optionalAttrs (cliAuth ? ${name}) { cliAuth = cliAuth.${name}; }
     else { command = local.${name}.package.meta.mainProgram; args = local.${name}.args or []; };
 in
 assert lib.all (name: urls ? ${name} || local ? ${name}) selected;
