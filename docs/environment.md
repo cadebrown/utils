@@ -7,6 +7,8 @@ setup tools --groups
 setup tools --groups waveform
 setup tools --group hdl --commands
 setup tools --commands rg
+setup tools --check
+setup tools --check rg --json
 setup tools --docs 'rg(1)'
 setup tools --docs jq
 setup tools --settings bat
@@ -17,6 +19,16 @@ setup agents list skills --find profile-hdl
 For example, `rg` is an executable supplied by `ripgrep`. The command lookup reports the owning package. The documentation lookup shows a generated guide, installed documentation directories, the pinned recipe when known and the upstream link. Check `command -v rg` before relying on a particular build in an active project. A global path, a development shell and a temporary virtual environment can select different executables.
 
 Exact package and command matches sort first. Other matches remain visible. Package JSON also identifies commands and their groups. Two versions or builds with the same package name get distinct identifiers. Separate outputs such as `llvm.dev` retain their own owners. A package can be shared across several groups without duplicating its guide.
+
+## Check what is installed
+
+Run `setup tools --check` in the failing session. It compares the first executable on PATH with the matching file in the active Home Manager generation by device and inode. A symlink to the same file passes. A project environment, editor or bundled command can supply a different file. The check never runs the programs, reads their configuration or changes PATH. It covers external commands listed in the active catalog. Shell functions, aliases and packages without executables need separate checks.
+
+An unfiltered run prints exceptions and totals. A search includes matches. JSON lists every checked name and its declaring packages. Exit 1 means a mismatch. A missing profile, invalid catalog or empty search result is an error. A clean login and a project shell can legitimately give different answers.
+
+From the utilities checkout, `just installs` runs that comparison. On Apple silicon it also builds the two inspection helpers offline from the checkout's locked inputs. It checks the full default vendor catalog against installed bundles, then checks managed locations and duplicate or unexpected running copies. A locally customized selection should run its own installed helpers instead. Keep real inventories private. The first run needs the locked build dependencies in the local cache.
+
+Use `workstation-mac-apps check-all` for the machine-readable vendor report and `workstation-app-origins --all` for copies outside the profile. A receipt, a matching installed version and a valid signing team answer separate questions. Confirm licensing and permissions inside the product. The [desktop guide](desktop.md) covers deployment.
 
 ## Read the installed manual
 

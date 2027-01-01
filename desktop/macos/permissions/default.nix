@@ -11,7 +11,7 @@ let
 in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "workstation-permissions";
-  version = "1.1.0";
+  version = "1.2.0";
   dontUnpack = true;
   nativeBuildInputs = [ pkgs.makeWrapper ];
   installPhase = ''

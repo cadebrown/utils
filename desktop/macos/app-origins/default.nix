@@ -1,11 +1,14 @@
 { pkgs, systemApps ? [] }:
 let
   inherit (pkgs) lib;
-  args = lib.concatMap (pin: [ "--system-app" pin.name pin.id pin.version pin.team ]) systemApps;
+  args = lib.concatMap (pin:
+    [ "--system-app" pin.name pin.id pin.version pin.team ]
+    ++ lib.concatMap (label: [ "--secondary-path" label ]) (pin.secondaryPaths or [])
+  ) systemApps;
 in
 pkgs.stdenv.mkDerivation {
   pname = "workstation-app-origins";
-  version = "1.0.0";
+  version = "1.1.0";
   src = ./Origins.swift;
   dontUnpack = true;
   nativeBuildInputs = [ pkgs.swift pkgs.makeWrapper ];

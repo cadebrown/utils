@@ -249,6 +249,91 @@ class Tests(unittest.TestCase):
             self.assertIsNone(permissions.origins())
             self.assertIsNone(permissions.origins())
 
+    def test_maxon_installer_does_not_count_as_installed_manager(self):
+        self.bundle(self.system, "Maxon", CFBundleIdentifier="net.maxon.maxonapp.installer",
+                    CFBundleShortVersionString="2027.1.1")
+        self.bundle(self.managed, "Maxon", CFBundleIdentifier="net.maxon.app-manager",
+                    CFBundleShortVersionString="2027.1.1")
+        app = json.loads(self.run_cli("--app", "maxon-app", "--json"))["apps"]["maxon-app"]
+        self.assertEqual(app["team"], "4ZY22YGXQG")
+        self.assertEqual(app["updateMode"], "vendor")
+        self.assertTrue(app["copies"][0]["matchesReference"])
+        self.assertEqual(app["copies"][1]["status"], "unexpected-identifier")
+        self.assertEqual(app["availability"], "review-identity")
+
+    def test_source_handler_is_document_metadata_only(self):
+        document = {"LSItemContentTypes": ["org.workstation.source.example"],
+                    "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate"}
+        for role, expected in [("Viewer", True), ("Editor", False)]:
+            self.bundle(self.managed if expected else self.system, "Source in Code",
+                        CFBundleIdentifier="org.workstation.source",
+                        CFBundleDocumentTypes=[{**document, "CFBundleTypeRole": role}])
+        app = json.loads(self.run_cli("--app", "source-in-code", "--json"))["apps"]["source-in-code"]
+        self.assertEqual([copy["declaresDocumentHandler"] for copy in app["copies"]], [True, False])
+        self.assertIn("Open with", app["checks"][0]["setting"])
+        self.assertNotIn("Quick Look", self.run_cli("--app", "source-in-code"))
+
+    @unittest.skipIf(permissions.tomllib is None, "requires Python 3.11+ TOML reader")
+    def test_requirements_and_updater_are_independent(self):
+        self.bundle(self.managed, "ChatGPT", CFBundleIdentifier="com.openai.codex")
+        config = self.root / "requirements.toml"
+        config.write_text('[features]\nin_app_updates = false\nsecret = "private fixture"')
+        with patch.object(permissions, "REQUIREMENTS", config), \
+                patch.object(permissions, "origins", return_value=None), \
+                patch.object(permissions, "signing", return_value="team-matches"):
+            with patch.object(permissions, "preference", side_effect=AssertionError):
+                preview = json.loads(self.run_cli("--app", "chatgpt", "--json"))["apps"]["chatgpt"]
+            self.assertIsNone(preview["updateConflict"])
+            self.assertEqual(set(preview["updateChecks"].values()), {"not-probed"})
+            for first, second, expected in [
+                ("different", "unknown", True), ("different", "different", True),
+                ("matches", "matches", False), ("matches", "unknown", None),
+            ]:
+                with patch.object(permissions, "preference", side_effect=[first, second]):
+                    text = self.run_cli("--app", "chatgpt", "--verify", "--json")
+                self.assertNotIn("private fixture", text)
+                item = json.loads(text)["apps"]["chatgpt"]
+                self.assertEqual(item["updateChecks"]["features.in_app_updates"], "matches")
+                self.assertIs(item["updateConflict"], expected)
+            for value, expected in [('true', 'different'), ('"false"', 'different-type'),
+                                    ('invalid', 'unknown')]:
+                config.write_text('[features]\nin_app_updates = ' + value)
+                self.assertEqual(permissions.codex_requirement(), expected)
+            config.write_text('[other]\nin_app_updates = false')
+            with patch.object(permissions, "preference", side_effect=["matches", "different"]):
+                uncertain = json.loads(self.run_cli("--app", "chatgpt", "--verify", "--json"))
+            self.assertIsNone(uncertain["apps"]["chatgpt"]["updateConflict"])
+
+    def test_declared_verified_support_copy_is_not_a_second_install(self):
+        self.bundle(self.system, "Google Drive", CFBundleIdentifier="com.google.drivefs")
+        allowed = "~/Library/Application Support/Example/Private Label.app"
+        target = "/Applications/Google Drive.app"
+        origin = {"com.google.drivefs": {
+            "expected": {"path": target, "secondaryPaths": [allowed]},
+            "copies": [{"path": target, "running": False},
+                       {"path": allowed, "running": True, "approvedSecondary": True},
+                       {"path": "other", "running": True, "approvedSecondary": True}],
+            "issues": [],
+        }}
+        with patch.object(permissions, "origins", return_value=origin), \
+                patch.object(permissions, "signing", return_value="team-matches"):
+            text = self.run_cli("--app", "google-drive", "--verify", "--json")
+            self.assertNotIn("Private Label", text)
+            app = json.loads(text)["apps"]["google-drive"]
+            self.assertEqual(app["supportCopies"], {"approved": 1, "running": 1})
+            self.assertIs(app["copies"][0]["running"], False)
+            self.assertEqual(app["availability"], "unverified")
+            origin["com.google.drivefs"]["issues"] = ["secondary-unverified"]
+            origin["com.google.drivefs"]["copies"][1]["approvedSecondary"] = False
+            app = json.loads(self.run_cli("--app", "google-drive", "--verify", "--json"))["apps"]["google-drive"]
+            self.assertEqual(app["supportCopies"], {"approved": 0, "running": 0})
+            self.assertEqual(app["availability"], "review-identity")
+
+    def test_inaccessible_app_is_reported_separately(self):
+        with patch.object(Path, "stat", side_effect=PermissionError):
+            row = permissions.inspect_copy(self.root, "standard", self.root / "Demo.app", {}, False, {})
+        self.assertEqual(row["status"], "unreadable")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -723,6 +723,44 @@ pub fn auth(a: Auth) -> io::Result<bool> {
         }
     }
 }
+fn login_command(p: &Provider, over_ssh: bool) -> Command {
+    let mut cmd = provider_cmd(p);
+    cmd.args(p.login);
+    if p.id == "github" && over_ssh {
+        // gh displays the device URL and polls for approval. Do not ask the
+        // remote window system to copy a code or open an authentication URL.
+        cmd.env("GH_PROMPT_DISABLED", "1").arg("--clipboard=false");
+    }
+    if p.id == "1password" {
+        cmd.stdout(Stdio::null());
+    }
+    if p.id == "cloudflare" {
+        cmd.current_dir(env::temp_dir());
+    }
+    cmd
+}
+
+#[test]
+fn only_remote_github_login_needs_the_headless_device_flow() {
+    for p in PROVIDERS {
+        for ssh in [true, false] {
+            let cmd = login_command(p, ssh);
+            let remote = ssh && p.id == "github";
+            let args: Vec<_> = cmd.get_args().collect();
+            assert_eq!(args.iter().any(|s| *s == "--clipboard=false"), remote);
+            assert_eq!(
+                cmd.get_envs()
+                    .any(|(k, v)| k == "GH_PROMPT_DISABLED" && v == Some("1".as_ref())),
+                remote
+            );
+            if p.id == "github" {
+                assert!(args.iter().any(|s| *s == "--web"));
+                assert!(args.iter().any(|s| *s == "--skip-ssh-key"));
+            }
+        }
+    }
+}
+
 pub fn login(l: Login) -> io::Result<bool> {
     let s = selection()?;
     let inventory = offline(&s);
@@ -793,15 +831,15 @@ pub fn login(l: Login) -> io::Result<bool> {
             c
         } else {
             let p = PROVIDERS.iter().find(|p| p.id == id).unwrap();
-            let mut c = provider_cmd(p);
-            c.args(p.login);
-            if p.id == "1password" {
-                c.stdout(Stdio::null());
+            let ssh = ["SSH_CONNECTION", "SSH_TTY", "SSH_CLIENT"]
+                .iter()
+                .any(|name| env::var_os(name).is_some_and(|value| !value.is_empty()));
+            if p.id == "github" && ssh {
+                println!(
+                    "Open https://github.com/login/device on your local device. Enter the code shown by gh there and keep this terminal open."
+                );
             }
-            if p.id == "cloudflare" {
-                c.current_dir(env::temp_dir());
-            }
-            c
+            login_command(p, ssh)
         };
         let status = c.status()?;
         if !status.success() {

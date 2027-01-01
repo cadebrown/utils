@@ -39,9 +39,15 @@ The full Apple silicon desktop exposes `workstation-mac-apps`. Its [release cata
 ```sh
 workstation-mac-apps list
 workstation-mac-apps json | jq '.etcher'
+workstation-mac-apps paths unity-editor
 workstation-mac-apps check unarchiver
 workstation-mac-apps check etcher "/Volumes/Example/Etcher.app"
+workstation-mac-apps check-all | jq '.[] | select(.ok == false)'
 ```
+
+Use `check NAME` to review the selected installation and `check NAME APP` to inspect a specific signed bundle. `check-all` emits one JSON row per reviewed location and exits nonzero if any product fails. A pipeline needs `set -o pipefail` to preserve that status. The report includes local paths and should stay private.
+
+Exactly one main installation must exist. A missing alternative can have `ok: true` and `verified: false`. Any installed companion, such as InstantView’s support copy, must match the primary pin. `version` is the observed short version or build if the app omits it. Steam's signed bootstrap can be newer than the download. The report shows that build and makes no claim about game or runtime content.
 
 Listing the catalog and comparing local bytes never contact a release service. Use the actual path of a verified archive’s app in place of the example. Only `fetch` requests the selected archive. Choose a new directory and run as a normal user.
 
@@ -56,6 +62,9 @@ After reviewing the outer hash and any disk-image license, attach the image read
 
 ```sh
 workstation-mac-apps installer fl-studio "/Volumes/FL Studio/Install FL Studio.pkg"
+workstation-mac-apps choices fl-studio "/Volumes/FL Studio/Install FL Studio.pkg" > fl-main-only.plist
+workstation-mac-apps installer maxon-app "/Volumes/Maxon App Installer/Maxon App Installer.app"
+workstation-mac-apps prerequisites cinema4d
 workstation-mac-apps installer cinema4d "/Volumes/Maxon Cinema 4D/Maxon Cinema 4D Installer.app"
 workstation-mac-apps installer unity-editor "$HOME/Downloads/unity-review/Unity-6000.7.1f1.pkg"
 ```
@@ -64,7 +73,14 @@ Use the mounted volume's actual path. Package checks require a trusted, notarize
 
 For a narrower selection, import `./desktop/macos/managed-apps/portfolio.nix { inherit pkgs; select = [ "etcher" "drive" ]; }`. This exposes `packages`, `pins`, `systemApps` and optional `installers.etcher` and `installers.drive` Nix targets. Use the corresponding system-app selection for the ownership report. Keep the selected flavor of an app under one owner. The Apple silicon local-ML group uses the vendor's Ollama distribution and requires permission for the `ollama` package under the consumer's Nix license policy.
 
-The Unity Hub selection provides a `unity` command that verifies the exact bundled CLI hash and publisher before running it. Keep Hub and the editor as separate pins. The default editor check looks in the versioned Hub directory. If the standalone installer put the editor under `/Applications/Unity/Unity-6000.7.1f1/Unity.app`, pass that path to `workstation-mac-apps check unity-editor` and register the existing editor in Hub. The standalone installer changes permissions recursively under its installation root. Preserve existing editors elsewhere first. Never silently accept the vendor agreement. Maxon’s installer version is separate from the app’s shorter version string. Verify its exact patch through the installed suite's build marker.
+### Suite verification
+
+- **Unity.** Hub and Editor have separate pins. The `unity` command checks the Hub CLI hash and publisher. The Editor check recognizes both the versioned Hub path and the standalone package path. Register an existing standalone editor in Hub instead of installing a second copy. Preserve older editors elsewhere before installation because the package can change permissions recursively. Check the final signature as the regular account that will use the editor. Investigate unreadable resources before changing permissions or retrying.
+- **Receipts.** `workstation-mac-apps receipt unity-editor` compares the standalone payload receipt with its expected version, `0`. The distribution's versioned choice ID and the product version are separate. The Hub path needs no standalone receipt. `workstation-mac-apps receipt fl-studio` checks the main package receipt and reports any pre-existing optional component separately. Compare the actual signed app and build even when receipts match.
+- **FL Studio.** `choices` verifies the exact inner package, asks Apple Installer for a preview and emits a plist only if the main product alone is selected. Inspect it with `plutil -p fl-main-only.plist`. For a separately approved installation, supply that file to Installer with `-applyChoiceChangesXML`, or deselect FL Cloud Plugins in the installer interface. This selection preserves existing plug-ins. Never reuse the file with another package revision.
+- **Cinema 4D.** Selecting Cinema 4D includes its [Maxon App prerequisite](https://support.maxon.net/hc/en-us/articles/212354258-How-do-I-install-my-products). Verify the signed Maxon disk image and inner installer, then use the vendor installation flow. Run `prerequisites cinema4d` before installing the suite. It verifies Maxon and the vendor-created support directory. The installed suite check validates the exact patch through the build marker and checks that the registration points at the selected suite folder. If either is missing, investigate the vendor installer. Do not fabricate a registration or infer activation from a directory.
+
+When refreshing a pin, recheck both the release URL and the archive bytes, the signing team, bundle IDs, build fields, component choices, receipts and paths. For Maxon releases, compare the [published suite downloads](https://www.maxon.net/en/downloads/cinema-4d-2027-downloads) with both installer versions. Test the new archive on a disposable system before changing working installations. Keep license acceptance and account enrollment explicit.
 
 ### Handoff policy
 

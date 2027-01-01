@@ -35,6 +35,7 @@
   instantview = {
     name = "macOS InstantView"; id = "com.SMI-Inc.InstantView"; team = "JAGYSS7E9A";
     version = "4.8 R0004"; build = "26.10.22"; format = "zip";
+    secondaryPaths = [ "~/Library/Application Support/InstantView/macOS InstantView.app" ];
     url = "https://www.siliconmotion.com/downloads/SM770/InstantView/Mac/macOS%20InstantViewV2NoIcon.zip";
     sha256 = "a8eab9a59fda149c35270b8ca467dad6f13f489b82c1ed0b13299440aac362b2";
   };
@@ -50,6 +51,10 @@
     name = "Unity/Hub/Editor/6000.7.1f1/Unity"; id = "com.unity3d.UnityEditor5.x"; team = "9QW8UQUTAA";
     version = "6000.7.1f1"; build = "6000.7.1f1"; format = "pkg";
     shortVersion = "Unity version 6000.7.1f1";
+    standaloneName = "Unity/Unity-6000.7.1f1/Unity";
+    # The distribution choice is versioned. The payload receipt is not.
+    receipt = { id = "com.unity3d.UnityEditor5.x"; version = "0"; role = "alternative"; };
+    choiceId = "com.unity3d.UnityEditor5.x-6000.7.1f1";
     pkg = "Unity-6000.7.1f1.pkg";
     url = "https://download.unity3d.com/download_unity/d6f3d73be958/MacEditorInstallerArm64/Unity-6000.7.1f1.pkg";
     sha256 = "cb0572faf244ae2151fbe31b4783b618a31b0baa1a66baff0e523abf70632ba4";
@@ -70,6 +75,13 @@
   fl-studio = {
     name = "FL Studio 2026"; id = "com.image-line.flstudio"; team = "N68WEP5ZZZ";
     version = "26.2.3.5744"; format = "dmg";
+    build = "26.2.3.5744";
+    receipt = { id = "com.Image-Line.pkg.26ONLINE"; version = "26.2.2"; };
+    choiceId = "installer_choice_1";
+    optionalComponent = {
+      name = "FL Cloud Plugins"; id = "com.Image-Line.pkg.flcloud.plugins";
+      choiceId = "installer_choice_2";
+    };
     url = "https://install.image-line.com/flstudio/flstudio_mac_26.2.3.5744.dmg";
     sha256 = "3132acf5ee28dac474ec0d5c87995a148dfbb3412748d8a4887cea60d18f4fef";
     pkg = "Install FL Studio.pkg";
@@ -81,7 +93,17 @@
     url = "https://mx-app-blob-prod.maxon.net/mx-package-production/installer/macos/maxon/cinema4d/releases/2027.1.1/Cinema4D_2027_2027.1.1_Mac.dmg";
     sha256 = "a3cf4dba1a826315793efddf47aa5647b18bd385a008ca3bb3706923eaa85e18";
     installerId = "net.maxon.cinema4d.installer";
+    requires = [ "maxon-app" ];
+    registration = "MaxonCinema4D2027.1.1.plist";
     buildPrefix = "2027_1_1_";
     shortVersion = "2027.1";
+  };
+  maxon-app = {
+    name = "Maxon"; id = "net.maxon.app-manager"; team = "4ZY22YGXQG";
+    version = "2027.1.1"; build = "2027.1.1"; format = "dmg";
+    url = "https://mx-app-blob-prod.maxon.net/mx-package-production/website/macos/maxon/maxonapp/releases/2027.1.1/Maxon_App_2027.1.1_Mac.dmg";
+    sha256 = "c5a201a3f91e72b3a61ffde5ff7d0bdffc30fc53dba475821f010ced1a94a1e1";
+    installerId = "net.maxon.maxonapp.installer";
+    signedDisk = true;
   };
 }

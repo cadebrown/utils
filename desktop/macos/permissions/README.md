@@ -1,6 +1,6 @@
 # macOS app and widget preflight
 
-The [catalog](manifest.json) covers 49 app and helper identities, including the editor, terminal, creative tools and separately signed computer-use helpers. The command is read-only and runs on demand.
+The [catalog](manifest.json) covers 50 app and helper identities, including the editor, terminal, creative tools and separately signed computer-use helpers. The command is read-only and runs on demand.
 
 ```sh
 workstation-permissions --app stats
@@ -21,6 +21,13 @@ A verified signature checks the bundle against the configured [code signing requ
 On enrolled Macs, [Apple's Privacy Preferences Policy Control payload](https://support.apple.com/guide/deployment/privacy-preferences-policy-control-payload-dep38df53c2a/web) supports only specific permission and management combinations. A personal Mac still needs owner interaction for grants such as [screen and audio capture](https://support.apple.com/guide/mac-help/control-access-to-screen-and-system-audio-recording-mchld6aa7d23/mac). Never copy another machine's privacy database or redirect approval prompts. Neither this utility nor system activation grants access.
 
 See [update ownership](../updates.md) for which controls are writable and what needs a managed deployment.
+
+## Separate identity and policy checks
+
+- **ChatGPT.** `workstation-permissions --app chatgpt --verify --json` compares the [system requirement](https://learn.chatgpt.com/docs/config-file/config-reference) with two stored Sparkle values. When `updateConflict` is true, at least one known switch conflicts with the system value. False requires all three values to agree, including when all allow updates. Null indicates insufficient evidence. Verify the effective policy separately. On standalone Python 3.10 the TOML comparison is unavailable.
+- **Support copies.** For an app with reviewed secondary paths, `supportCopies` lists counts of approved and running copies from the signed [origin check](../app-origins/README.md). Unverified secondary paths still require review. The checklist never searches Application Support for other apps.
+- **Document handlers.** `--app source-in-code` checks an alternate viewer declaration. Use `setup openers diff --json` to verify actual associations separately. QLMarkdown and Syntax Highlight have their own Quick Look checks.
+- **Maxon.** Use `--app maxon-app` for the signed Maxon manager and `--app cinema4d` for the creative application. The manager, its installer, its helper processes, and product licensing are separate checks.
 
 ## Wi-Fi and Bluetooth
 
