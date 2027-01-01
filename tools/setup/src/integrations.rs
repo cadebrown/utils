@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashSet},
     env, fs,
-    io::{self, IsTerminal, Read, Write},
+    io::{self, Read, Write},
     os::unix::fs::PermissionsExt,
     path::PathBuf,
     process::{Command, Stdio},
@@ -15,6 +15,19 @@ use std::{
 };
 
 mod claude;
+mod clients;
+mod machine;
+mod mcp;
+mod service;
+mod tui;
+mod workflow;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Action {
+    Verify,
+    Login,
+    Refresh,
+}
 
 #[derive(Args)]
 pub struct Integrations {
@@ -45,6 +58,20 @@ enum AuthAction {
     },
     /// Walk through selected accounts, skipping verified logins
     Login(Login),
+    /// Open the account dashboard. No provider is contacted on startup
+    Tui,
+    /// Check named routes or all non-vault providers. Return failure if any requested proof is missing
+    Verify(workflow::Targets),
+    /// Diagnose enrollment gaps and show the next safe action
+    Doctor(workflow::Targets),
+    /// Renew named sessions with the provider's own interactive flow
+    Refresh {
+        #[arg(required = true)]
+        accounts: Vec<String>,
+    },
+    /// Enroll or verify an independent, read-only 1Password service account
+    #[command(subcommand)]
+    Machine(service::MachineAction),
     /// Run a command with a single configured 1Password reference
     Run {
         id: String,
@@ -57,11 +84,17 @@ enum AuthAction {
 pub struct Login {
     /// Account names in login order. Omit to walk through all selected accounts
     accounts: Vec<String>,
+    /// Open the interactive dashboard instead of running the sign-in queue
+    #[arg(long, conflicts_with_all = ["accounts","plan","auto","force","all"])]
+    tui: bool,
+    /// Also include agent-specific sign-ins and manual checks
+    #[arg(long, conflicts_with = "accounts")]
+    all: bool,
     /// Print steps offline, without starting a provider
     #[arg(long)]
     plan: bool,
     /// Start the requested sign-in even if its identity check passes
-    #[arg(long)]
+    #[arg(long, requires = "accounts", conflicts_with_all = ["auto", "plan"])]
     force: bool,
     /// Start missing sign-ins in sequence, retaining provider consent and MFA
     #[arg(long, conflicts_with = "plan")]
@@ -79,6 +112,8 @@ struct Selection {
     github_repo: Option<String>,
     #[serde(default)]
     references: BTreeMap<String, String>,
+    #[serde(default)]
+    machine_vault: Option<String>,
     #[serde(default)]
     mcp: Vec<String>,
 }
@@ -147,8 +182,12 @@ const PROVIDERS: &[Provider] = &[
         name: "Google Cloud",
         exe: "gcloud",
         file: ".config/gcloud",
-        // Listing accounts succeeds after a sign-in expires. Refresh it instead.
-        probe: &["auth", "print-access-token"],
+        probe: &[
+            "auth",
+            "list",
+            "--filter=status:ACTIVE",
+            "--format=value(account)",
+        ],
         login: &["auth", "login"],
     },
     Provider {
@@ -248,6 +287,7 @@ fn selection() -> io::Result<Selection> {
             github_user: None,
             github_repo: None,
             references: BTreeMap::new(),
+            machine_vault: None,
             mcp: Vec::new(),
         });
     }
@@ -285,6 +325,7 @@ fn selection() -> io::Result<Selection> {
             "Invalid schema, duplicate or unsupported provider, name or secret reference",
         ));
     }
+    service::validate(&s)?;
     Ok(s)
 }
 fn executable(name: &str) -> bool {
@@ -299,7 +340,7 @@ fn executable(name: &str) -> bool {
             })
         })
 }
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct Row {
     id: String,
     name: String,
@@ -363,6 +404,19 @@ fn offline(s: &Selection) -> Vec<Row> {
             },
         });
     }
+    if s.machine_vault.is_some() {
+        let enrolled = machine::enrolled().ok();
+        rows.push(Row {
+            id: "1password-machine".into(),
+            name: "1Password machine".into(),
+            installed: Some(executable("op")),
+            configured: enrolled,
+            auth: "unknown",
+            check: "untested",
+            next: service::hint(),
+            identity: "1Password",
+        });
+    }
     for (id, name, _) in API_KEYS {
         if s.references.contains_key(*id) {
             rows.push(Row {
@@ -390,69 +444,9 @@ fn offline(s: &Selection) -> Vec<Row> {
         });
     }
     if s.integrations.iter().any(|id| id == "claude") {
-        claude_rows(s, &mut rows);
+        rows.extend(claude::offline(&s.mcp));
     }
     rows
-}
-const NEEDS_CLIENT: &str = "needs OAuth client";
-const CLIENT_HELP: &str =
-    "Use the provider's CLI or a claude.ai connector, or register an OAuth client";
-fn claude_rows(s: &Selection, rows: &mut Vec<Row>) {
-    let Some(declared) = claude::declared() else {
-        return;
-    };
-    let live = claude::live();
-    let mut push = |id: String, name: String, configured, next| {
-        rows.push(Row {
-            id,
-            name,
-            installed: Some(executable("claude")),
-            configured,
-            auth: "client managed",
-            check: "untested",
-            next,
-            identity: "Claude Code",
-        });
-    };
-    let (ready, next) = match claude::plan(&declared) {
-        Ok(plan) => (Some(plan.done()), plan.summary()),
-        Err(_) => (None, "Review the Claude Code settings file".into()),
-    };
-    push(
-        "claude-mcp".into(),
-        "Claude MCP servers".into(),
-        ready,
-        next,
-    );
-    for name in &s.mcp {
-        let Some(entry) = declared.get(name) else {
-            continue;
-        };
-        let current = live.as_ref().ok().and_then(|live| live.get(name));
-        // A header command uses a sign-in that already has its own row. Leave out
-        // servers that were never added because they cannot sign in.
-        let blocked = claude::needs_client(current.unwrap_or(entry));
-        if entry["headersHelper"].is_string() || (blocked && current.is_none()) {
-            continue;
-        }
-        push(
-            format!("claude-mcp-{name}"),
-            format!("Claude MCP · {name}"),
-            live.as_ref().ok().map(|_| current.is_some()),
-            if blocked {
-                CLIENT_HELP.into()
-            } else {
-                format!("setup auth login claude-mcp-{name}")
-            },
-        );
-    }
-}
-/// No local browser can open here. Print sign-in addresses instead.
-fn headless() -> bool {
-    cfg!(target_os = "linux")
-        && ["DISPLAY", "WAYLAND_DISPLAY"]
-            .iter()
-            .all(|name| env::var_os(name).is_none_or(|value| value.is_empty()))
 }
 fn provider_cmd(p: &Provider) -> Command {
     let mut cmd = Command::new(p.exe);
@@ -475,6 +469,27 @@ fn provider_cmd(p: &Provider) -> Command {
         cmd.env_remove("OP_SERVICE_ACCOUNT_TOKEN")
             .env_remove("OP_CONNECT_TOKEN")
             .env_remove("OP_CONNECT_HOST");
+    }
+    // A project CI credential is not evidence of a reusable personal login.
+    let overrides: &[&str] = match p.id {
+        "gitlab" => &[
+            "GITLAB_TOKEN",
+            "GITLAB_ACCESS_TOKEN",
+            "OAUTH_TOKEN",
+            "CI_JOB_TOKEN",
+        ],
+        "huggingface" => &["HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"],
+        "google" => &["GOOGLE_WORKSPACE_CLI_TOKEN", "GOOGLE_OAUTH_ACCESS_TOKEN"],
+        "claude" => &[
+            "ANTHROPIC_API_KEY",
+            "ANTHROPIC_AUTH_TOKEN",
+            "CLAUDE_CODE_OAUTH_TOKEN",
+        ],
+        "codex" => &["OPENAI_API_KEY", "CODEX_API_KEY"],
+        _ => &[],
+    };
+    for key in overrides {
+        cmd.env_remove(key);
     }
     cmd
 }
@@ -518,7 +533,10 @@ fn probe(mut cmd: Command) -> io::Result<Vec<u8>> {
         if Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(error("Provider check timed out"));
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "Provider check timed out",
+            ));
         }
         thread::sleep(Duration::from_millis(30));
     }
@@ -556,84 +574,54 @@ fn vault_command() -> Command {
     c
 }
 
+fn personal_account(v: &Value) -> bool {
+    v.get("error").is_none()
+        && ["account_uuid", "account_id"]
+            .iter()
+            .any(|k| v[*k].as_str().is_some_and(|x| !x.trim().is_empty()))
+}
 fn check(s: &Selection, r: &mut Row) {
     if r.installed != Some(true) {
         r.check = "unavailable";
         return;
     }
-    if let Some(name) = r.id.strip_prefix("mcp-") {
-        let mut c = Command::new("codex");
-        c.args(["mcp", "get", name, "--json"]);
-        let config = probe(c)
-            .ok()
-            .and_then(|v| serde_json::from_slice::<Value>(&v).ok())
-            .unwrap_or_default();
-        let ok = config["enabled"] == true;
-        r.configured = Some(ok);
+    if r.id.starts_with("mcp-") {
+        return mcp::inspect(std::slice::from_mut(r));
+    }
+    if r.id.starts_with("claude-mcp") {
+        return claude::check(r);
+    }
+    if r.id.starts_with("harness-") {
+        return clients::check(r);
+    }
+    if r.id == "1password-machine" {
+        let ok = service::check(s).is_ok();
+        result(r, ok, if ok { "vault verified" } else { "unavailable" });
         if !ok {
-            r.next = "Review the MCP route in Codex first".into();
-        } else {
-            let transport = &config["transport"];
-            let entry = json!({"url": transport["url"]});
-            if transport["type"] != "streamable_http"
-                || !transport["http_headers_helper"].is_null()
-                || !transport["bearer_token_env_var"].is_null()
-                || !transport["env_http_headers"].is_null()
-                || !transport["http_headers"].is_null()
-            {
-                r.next = "Verify the existing client-managed connection".into();
-                r.auth = "external helper";
-            } else if claude::needs_client(&entry) && !codex_client(name) {
-                r.next = "Review setup agents diff, or register an OAuth client".into();
-                r.auth = NEEDS_CLIENT;
-            } else if codex_signed_in(name) {
-                result(r, true, "signed in");
-                return;
-            }
+            r.next = "Check setup auth machine status or re-enroll after review".into();
         }
-        r.check = if ok { "unknown" } else { "unavailable" };
-        return;
-    }
-    if r.id == "claude-mcp" {
-        let plan = claude::declared().and_then(|declared| claude::plan(&declared).ok());
-        let ok = plan.as_ref().is_some_and(claude::Plan::done);
-        result(r, ok, if ok { "registered" } else { "incomplete" });
-        r.configured = Some(ok);
-        r.next = plan.map_or_else(
-            || "Review the Claude Code settings file".into(),
-            |plan| plan.summary(),
-        );
-        return;
-    }
-    if let Some(name) = r.id.strip_prefix("claude-mcp-") {
-        let live = claude::live().unwrap_or_default();
-        let Some(entry) = live.get(name) else {
-            r.configured = Some(false);
-            r.check = "unavailable";
-            r.next = "setup login claude-mcp".into();
-            return;
-        };
-        if claude::needs_client(entry) {
-            // Google answers anonymous clients, so a connection proves nothing.
-            r.check = "failed";
-            r.auth = NEEDS_CLIENT;
-            return;
-        }
-        let (auth, check) = claude::status(name);
-        result(r, check == "passed", auth);
         return;
     }
     if let Some(reference) = s.references.get(&r.id) {
         // op run resolves only the selected reference in an isolated child's environment.
-        let mut c = vault_command();
-        c.env("SETUP_CHECK_VALUE", reference).args([
-            "run",
-            "--",
-            "/bin/sh",
-            "-c",
-            "test -n \"$SETUP_CHECK_VALUE\"",
-        ]);
-        let ok = probe(c).is_ok();
+        let Ok(mut c) = service::reference_command(s, reference, "SETUP_CHECK_VALUE") else {
+            r.check = "blocked";
+            r.auth = "machine unavailable";
+            r.next = "Check setup auth machine status and verify the selected vault".into();
+            return;
+        };
+        c.args(["/bin/sh", "-c", "test -n \"$SETUP_CHECK_VALUE\""]);
+        let response = probe(c);
+        if response
+            .as_ref()
+            .is_err_and(|e| e.kind() == io::ErrorKind::TimedOut)
+        {
+            r.check = "blocked";
+            r.auth = "timed out";
+            r.next = "Check 1Password access before testing another reference".into();
+            return;
+        }
+        let ok = response.is_ok();
         result(
             r,
             ok,
@@ -682,47 +670,103 @@ fn check(s: &Selection, r: &mut Row) {
     if p.id == "cloudflare" {
         c.current_dir(env::temp_dir());
     }
-    let Ok(out) = probe(c) else {
-        result(r, false, "check failed");
-        return;
+    let out = match probe(c) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::TimedOut => {
+            r.check = "unknown";
+            r.auth = "timed out";
+            r.next = if p.id == "github" && workflow::over_ssh() {
+                "Check network access and unlock the login keyring on the remote desktop. Retry verification.".into()
+            } else {
+                "Check the network and credential manager, then verify again".into()
+            };
+            return;
+        }
+        Err(_) => {
+            result(r, false, "check failed");
+            r.next = format!(
+                "Verify {} access and account state before signing in again",
+                p.name
+            );
+            if p.id == "1password" && workflow::over_ssh() {
+                r.next = "For unattended jobs check setup auth machine status. Personal sign-in is separate.".into();
+            }
+            if p.id == "google" {
+                let mut status = provider_cmd(p);
+                status.args(["auth", "status"]);
+                if probe(status).is_ok_and(|b| {
+                    String::from_utf8_lossy(&b)
+                        .to_ascii_lowercase()
+                        .replace('-', " ")
+                        .contains("no logged in user")
+                }) {
+                    r.auth = "signed out";
+                }
+                r.next = "Review the existing Workspace OAuth client, then run setup login google"
+                    .into();
+            }
+            return;
+        }
     };
     let data: Value = serde_json::from_slice(&out).unwrap_or(Value::Null);
     let text = String::from_utf8_lossy(&out);
-    let ok = match p.id {
-        "github" => {
-            valid_id(text.trim())
-                && s.github_user
-                    .as_ref()
-                    .is_none_or(|u| u.eq_ignore_ascii_case(text.trim()))
+    if p.id == "google-cloud" && !text.trim().is_empty() {
+        // A listed account can have an expired session. Ask gcloud for a fresh token
+        // and discard it. A failure can also mean a network problem.
+        let mut c = provider_cmd(p);
+        c.args(["auth", "print-access-token"]);
+        match probe(c) {
+            Ok(token) if token.trim_ascii().len() >= 20 && !token.trim_ascii().contains(&b' ') => {
+                result(r, true, "signed in");
+                r.next = "Check access to the target project separately".into();
+            }
+            Ok(_) => {
+                r.auth = "active profile";
+                r.check = "unknown";
+                r.next = "Confirm the target project and verify access with a read-only operation"
+                    .into();
+            }
+            Err(_) => {
+                r.auth = "session unverified";
+                r.check = "failed";
+                r.next = "Check the network. If it works, sign in again".into();
+            }
         }
-        "github-app" => data["verified"] == true,
-        "gitlab" => data["id"].as_u64().is_some(),
-        "1password" => {
-            data.is_object()
-                && (data.get("user_uuid").is_some()
-                    || data.get("user_id").is_some()
-                    || data.get("account_uuid").is_some()
-                    || data.get("user_type").is_some()
-                    || data.get("account_id").is_some())
-        }
-        "google" => {
-            data["files"].is_array()
-                || (data.is_object()
-                    && data.get("error").is_none()
-                    && data.get("nextPageToken").is_some())
-        }
-        "google-cloud" => !text.trim().is_empty(),
-        "cloudflare" => data["authenticated"] == true && data["tokenValid"] == true,
-        "claude" => data["loggedIn"] == true,
-        "tailscale" => data["BackendState"] == "Running",
-        "huggingface" => data["user"].as_str().is_some_and(|u| !u.is_empty()),
-        "codex" => true,
-        _ => false,
-    };
+        return;
+    }
+    let ok = data.get("error").is_none()
+        && match p.id {
+            "github" => {
+                valid_id(text.trim())
+                    && s.github_user
+                        .as_ref()
+                        .is_none_or(|u| u.eq_ignore_ascii_case(text.trim()))
+            }
+            "github-app" => data["verified"] == true,
+            "gitlab" => data["id"].as_u64().is_some(),
+            "1password" => personal_account(&data),
+            "google" => {
+                data["files"].is_array()
+                    || (data.is_object()
+                        && data.get("error").is_none()
+                        && data["nextPageToken"]
+                            .as_str()
+                            .is_some_and(|v| !v.is_empty()))
+            }
+            "cloudflare" => data["authenticated"] == true && data["tokenValid"] == true,
+            "claude" => data["loggedIn"] == true,
+            "tailscale" => data["BackendState"] == "Running",
+            "huggingface" => data["user"].as_str().is_some_and(|u| !u.is_empty()),
+            "codex" => true,
+            _ => false,
+        };
     let label = match p.id {
         "github" if !ok && valid_id(text.trim()) => "wrong account",
+        "cloudflare" if data["authenticated"] == false => "signed out",
+        "claude" if data["loggedIn"] == false => "signed out",
+        "tailscale" if data["BackendState"] == "NeedsLogin" => "signed out",
         _ if !ok => "unverified",
-        "codex" | "claude" | "google-cloud" => "signed in",
+        "codex" | "claude" => "signed in",
         "tailscale" => "connected",
         "cloudflare"
             if data["authSource"]
@@ -735,6 +779,11 @@ fn check(s: &Selection, r: &mut Row) {
         _ => "verified",
     };
     result(r, ok, label);
+    if label == "wrong account" {
+        r.next = "Select the intended GitHub account with gh auth switch, then verify it".into();
+    } else if p.id == "1password" && !ok {
+        r.next = "Unlock the local desktop app and verify personal CLI integration".into();
+    }
 }
 
 fn rows(s: &Selection, id: Option<&str>, live: bool) -> io::Result<Vec<Row>> {
@@ -746,13 +795,7 @@ fn rows(s: &Selection, id: Option<&str>, live: bool) -> io::Result<Vec<Row>> {
         }
     }
     if live {
-        // Keep interactive vault prompts sequential. Never read an entire vault to populate an overview.
-        for r in &mut items {
-            if id.is_none() && (s.references.contains_key(&r.id) || r.id == "github-app") {
-                continue;
-            }
-            check(s, r);
-        }
+        workflow::inspect(s, &mut items, id.is_some(), false);
     }
     Ok(items)
 }
@@ -802,66 +845,34 @@ pub fn auth(a: Auth) -> io::Result<bool> {
     match a.action {
         AuthAction::Status { json } => list(Integrations { json, action: None }),
         AuthAction::Login(l) => login(l),
+        AuthAction::Machine(action) => service::run(action, &selection()?),
+        AuthAction::Tui => workflow::dashboard(),
+        AuthAction::Verify(t) => workflow::report(t, false),
+        AuthAction::Doctor(t) => workflow::report(t, true),
+        AuthAction::Refresh { accounts } => workflow::refresh(accounts),
         AuthAction::Run { id, command } => {
+            // /usr/bin/env treats options or assignments without a program
+            // as a request to display the environment.
+            if command
+                .first()
+                .is_none_or(|name| name.is_empty() || name.starts_with('-') || name.contains('='))
+            {
+                return Err(error("Specify a program after -- before its arguments"));
+            }
             let s = selection()?;
             let reference = s
                 .references
                 .get(&id)
                 .ok_or_else(|| error("No 1Password reference selected for this integration"))?;
             let (_, _, var) = API_KEYS.iter().find(|(key, _, _)| *key == id).unwrap();
-            let mut cmd = vault_command();
-            let status = cmd
-                .env(var, reference)
-                .args(["run", "--"])
-                .args(command)
-                .status()?;
+            if service::uses_machine(&s, reference) {
+                service::check(&s)?;
+            }
+            let mut cmd = service::reference_command(&s, reference, var)?;
+            let status = cmd.args(command).status()?;
             Ok(status.success())
         }
     }
-}
-/// A registered client is visible only in the settings file, not in the report.
-fn codex_client(name: &str) -> bool {
-    env::var_os("CODEX_HOME")
-        .filter(|dir| !dir.is_empty())
-        .map(|dir| PathBuf::from(dir).join("config.toml"))
-        .or_else(|| home_path(".codex/config.toml"))
-        .and_then(|path| fs::read_to_string(path).ok())
-        .and_then(|text| text.parse::<toml::Table>().ok())
-        .and_then(|table| {
-            table
-                .get("mcp_servers")?
-                .get(name)?
-                .get("oauth")?
-                .get("client_id")?
-                .as_str()
-                .map(|id| !id.is_empty())
-        })
-        .unwrap_or(false)
-}
-fn codex_signed_in(name: &str) -> bool {
-    let mut c = Command::new("codex");
-    c.args(["mcp", "list", "--json"]);
-    probe(c)
-        .ok()
-        .and_then(|out| serde_json::from_slice::<Value>(&out).ok())
-        .and_then(|list| {
-            let row = list.as_array()?.iter().find(|row| row["name"] == name)?;
-            Some(row["auth_status"].as_str()?.replace('_', "") == "oauth")
-        })
-        .unwrap_or(false)
-}
-fn mcp_login(client: &str, name: &str, remote: bool) -> Command {
-    let mut cmd = if client == "claude" {
-        claude::command()
-    } else {
-        Command::new(client)
-    };
-    cmd.args(["mcp", "login", name]);
-    if remote {
-        // Print the address. Approve it on the device in front of you.
-        cmd.arg("--no-browser");
-    }
-    cmd
 }
 fn login_command(p: &Provider, over_ssh: bool) -> Command {
     let mut cmd = provider_cmd(p);
@@ -870,6 +881,31 @@ fn login_command(p: &Provider, over_ssh: bool) -> Command {
         // gh displays the device URL and polls for approval. Do not ask the
         // remote window system to copy a code or open an authentication URL.
         cmd.env("GH_PROMPT_DISABLED", "1").arg("--clipboard=false");
+    }
+    if over_ssh {
+        match p.id {
+            "cloudflare" => {
+                cmd.args(["--device", "--no-browser", "--use-keyring"]);
+            }
+            "google-cloud" => {
+                cmd.arg("--no-launch-browser");
+            }
+            "codex" => {
+                cmd.arg("--device-auth");
+            }
+            _ => {}
+        }
+    }
+    if p.id == "gitlab" {
+        let mut glab = provider_cmd(p);
+        glab.args([
+            "auth",
+            "login",
+            "--hostname",
+            "gitlab.com",
+            if over_ssh { "--device" } else { "--web" },
+        ]);
+        cmd = glab;
     }
     if p.id == "1password" {
         cmd.stdout(Stdio::null());
@@ -902,122 +938,7 @@ fn only_remote_github_login_needs_the_headless_device_flow() {
 }
 
 pub fn login(l: Login) -> io::Result<bool> {
-    let s = selection()?;
-    let inventory = offline(&s);
-    let names = if l.accounts.is_empty() {
-        inventory.iter().map(|r| r.id.clone()).collect::<Vec<_>>()
-    } else {
-        l.accounts
-    };
-    if names.iter().any(|n| !inventory.iter().any(|r| r.id == *n)) {
-        return Err(error("Unknown or unselected integration; no login started"));
-    }
-    if l.plan {
-        for id in names {
-            let row = inventory.iter().find(|r| r.id == id).unwrap();
-            println!("{id:<24}  {}", row.next);
-        }
-        return Ok(true);
-    }
-    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        return Err(error("Sign in from an interactive terminal or use --plan"));
-    }
-    let mut ok = true;
-    let mut seen = HashSet::new();
-    for id in names {
-        if !seen.insert(id.clone()) {
-            continue;
-        }
-        let mut row = offline(&s).into_iter().find(|r| r.id == id).unwrap();
-        if s.references.contains_key(&id) || id == "github-app" {
-            println!("{id}: manual · {}", row.next);
-            continue;
-        }
-        if row.installed != Some(true) {
-            println!("{id}: {}", row.next);
-            ok = false;
-            continue;
-        }
-        check(&s, &mut row);
-        if row.check == "passed" && !l.force {
-            println!("{id}: {}", row.auth);
-            continue;
-        }
-        if row.auth == "external helper" {
-            println!("{id}: {} · {}", row.auth, row.next);
-            continue;
-        }
-        if row.auth == NEEDS_CLIENT
-            || ((id.starts_with("mcp-") || id.starts_with("claude-mcp-"))
-                && row.configured != Some(true))
-        {
-            println!("{id}: {}", row.next);
-            ok = false;
-            continue;
-        }
-        let list = (id == "claude-mcp")
-            .then(|| claude::declared().and_then(|declared| claude::plan(&declared).ok()))
-            .flatten();
-        if let Some(plan) = &list {
-            println!("{}", row.name);
-            plan.explain();
-        }
-        if id == "claude-mcp" && !list.as_ref().is_some_and(claude::Plan::pending) {
-            ok &= row.check == "passed";
-            continue;
-        }
-        if !l.auto || row.auth == "wrong account" {
-            print!(
-                "{} ({}) · Enter to {}, s to skip, q to finish: ",
-                row.name,
-                row.auth,
-                if list.is_some() { "apply" } else { "sign in" }
-            );
-            io::stdout().flush()?;
-            let mut choice = String::new();
-            if io::stdin().read_line(&mut choice)? == 0 || choice.trim().eq_ignore_ascii_case("q") {
-                return Ok(false);
-            }
-            if !choice.trim().is_empty() {
-                ok = false;
-                continue;
-            }
-        }
-        if let Some(plan) = list {
-            ok &= plan.apply(claude::command);
-            check(&s, &mut row);
-            println!("{id}: {} ({})", row.auth, row.check);
-            ok &= row.check == "passed";
-            continue;
-        }
-        println!("Signing in to {}", row.name);
-        let ssh = ["SSH_CONNECTION", "SSH_TTY", "SSH_CLIENT"]
-            .iter()
-            .any(|name| env::var_os(name).is_some_and(|value| !value.is_empty()));
-        let mut c = if let Some(name) = id.strip_prefix("claude-mcp-") {
-            mcp_login("claude", name, ssh || headless())
-        } else if let Some(name) = id.strip_prefix("mcp-") {
-            mcp_login("codex", name, ssh || headless())
-        } else {
-            let p = PROVIDERS.iter().find(|p| p.id == id).unwrap();
-            if p.id == "github" && ssh {
-                println!(
-                    "Open https://github.com/login/device on your local device. Enter the code shown by gh there and keep this terminal open."
-                );
-            }
-            login_command(p, ssh)
-        };
-        let status = c.status()?;
-        if !status.success() {
-            eprintln!("{id}: sign-in failed. Continue with the next provider.");
-            ok = false;
-            continue;
-        }
-        check(&s, &mut row);
-        println!("{id}: {} ({})", row.auth, row.check);
-        ok &= row.check == "passed";
-    }
-    Ok(ok)
+    workflow::login(l)
 }
 
 pub fn doctor(status: &crate::state::Status, live: bool, json_output: bool) -> io::Result<bool> {

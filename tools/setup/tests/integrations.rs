@@ -137,7 +137,7 @@ fn provider_responses_and_mcp_configuration_are_distinct() {
     );
     f.fake(
         "codex",
-        "if test \"$1\" = mcp; then printf '{\"enabled\":true}'; else exit 0; fi",
+        "if test \"$1\" = mcp; then printf '[{\"name\":\"example\",\"enabled\":true}]'; else exit 0; fi",
     );
     f.fake("claude", "printf '{\"loggedIn\":true}'");
     f.fake("tailscale", "printf '{\"BackendState\":\"Running\"}'");
@@ -210,6 +210,153 @@ fn auth_run_scopes_reference_and_masks_other_selected_environment() {
 }
 
 #[test]
+fn no_implicit_login_or_unearned_green_checks() {
+    let f = Fixture::new(
+        json!({"schema":1,"integrations":["github","1password","google","google-cloud","gitlab","huggingface"]}),
+    );
+    f.fake("gh", "exit 1");
+    f.fake("op", r#"printf '%s' '{"user_type":null}'"#);
+    f.fake(
+        "gwscli",
+        r#"printf '%s' '{"files":[],"error":"private failure"}'"#,
+    );
+    f.fake("gcloud", "echo user");
+    f.fake("glab", "printf '%s' '{}'");
+    f.fake("hf", "printf '%s' '{}'");
+    let out = f.run(&["auth", "verify", "--json"]);
+    assert!(!out.status.success());
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("private failure"));
+    let payload = rows(&out);
+    assert!(
+        payload
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["check"] != "passed")
+    );
+    assert_eq!(payload[3]["auth"], "active profile");
+    assert!(!f.calls().contains(" login"));
+    let previous = f.calls();
+    for args in [
+        &["auth", "verify", "github", "invalid"][..],
+        &["auth", "refresh", "github", "gitlab"],
+        &["auth", "tui"],
+        &["login", "--tui"],
+        &["login", "--force"],
+        &["login", "--auto", "--force", "github"],
+    ] {
+        assert!(!f.run(args).status.success(), "{args:?}");
+    }
+    assert_eq!(previous, f.calls());
+}
+
+#[test]
+fn closed_vault_suppresses_prompts_and_regular_verification_skips_references() {
+    let f = Fixture::new(json!({"schema":1,"integrations":["1password"],
+        "references":{"exa":"op://Sample/Example/field","context7":"op://Sample/Reference/field"}}));
+    f.fake("op", "if test \"$1\" = whoami; then exit 1; fi; exit 0");
+    let out = f.run(&["auth", "verify", "--vault", "--json"]);
+    assert!(!out.status.success());
+    let states = rows(&out);
+    assert_eq!(states.as_array().unwrap().len(), 2);
+    assert!(
+        states
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["check"] == "blocked")
+    );
+    assert_eq!(f.calls().lines().count(), 1);
+    assert!(!f.calls().contains("op run"));
+    f.fake(
+        "op",
+        r#"if test "$1" = whoami; then echo '{"account_uuid":"example"}'; else exit 1; fi"#,
+    );
+    let nonvault = f.run(&["auth", "verify", "--json"]);
+    assert!(nonvault.status.success());
+    assert_eq!(rows(&nonvault)[1]["check"], "untested");
+    assert!(!f.calls().contains("op run"));
+    assert!(f.run(&["login", "--all", "--plan"]).status.success());
+    assert!(!f.calls().contains("op://"));
+}
+
+#[test]
+fn verify_batch_uses_one_mcp_probe_and_never_treats_oauth_as_endpoint_health() {
+    let f = Fixture::new(json!({"schema":1,"integrations":[],"mcp":["example","other"]}));
+    f.fake("codex", r#"printf '%s' '[{"name":"example","enabled":false},{"name":"other","enabled":true,"auth_status":"o_auth","transport":{"type":"streamable_http","url":"https://example.invalid"}}]'"#);
+    let out = f.run(&[
+        "auth",
+        "verify",
+        "--json",
+        "mcp-example",
+        "mcp-other",
+        "mcp-example",
+    ]);
+    let report = rows(&out);
+    assert!(!out.status.success());
+    assert_eq!(report.as_array().unwrap().len(), 2);
+    assert_eq!(report[0]["auth"], "disabled");
+    assert_ne!(report[1]["check"], "passed");
+    assert_eq!(f.calls(), "codex mcp list --json\n");
+}
+
+#[test]
+fn selected_machine_fields_cannot_fall_back_to_the_personal_desktop() {
+    let f = Fixture::new(
+        json!({"schema":1,"machine_vault":"Automations","integrations":[],"references":{"exa":"op://Automations/Example/credential"}}),
+    );
+    f.fake("op", "echo must-not-run");
+    let out = f.run(&["auth", "verify", "--json", "exa"]);
+    assert!(!out.status.success());
+    assert_eq!(rows(&out)[0]["check"], "blocked");
+    assert!(
+        !f.run(&["auth", "run", "exa", "--", "/bin/true"])
+            .status
+            .success()
+    );
+    assert!(f.calls().is_empty());
+}
+
+#[test]
+fn invalid_vault_routing_stops_before_provider_access() {
+    for (name, other) in [
+        ("Private", "Private"),
+        ("Team", "Example"),
+        ("Automations", "automations"),
+        ("Automations", "Automations "),
+    ] {
+        let f = Fixture::new(json!({
+            "schema":1, "integrations":[], "machine_vault":name,
+            "references":{"exa": "op://Automations/A/credential",
+                          "tavily":format!("op://{other}/B/credential")}
+        }));
+        f.fake("op", "exit 0");
+        assert!(!f.run(&["auth", "verify", "--vault"]).status.success());
+        assert!(f.calls().is_empty());
+    }
+}
+
+#[test]
+fn run_requires_a_program_before_accessing_any_provider() {
+    let f = Fixture::new(json!({"schema":1,"integrations":[],
+        "references":{"exa":"op://Example/Search/credential"}}));
+    f.fake("op", "exit 0");
+    for invalid in ["", "X=example", "-i", "--"] {
+        assert!(
+            !f.run(&["auth", "run", "exa", "--", invalid])
+                .status
+                .success()
+        );
+    }
+    assert!(f.calls().is_empty());
+    assert!(
+        f.run(&["auth", "run", "exa", "--", "search", "--limit=2"])
+            .status
+            .success()
+    );
+}
+
+#[test]
 fn claude_rows_read_local_files_then_report_each_real_state() {
     let f = Fixture::new(json!({
         "schema": 1, "integrations": ["claude"],
@@ -238,9 +385,8 @@ fn claude_rows_read_local_files_then_report_each_real_state() {
     };
     f.fake("claude", "exit 99");
     save(json!({"hub":{"type":"http","url":hub},"tasks":google("tasksmcp")}));
-    let out = f.run(&["integrations", "--json"]);
-    let value = rows(&out);
-    let find = |value: &Value, id: &str| {
+    let value = rows(&f.run(&["integrations", "--json"]));
+    let find = |id: &str| {
         value
             .as_array()
             .unwrap()
@@ -248,91 +394,64 @@ fn claude_rows_read_local_files_then_report_each_real_state() {
             .find(|r| r["id"] == id)
             .cloned()
     };
-    let list = find(&value, "claude-mcp").unwrap();
+    let list = find("claude-mcp").unwrap();
     assert_eq!(list["configured"], false);
     assert_eq!(
         list["next"],
         "setup login claude-mcp · 1 to add, 1 to update"
     );
-    assert_eq!(
-        find(&value, "claude-mcp-notes").unwrap()["configured"],
-        false
-    );
+    assert_eq!(find("claude-mcp-notes").unwrap()["configured"], false);
     // The header command covers hub. Calendar was never added and cannot sign in.
     for id in ["claude-mcp-hub", "claude-mcp-calendar", "claude-mcp-absent"] {
-        assert!(find(&value, id).is_none(), "{id}");
+        assert!(find(id).is_none(), "{id}");
     }
     assert!(f.calls().is_empty());
 
     save(json!({"hub":helper,"notes":notes,"tasks":google("tasksmcp")}));
-    let check = |id: &str| {
-        let out = f.run(&["integrations", "--json", "check", id]);
+    let verify = |id: &str| {
+        let out = f.run(&["auth", "verify", "--json", id]);
         (out.status.success(), rows(&out)[0].clone())
     };
-    assert!(check("claude-mcp").0);
-    f.fake(
-        "claude",
-        "printf 'notes:\\n  Status: ! Needs authentication\\n'",
-    );
-    let (ok, row) = check("claude-mcp-notes");
+    let status = |text: &str| f.fake("claude", &format!("printf 'notes:\\n  Status: {text}\\n'"));
+    assert!(verify("claude-mcp").0);
+    status("! Needs authentication");
+    let (ok, row) = verify("claude-mcp-notes");
     assert!(!ok && row["auth"] == "signed out");
-    f.fake(
-        "claude",
-        "printf 'notes:\\n  Status: \\342\\234\\224 Connected\\n'",
-    );
-    assert!(check("claude-mcp-notes").0);
+    status("\\342\\234\\224 Connected");
+    assert!(verify("claude-mcp-notes").0);
+    // A failed connection is no evidence of a missing sign-in.
+    status("\\342\\234\\230 Failed to connect");
+    let (ok, row) = verify("claude-mcp-notes");
+    assert!(!ok && row["auth"] == "unverified" && row["check"] == "unknown");
     // Google connects anonymous clients. That must not pass as a sign-in.
-    let (ok, row) = check("claude-mcp-tasks");
-    assert!(!ok && row["auth"] == "needs OAuth client");
-    f.fake(
-        "claude",
-        "printf 'notes:\\n  Status: \\342\\234\\230 Failed to connect\\n'",
-    );
-    assert!(!check("claude-mcp-notes").0);
+    status("\\342\\234\\224 Connected");
+    let (ok, row) = verify("claude-mcp-tasks");
+    assert!(!ok && row["auth"] == "registration");
+    // Never offer a sign-in for an address the profile did not select.
+    save(json!({"hub":helper,"notes":{"type":"http","url":"https://example.net/mcp"}}));
+    let (ok, row) = verify("claude-mcp-notes");
+    assert!(!ok && row["auth"] == "review endpoint");
 
     fs::write(f.path().join(".claude.json"), "{broken").unwrap();
-    let (ok, row) = check("claude-mcp");
+    let (ok, row) = verify("claude-mcp");
     assert!(!ok && row["next"] == "Review the Claude Code settings file");
 }
 
 #[test]
-fn expired_sessions_are_reported_for_another_sign_in() {
-    let f =
-        Fixture::new(json!({"schema":1,"integrations":["google-cloud"],"mcp":["notes","tasks"]}));
-    // The account stays listed after its session expires.
+fn an_expired_cloud_session_is_not_hidden_by_the_listed_account() {
+    let f = Fixture::new(json!({"schema":1,"integrations":["google-cloud"]}));
     let gcloud = |token: &str| {
         format!(
             "case \"$*\" in 'auth list'*) echo user ;; 'auth print-access-token') {token} ;; esac"
         )
     };
     f.fake("gcloud", &gcloud("exit 1"));
-    let out = f.run(&["integrations", "--json", "check", "google-cloud"]);
+    let out = f.run(&["auth", "verify", "--json", "google-cloud"]);
     assert!(!out.status.success());
+    assert_eq!(rows(&out)[0]["auth"], "session unverified");
     f.fake("gcloud", &gcloud("echo synthetic-access-token"));
-    let out = f.run(&["integrations", "--json", "check", "google-cloud"]);
+    let out = f.run(&["auth", "verify", "--json", "google-cloud"]);
     assert!(out.status.success());
+    assert_eq!(rows(&out)[0]["auth"], "signed in");
     assert!(!String::from_utf8_lossy(&out.stdout).contains("synthetic-access-token"));
-
-    let codex = |status: &str| {
-        format!(
-            "case \"$*\" in 'mcp list'*) echo '[{{\"name\":\"notes\",\"auth_status\":\"{status}\"}}]' ;; \
-             *tasks*) echo '{{\"enabled\":true,\"transport\":{{\"type\":\"streamable_http\",\"url\":\"https://tasksmcp.googleapis.com/mcp/v1\"}}}}' ;; \
-             *) echo '{{\"enabled\":true,\"transport\":{{\"type\":\"streamable_http\",\"url\":\"https://example.org/mcp\"}}}}' ;; esac"
-        )
-    };
-    for (status, passed) in [("o_auth", true), ("oauth", true), ("not_logged_in", false)] {
-        f.fake("codex", &codex(status));
-        let out = f.run(&["integrations", "--json", "check", "mcp-notes"]);
-        assert_eq!(out.status.success(), passed, "{status}");
-    }
-    let task =
-        || rows(&f.run(&["integrations", "--json", "check", "mcp-tasks"]))[0]["auth"].clone();
-    assert_eq!(task(), "needs OAuth client");
-    fs::create_dir(f.path().join(".codex")).unwrap();
-    fs::write(
-        f.path().join(".codex/config.toml"),
-        "[mcp_servers.tasks.oauth]\nclient_id = \"sample\"\n",
-    )
-    .unwrap();
-    assert_eq!(task(), "client managed");
 }
