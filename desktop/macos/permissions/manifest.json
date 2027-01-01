@@ -480,7 +480,7 @@
       "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://code.visualstudio.com/docs/supporting/faq"]
     },
     "cursor": {
-      "name": "Cursor",
+      "name": "Grok Build",
       "bundleId": "com.todesktop.230313mzl4w4u92",
       "referenceVersion": "3.37.9",
       "team": "VDXQ22DGB9",
@@ -488,7 +488,7 @@
       "updateCheck": "Run setup settings audit for this editor. Check the app updater and the active profile’s extension settings separately.",
       "checks": [
         {"feature": "Local project files", "setting": "System Settings → Privacy & Security → Files and Folders", "check": "Open a disposable local example in a folder you selected. Confirm it works after reopening the app. Review the exact folder if macOS prompts."},
-        {"feature": "Extension activation", "setting": "Cursor → Extensions", "check": "Check the active profile. Open an example source file and verify exactly one diagnostics provider."},
+        {"feature": "Extension activation", "setting": "Grok Build → Extensions", "check": "Check the active profile. Open an example source file and verify exactly one diagnostics provider."},
         {"feature": "Debugger access", "setting": "System Settings → Privacy & Security → Developer Tools", "check": "Use a locally built test executable. Verify a breakpoint and process exit. Grant only the requesting debugger or editor when required."}
       ],
       "sources": ["https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac", "https://cursor.com/docs"]

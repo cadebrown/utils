@@ -1,0 +1,51 @@
+GET zones list
+PATCH zones settings edit
+GET dns records list
+PATCH dns records edit
+GET registrar registrations list
+POST registrar registrations transfer-check
+GET ssl certificate-packs list
+GET custom-hostnames list
+GET workers list
+GET workers versions list
+POST workers deployments create
+GET workers-for-platforms dispatch-namespaces list
+GET workers-vpc services list
+GET builds list
+GET pages list
+GET containers applications list
+GET workflows list
+GET queues list
+GET durable-objects namespaces list
+GET d1 list
+POST d1 query
+GET kv namespaces list
+GET r2 buckets list
+GET hyperdrive list
+GET pipelines list
+GET vectorize list
+GET ai models list
+POST ai run
+GET ai-gateway gateways list
+GET ai-search list
+GET browser-run devtools session list
+GET zero-trust access applications list
+GET zero-trust gateway list
+GET tunnels list
+GET network routes cidr list
+GET rulesets list
+GET turnstile widgets list
+GET load-balancers account list
+POST cache purge
+GET email-routing rules list-account
+GET email-sending subdomains list
+GET images list
+GET stream videos list
+GET realtime sfu apps list
+GET o11y destinations list
+GET logpush account-jobs list
+GET rum site-info list
+GET alerting policies list
+GET audit-logs list
+GET billing spend-policies list
+GET accounts members list

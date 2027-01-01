@@ -1,9 +1,10 @@
 # Installer files are separate targets. Selecting this module never mounts a
 # disk, registers an app, runs an installer or touches an existing account.
-{ pkgs, select ? null }:
+{ pkgs, select ? null, unityChannel ? "stable" }:
 let
   inherit (pkgs) lib;
-  catalog = import ./vendor-pins.nix;
+  channels = import ./unity-editors.nix;
+  catalog = (import ./vendor-pins.nix) // { unity-editor = channels.${unityChannel}; };
   names = if select == null then builtins.attrNames catalog else select;
   selected = builtins.genericClosure {
     startSet = map (key: { inherit key; }) names;
@@ -51,6 +52,7 @@ let
   unity = import ./unity-cli.nix { inherit pkgs; hub = pins.unity-hub; };
 in
 assert pkgs.stdenv.hostPlatform.system == "aarch64-darwin";
+assert builtins.hasAttr unityChannel channels;
 assert builtins.all (name: builtins.hasAttr name catalog) names;
 assert builtins.length names == builtins.length (lib.unique names);
 assert builtins.all valid (builtins.attrValues pins);

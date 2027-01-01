@@ -13,11 +13,13 @@ enum Client {
     OpenCode,
     Pi,
     Gemini,
+    /// Legacy Grok Build agent (cursor-agent)
     Cursor,
     Kimi,
     Copilot,
     Antigravity,
     Devin,
+    /// Grok Build terminal (grok)
     Grok,
 }
 

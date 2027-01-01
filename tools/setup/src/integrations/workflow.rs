@@ -161,6 +161,18 @@ pub(super) fn inspect(s: &Selection, rows: &mut [Row], named: bool, vault: bool)
     }
 }
 
+pub(super) fn verify_one(id: String, json: bool) -> io::Result<bool> {
+    report(
+        Targets {
+            accounts: vec![id],
+            json,
+            all: false,
+            vault: false,
+        },
+        false,
+    )
+}
+
 pub(super) fn report(args: Targets, diagnose: bool) -> io::Result<bool> {
     let s = selection()?;
     let mut items = targets(&s, &args.accounts, args.all || diagnose)?;

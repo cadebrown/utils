@@ -1,0 +1,66 @@
+name: Release one crate
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: crate-release-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  RELEASE_CRATE: ${{ vars.RELEASE_CRATE }}
+  RELEASE_COMMIT: ${{ github.sha }}
+  RELEASE_TAG: ${{ github.ref_name }}
+  RELEASE_BRANCH: refs/remotes/origin/${{ github.event.repository.default_branch }}
+
+jobs:
+  test:
+    if: github.ref_protected && github.event.created && !github.event.deleted && !github.event.forced && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      digest: ${{ steps.test.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: test
+        name: Check release, test and dry-run without publishing credentials
+        run: |
+          set -euo pipefail
+          digest=$(python3 -I ci/check.py dry-run)
+          [[ "$digest" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Reviewed package SHA-256 $digest" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: test
+    if: github.ref_protected && vars.CRATES_IO_PUBLISH == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Recheck the tag and compare a clean package before authorization
+        env:
+          REVIEWED_DIGEST: ${{ needs.test.outputs.digest }}
+          APPROVED_CRATE: ${{ vars.APPROVED_CRATE }}
+        run: |
+          set -euo pipefail
+          [[ -n "$RELEASE_CRATE" && "$RELEASE_CRATE" == "$APPROVED_CRATE" ]] || exit 1
+          python3 -I ci/check.py compare
+      - id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish without rebuilding package code in the credentialed step
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --locked --no-verify --registry crates-io --package "$RELEASE_CRATE"

@@ -6,7 +6,7 @@ use std::{env, process::Command};
 fn guidance(id: &str) -> &'static str {
     match id {
         "harness-vscode" => "Check Accounts in VS Code and the active extension's own account",
-        "harness-cursor" => "Check the Cursor editor account separately from cursor-agent",
+        "harness-cursor" => "Open the Grok Build editor with grok-build and check its own account",
         "harness-antigravity" => "Check the signed-in profile in Antigravity IDE",
         "harness-zed" => "Review Zed's account and the selected model provider",
         "harness-gemini-cli" => "Check /auth in Gemini CLI where supported",
@@ -17,7 +17,9 @@ fn guidance(id: &str) -> &'static str {
         "harness-opencode" => "Check the selected model's provider in OpenCode",
         "harness-grok-build" => "Check grok models in a private terminal",
         "harness-antigravity-cli" => "Check agy login --status in a private terminal",
-        "harness-cursor-cli" => "Check cursor-agent status in a private terminal",
+        "harness-cursor-cli" => {
+            "Legacy client only. Check cursor-agent status in a private terminal"
+        }
         _ => "Verify sign-in in the client",
     }
 }
@@ -36,7 +38,7 @@ pub(super) fn offline() -> Vec<Row> {
             };
             Row {
                 id,
-                name: format!("Harness · {key}"),
+                name: format!("Harness · {}", crate::harness::client_label(&key)),
                 installed: Some(installed),
                 configured,
                 auth: "unknown",

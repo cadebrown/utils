@@ -20,6 +20,6 @@ Use the narrowest authorized operation. Check the target account, project, regio
 | Local history and documents | `memex`, `qmd` within the authorized scope | A client's built-in search over the selected local index |
 | 1Password | `op` with the user's approved account | Desktop approvals and Developer Environments |
 
-For Wolfram calculations use the local server when available. Never forward a failed calculation to the cloud automatically. Use an MCP launcher through a compatible client. It may wait for protocol messages on stdin.
+Use `setup accounts find TERM` to discover selected providers, then `setup accounts show ID` for their scope and tools. Choose dynamically for the task. Check actual sign-in and account access before relying on a route. For local calculations keep inputs local unless the user approves a hosted service. Launch an MCP server through a compatible client. It may wait for protocol messages on stdin.
 
 For example, inspect `gwscli drive search_files --help --show-scopes` before a Drive query. Schema discovery may use the network. If an authorized connector alone supports the requested document edit, say which edit it enables. Confirm the result in the original document. Avoid a second sign-in just to match another client's configuration.

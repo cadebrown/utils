@@ -22,7 +22,8 @@ in
 assert packages [ ] == [ ];
 assert names (pkgs.lib.take 4 editors) == [ "cursor" "cursor-cli" "grok-build" "antigravity-cli" ];
 assert builtins.map (client: client.meta.mainProgram) (pkgs.lib.take 4 editors)
-  == [ "cursor" "cursor-agent" "grok" "agy" ];
+  == [ "grok-build" "cursor-agent" "grok" "agy" ];
+assert !mac || editor.meta.mainDarwinApp == "Grok Build.app";
 assert pkgs.lib.versionAtLeast editor.version "3.37.9";
 assert pkgs.lib.versionAtLeast cursor.version "0-unstable-2026-12-29";
 assert pkgs.lib.versionAtLeast grok.version "1.0.122";

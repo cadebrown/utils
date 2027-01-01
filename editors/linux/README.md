@@ -1,4 +1,4 @@
-# Cursor on x86-64 Linux
+# Grok Build editor on x86-64 Linux
 
 The workstation selects [a fixed AppImage](cursor.nix) through the existing
 nixpkgs `code-cursor` builder on glibc Linux. The upstream package takes
@@ -18,7 +18,8 @@ report VS Code 1.151.1. Check each field against its own source.
 The vendor [renamed the editor to Grok Build](https://forum.cursor.com/t/cursor-is-now-grok-build/179623/1).
 The AppImage keeps the application ID `cursor`, data folder `.cursor` and
 window class `Cursor`. The generated desktop entry remains `cursor.desktop`
-and is searchable under either brand. Use `cursor` to open the editor.
+and is searchable under either brand. It opens `grok-build`. The compatibility
+command `cursor` and this editor command share one GApps wrapper.
 The [terminal clients](../../harnesses/packages/README.md#editor-clients)
 have separate names, releases and account state.
 

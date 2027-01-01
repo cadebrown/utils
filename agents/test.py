@@ -11,6 +11,8 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parent
 SKILLS = {
+    "orders-and-delivery", "personal-media", "finance-review", "home-services",
+    "studio-workflows", "forge-operations", "cloudflare-operations", "provider-access",
     "binary-inspection", "concurrency-debug", "performance-tracing", "compiler-development",
     "gpu-kernels", "blender-live", "media-delivery", "mathematical-workbench",
     "scientific-simulation", "property-testing", "web-delivery", "diagrams-and-data",

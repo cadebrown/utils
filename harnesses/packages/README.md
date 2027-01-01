@@ -43,12 +43,12 @@ client-owned account state.
 
 | Command | Selection reviewed 31 December 2026 UTC | Verification |
 | --- | --- | --- |
-| `cursor` | [Desktop editor 3.37.9](../../editors/linux/README.md) | Stable release for both platforms. The desktop product is branded Grok Build. |
-| `cursor-agent` | [Cursor CLI](https://cursor.com/install) release `2026.12.29-c9d2c23` | Fixed release archives match the publisher’s [Mac](https://downloads.cursor.com/lab/2026.12.29-c9d2c23/darwin/arm64/agent-cli-package.tar.gz.sha256) and [Linux](https://downloads.cursor.com/lab/2026.12.29-c9d2c23/linux/x64/agent-cli-package.tar.gz.sha256) SHA-256 files. |
-| `grok` | [Stock Grok CLI channel](https://x.ai/cli/stable) 1.0.122 | Pin each platform’s SHA-256 from its versioned vendor binary. The Mac binary verified under publisher team `5Y6N3AJ54S`. |
+| `grok-build` | [Grok Build editor 3.37.9](../../editors/linux/README.md) | Same signed Mac app or Linux AppImage as `cursor`. The two names resolve to one executable. |
+| `cursor-agent` | [Legacy Grok Build CLI](https://docs.grok.com/build/agents-window/subagents) release `2026.12.29-c9d2c23` | Fixed release archives match the publisher’s [Mac](https://downloads.cursor.com/lab/2026.12.29-c9d2c23/darwin/arm64/agent-cli-package.tar.gz.sha256) and [Linux](https://downloads.cursor.com/lab/2026.12.29-c9d2c23/linux/x64/agent-cli-package.tar.gz.sha256) SHA-256 files. |
+| `grok` | [Grok terminal stable channel](https://x.ai/cli/stable) 1.0.122 | Pin each platform’s SHA-256 from its versioned vendor binary. The Mac binary verified under publisher team `5Y6N3AJ54S`. |
 | `agy` | [Antigravity CLI](https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.7/manifest.json) 1.6.7 | Both SHA-512 hashes come from the versioned manifest. The Mac binary verified under publisher team `EQHXZ8M8AV`. |
 
-The vendor’s [unified Grok installer](https://x.ai/cli/unified/install.sh)
+The [new CLI](https://docs.grok.com/build/whats-new) has a separate distribution. The vendor’s [unified Grok installer](https://x.ai/cli/unified/install.sh)
 selects a different [agent-host release](https://x.ai/cli/unified/latest),
 2.0.31 at review time. It can replace command links, add a background host
 and change update-channel settings. Adopting it is a client migration.

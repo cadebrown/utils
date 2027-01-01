@@ -3,6 +3,7 @@
   skillRoots ? [ ".agents" ".claude" ],
   withGoogle ? false,
   withGoogleCloud ? false,
+  withCloudflareInventory ? true,
   history ? {},
   ...
 }:
@@ -23,7 +24,8 @@ in
     pkgs.cf
     pkgs.cloudflared
     memex
-  ] ++ lib.optional withGoogle (pkgs.callPackage ./gwscli.nix { })
+  ] ++ lib.optional withCloudflareInventory (pkgs.callPackage ./cloudflare { })
+    ++ lib.optional withGoogle (pkgs.callPackage ./gwscli.nix { })
     ++ lib.optional withGoogleCloud pkgs.google-cloud-sdk;
 
   history = selection // { package = memex; };

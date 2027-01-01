@@ -15,6 +15,8 @@
 - [Shells and remote sessions](sessions.md)
 - [Settings, versions and status](state.md)
 - [Online accounts and sign-in](integrations.md)
+- [Select providers](accounts.md)
+- [Review statement exports](statements.md)
 - [Services](services.md)
 - [Review an agent profile](agents.md)
 - [Agent skills](skills.md)

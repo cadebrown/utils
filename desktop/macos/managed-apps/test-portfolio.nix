@@ -2,6 +2,9 @@
 { pkgs }:
 let
   full = import ./portfolio.nix { inherit pkgs; };
+  beta = import ./portfolio.nix { inherit pkgs; unityChannel = "7-beta"; };
+  invalidChannel = builtins.tryEval (import ./portfolio.nix { inherit pkgs; unityChannel = "latest"; }).pins;
+  editor = beta.pins.unity-editor;
   narrow = import ./portfolio.nix { inherit pkgs; select = [ "etcher" ]; };
   suite = import ./portfolio.nix { inherit pkgs; select = [ "cinema4d" ]; };
   empty = import ./portfolio.nix { inherit pkgs; select = []; };
@@ -32,6 +35,18 @@ assert builtins.elem full.pins.fl-studio.id ids;
 assert !builtins.elem full.pins.cinema4d.id ids;
 assert full.pins.etcher.previousName == "balenaEtcher";
 assert full.pins.drive.pkg == "GoogleDrive.pkg";
+assert !invalidChannel.success;
+assert full.pins.unity-editor == (import ./vendor-pins.nix).unity-editor;
+assert full.pins.unity-editor.version == "6000.7.1f1";
+assert editor.version == "7000.0.0b2" && editor.revision == "60b2a45256de";
+assert editor.build == editor.version && editor.shortVersion == "Unity version ${editor.version}";
+assert editor.name == "Unity/Hub/Editor/${editor.version}/Unity";
+assert editor.standaloneName == "Unity/Unity-${editor.version}/Unity";
+assert editor.choiceId == "${editor.id}-${editor.version}" && editor.receipt == full.pins.unity-editor.receipt;
+assert editor.url == "https://download.unity3d.com/download_unity/${editor.revision}/MacEditorInstallerArm64/Unity-${editor.version}.pkg";
+assert editor.pkg == "Unity-${editor.version}.pkg" && editor.format == "pkg";
+assert beta.installers.unity-editor.outPath != full.installers.unity-editor.outPath;
+assert removeAttrs beta.pins [ "unity-editor" ] == removeAttrs full.pins [ "unity-editor" ];
 assert full.pins.unity-editor.format == "pkg";
 assert full.pins.unity-editor.pkg == "Unity-${full.pins.unity-editor.version}.pkg";
 assert full.pins.unity-editor.build == full.pins.unity-editor.version;

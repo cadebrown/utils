@@ -43,6 +43,11 @@ rejected 1 installer fl-studio "$temp/example.zip"
 printf 'invalid package' > "$temp/Install FL Studio.pkg"
 rejected 1 installer fl-studio "$temp/Install FL Studio.pkg"
 rejected 1 choices fl-studio "$temp/Install FL Studio.pkg"
+# Refuse to trust a package by filename alone, on either channel.
+pkg=$("$tool" json | jq -er '."unity-editor".pkg')
+cp "$temp/example.zip" "$temp/$pkg"
+rejected 1 installer unity-editor "$temp/$pkg"
+rejected 1 verify unity-editor "$temp/$pkg"
 rejected 1 choices unity-editor "$temp/Install FL Studio.pkg"
 
 # Exercise inventory failures against an isolated manifest. The production

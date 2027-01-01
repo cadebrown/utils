@@ -28,7 +28,7 @@ let
       "Check the session's trusted directories and allowed tools. Pass relevant project constraints to subagents.";
     ${vscodeGuide} = guide "Copilot in VS Code"
       "Check the active workspace, agent and tool selection. Respect workspace trust and any narrower folder instructions.";
-    ${cursorGuide} = guide "Cursor"
+    ${cursorGuide} = guide "Grok Build editor"
       "Check which workspace and execution host are active. Hosted agents may have different rules and servers.";
   };
 
@@ -194,7 +194,7 @@ let
       target = ".grok/config.toml";
       preview = "grok-mcp.toml";
       render = grok;
-      limitations = "For the terminal client. Check Cursor compatibility imports before adding duplicate servers.";
+      limitations = "For the terminal client. Check .cursor compatibility imports before adding duplicate servers.";
     };
   };
   clients = mapAttrs (_: r: r.client) routes // {
