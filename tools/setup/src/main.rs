@@ -16,6 +16,7 @@ mod review;
 mod services;
 mod settings;
 mod state;
+mod statements;
 mod statusline;
 mod tools;
 mod tools_settings;
@@ -43,6 +44,10 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Browse provider workflows, selected access and authentication routes
+    Accounts(integrations::accounts::Accounts),
+    /// Review a private transaction CSV locally without modifying accounts
+    Statements(statements::Statements),
     /// Act as a GitHub App on one selected repository
     Github(github::Github),
     /// Inspect or manage selected machine services and infrastructure
@@ -231,6 +236,8 @@ fn machine_checks(s: &Status, mut out: impl io::Write) -> io::Result<bool> {
 
 fn run(command: Command) -> io::Result<bool> {
     match command {
+        Command::Accounts(args) => return integrations::accounts::run(args),
+        Command::Statements(args) => return statements::run(args),
         Command::Github(args) => github::run(args).map_err(io::Error::other)?,
         Command::Services(args) => services::run(args).map_err(io::Error::other)?,
         Command::Status { json, repo } => {

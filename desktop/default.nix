@@ -8,6 +8,7 @@
 , rexFontPointSize ? null
 , claudeDesktop ? false
 , inspectFinderSidebar ? false
+, unityChannel ? "stable"
 , macos ? {}
 , linuxOptions ? {}
 , workstation ? false
@@ -61,7 +62,7 @@ assert !workstation || interactiveShell != null;
         (import ../development/groups/studio/peekaboo.nix { inherit pkgs; })
         (import ../development/groups/studio/nsight-systems.nix { inherit pkgs; })
       ] ++ lib.optionals (pkgs.stdenv.hostPlatform.system == "aarch64-darwin")
-        (import ./macos/managed-apps/portfolio.nix { inherit pkgs; }).packages)
+        (import ./macos/managed-apps/portfolio.nix { inherit pkgs unityChannel; }).packages)
     ++ (if workstation then complete.packages else lib.optionals linux basic);
   files = {
     ".config/setup/keys.json" = keymap.guide;

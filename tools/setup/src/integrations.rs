@@ -14,6 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub mod accounts;
 mod claude;
 mod clients;
 mod google;
@@ -245,6 +246,9 @@ const PROVIDERS: &[Provider] = &[
 ];
 
 const API_KEYS: &[(&str, &str, &str)] = &[
+    ("openrouter", "OpenRouter", "OPENROUTER_API_KEY"),
+    ("baseten", "Baseten", "BASETEN_API_KEY"),
+    ("runway", "Runway", "RUNWAYML_API_SECRET"),
     ("context7", "Context7", "CONTEXT7_API_KEY"),
     ("exa", "Exa", "EXA_API_KEY"),
     ("firecrawl", "Firecrawl", "FIRECRAWL_API_KEY"),
@@ -257,6 +261,7 @@ const API_KEYS: &[(&str, &str, &str)] = &[
     ("openai", "OpenAI API", "OPENAI_API_KEY"),
     ("anthropic", "Anthropic API", "ANTHROPIC_API_KEY"),
     ("cloudflare-api", "Cloudflare API", "CLOUDFLARE_API_TOKEN"),
+    ("gitlab-api", "GitLab API", "GITLAB_TOKEN"),
     ("huggingface-api", "Hugging Face API", "HF_TOKEN"),
 ];
 

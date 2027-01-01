@@ -47,18 +47,7 @@
     cliId = "unity-darwin-arm64";
     cliHash = "d03879e4bd7ed934743bf6819c23062e8a7dfab5d4a62c373af3a395db4cb487";
   };
-  unity-editor = {
-    name = "Unity/Hub/Editor/6000.7.1f1/Unity"; id = "com.unity3d.UnityEditor5.x"; team = "9QW8UQUTAA";
-    version = "6000.7.1f1"; build = "6000.7.1f1"; format = "pkg";
-    shortVersion = "Unity version 6000.7.1f1";
-    standaloneName = "Unity/Unity-6000.7.1f1/Unity";
-    # The distribution choice is versioned. The payload receipt is not.
-    receipt = { id = "com.unity3d.UnityEditor5.x"; version = "0"; role = "alternative"; };
-    choiceId = "com.unity3d.UnityEditor5.x-6000.7.1f1";
-    pkg = "Unity-6000.7.1f1.pkg";
-    url = "https://download.unity3d.com/download_unity/d6f3d73be958/MacEditorInstallerArm64/Unity-6000.7.1f1.pkg";
-    sha256 = "cb0572faf244ae2151fbe31b4783b618a31b0baa1a66baff0e523abf70632ba4";
-  };
+  unity-editor = (import ./unity-editors.nix).stable;
   steam = {
     name = "Steam"; id = "com.valvesoftware.steam"; team = "MXGJJ98X76";
     version = "6.0"; format = "dmg";

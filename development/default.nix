@@ -11,6 +11,7 @@
     components = [ "rust-src" "miri" "llvm-tools-preview" "rustc-codegen-cranelift-preview" ];
   },
   cacheNativeBuilds ? true,
+  excludedServers ? [],
   enable ? [
     "python"
     "rust"
@@ -102,6 +103,18 @@ let
       (nodejs_26 // { workstationReference = nodejs-slim_26; })
       pnpm typescript typescript-language-server
       vitejs wrangler biome
+      (pkgs.runCommand "workerd-from-wrangler" {
+        meta = {
+          mainProgram = "workerd";
+          description = "The exact local Workers runtime shipped with Wrangler";
+          homepage = "https://github.com/cloudflare/workerd";
+        };
+      } ''
+        runtime=${pkgs.wrangler}/lib/node_modules/workerd/bin/workerd
+        test -x "$runtime"
+        mkdir -p "$out/bin"
+        ln -s "$runtime" "$out/bin/workerd"
+      '')
     ];
     native = with pkgs; [
       cmake ninja meson pkg-config compilerCache neocmakelsp cppcheck asm-lsp
@@ -183,7 +196,7 @@ assert lib.assertMsg (lib.all (name: builtins.hasAttr name groups) enable)
 {
   inherit groups files enable;
   inherit guides;
-  servers = if selected "serviceTools" then additions.serviceTools.servers else {};
+  servers = if selected "serviceTools" then removeAttrs additions.serviceTools.servers excludedServers else {};
 
   pythonLibraries = if selected "python" then pythonEnv.names else [];
   packages = lib.concatMap (name: groups.${name}) (lib.unique enable);

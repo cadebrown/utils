@@ -2,6 +2,7 @@
   pkgs,
   skillRoots ? [ ".agents" ],
   withEditors ? true,
+  unityChannel ? "stable",
   withReaper ? false,
   withSpotify ? false,
   withTeXLive ? false,
@@ -52,6 +53,8 @@ in
     ocrmypdf
   ]
   ++ lib.optional withTeXLive texliveFull
+  ++ lib.optional (withEditors && platform.system == "aarch64-darwin")
+    (pkgs.callPackage ./studio { inherit unityChannel; })
   ++ lib.optionals withEditors ([ editors.audacity editors.inkscape ]
     ++ lib.optional (lib.meta.availableOn platform blenderPackage) blenderPackage
     ++ lib.optionals platform.isLinux [ kdePackages.kdenlive gimp krita ])

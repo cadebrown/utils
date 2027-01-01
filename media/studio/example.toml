@@ -1,0 +1,12 @@
+# Copy outside the checkout and replace the example IDs with the reported
+# bundle IDs and format(s) used by a specific project. Versions are optional.
+folders = ["Projects/Templates", "Projects/Backup", "Presets/Plugin database"]
+
+[[plugins]]
+format = "VST3"
+id = "org.example.synth"
+version = "1.2.3"
+
+[[plugins]]
+format = "AU"
+id = "org.example.delay"

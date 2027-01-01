@@ -95,7 +95,8 @@
     ]
   },
   "cursor": {
-    "command": "cursor",
+    "command": "grok-build",
+    "alternatives": ["cursor"],
     "config": ".config/Cursor/User/settings.json",
     "alternateConfigs": ["Library/Application Support/Cursor/User/settings.json"],
     "mcpConfig": ".cursor/mcp.json",

@@ -601,12 +601,42 @@ fn observe(home: &Path, dirs: &[PathBuf], client: Client, show: bool) -> Observa
 }
 
 impl Observation {
-    fn ok(&self) -> bool {
+    // A single agent link can legitimately belong to either terminal.
+    // Keep the raw identity comparison in JSON for callers auditing PATH.
+    fn shared_owner(&self, alias: &str, rows: &BTreeMap<String, Self>) -> Option<&'static str> {
+        if alias != "agent" || !self.shadowed.is_empty() {
+            return None;
+        }
+        let (peer, program) = match self.command.as_str() {
+            "cursor-agent" => ("grok-build", "grok"),
+            "grok" => ("cursor-cli", "cursor-agent"),
+            _ => return None,
+        };
+        let other = rows.get(peer)?;
+        (other.command == program
+            && other.shadowed.is_empty()
+            && other.aliases.get(alias) == Some(&"same"))
+        .then_some(program)
+    }
+
+    fn ok(&self, rows: &BTreeMap<String, Self>) -> bool {
         self.config != "unreadable"
             && self.mcp_config != "unreadable"
             && self.plugins.errors.is_empty()
             && self.shadowed.is_empty()
-            && !self.aliases.values().any(|v| *v == "different")
+            && self.aliases.iter().all(|(alias, status)| {
+                *status != "different" || self.shared_owner(alias, rows).is_some()
+            })
+    }
+}
+
+// Keep stable identifiers for saved settings, plugin policies and JSON clients.
+pub(crate) fn client_label(id: &str) -> &str {
+    match id {
+        "cursor" => "Grok Build editor",
+        "cursor-cli" => "Grok Build legacy CLI",
+        "grok-build" => "Grok Build terminal",
+        other => other,
     }
 }
 
@@ -614,7 +644,7 @@ fn print_report(rows: &BTreeMap<String, Observation>) -> io::Result<()> {
     let mut out = io::stdout().lock();
     writeln!(
         out,
-        "{:<17} {:<15} {:<10} {:<11} {:<11} PLUGINS",
+        "{:<21} {:<15} {:<10} {:<11} {:<11} PLUGINS",
         "HARNESS", "COMMAND", "ON PATH", "CONFIG", "MCP FILE"
     )?;
     for (name, row) in rows {
@@ -626,14 +656,19 @@ fn print_report(rows: &BTreeMap<String, Observation>) -> io::Result<()> {
         };
         writeln!(
             out,
-            "{name:<17} {:<15} {:<10} {:<11} {:<11} {status}",
+            "{:<21} {:<15} {:<10} {:<11} {:<11} {status}",
+            client_label(name),
             row.command,
             if row.command_present { "yes" } else { "no" },
             row.config,
             row.mcp_config
         )?;
         for (alias, target) in &row.aliases {
-            if *target != "absent" {
+            if *target == "different"
+                && let Some(owner) = row.shared_owner(alias, rows)
+            {
+                writeln!(out, "  shared {alias} · owned by {owner}")?;
+            } else if *target != "absent" {
                 writeln!(out, "  alias {alias} · {target} executable")?;
             }
         }
@@ -696,5 +731,68 @@ pub fn run(
     } else {
         print_report(&rows)?;
     }
-    Ok(rows.values().all(Observation::ok))
+    Ok(rows.values().all(|row| row.ok(&rows)))
+}
+
+#[cfg(test)]
+mod editor_tests {
+    use super::*;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    #[test]
+    fn grok_build_editor_keeps_its_profile_and_accepts_the_old_command() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().canonicalize().unwrap();
+        let bin = home.join("bin");
+        fs::create_dir(&bin).unwrap();
+        fs::create_dir(home.join(".cursor")).unwrap();
+        fs::write(home.join(".cursor/mcp.json"), "{}").unwrap();
+        let inspect = |id: &str| {
+            let client = registry(REGISTRY).unwrap().remove(id).unwrap();
+            observe(&home, std::slice::from_ref(&bin), client, false)
+        };
+        let launcher = bin.join("cursor");
+        fs::write(&launcher, "#!/bin/sh\nexit 1\n").unwrap();
+        fs::set_permissions(&launcher, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(inspect("cursor").command, "cursor");
+        symlink("cursor", bin.join("grok-build")).unwrap();
+        let editor = inspect("cursor");
+        assert_eq!(editor.command, "grok-build");
+        assert_eq!(editor.aliases["cursor"], "same");
+        assert_eq!(editor.mcp_config, "present");
+        assert!(editor.ok(&BTreeMap::new()));
+        assert!(!inspect("grok-build").command_present);
+        assert!(!inspect("cursor-cli").command_present);
+        assert_ne!(client_label("cursor"), client_label("grok-build"));
+        assert!(client_label("cursor-cli").contains("legacy"));
+    }
+
+    #[test]
+    fn shared_agent_must_resolve_to_one_real_terminal_owner() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().canonicalize().unwrap();
+        for name in ["cursor-agent", "grok", "unknown"] {
+            let path = home.join(name);
+            fs::write(&path, "#!/bin/sh\nexit 1\n").unwrap();
+            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        for owner in ["cursor-agent", "grok", "unknown"] {
+            let link = home.join("agent");
+            symlink(owner, &link).unwrap();
+            let rows: BTreeMap<_, _> = registry(REGISTRY)
+                .unwrap()
+                .into_iter()
+                .filter(|(name, _)| matches!(name.as_str(), "cursor-cli" | "grok-build"))
+                .map(|(name, client)| {
+                    (
+                        name,
+                        observe(&home, std::slice::from_ref(&home), client, false),
+                    )
+                })
+                .collect();
+            assert_eq!(rows.len(), 2);
+            assert_eq!(rows.values().all(|row| row.ok(&rows)), owner != "unknown");
+            fs::remove_file(link).unwrap();
+        }
+    }
 }

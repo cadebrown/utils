@@ -23,5 +23,15 @@ in pkgs.runCommand "check-editor-command-owners" {} ''
   '') clients}
   test "${commands}/bin/agent" -ef "${commands}/bin/grok"
   test "${withOtherOwner}/bin/agent" -ef "${alternative}/bin/agent"
+  test "${commands}/bin/grok-build" -ef "${commands}/bin/cursor"
+  test ! "${commands}/bin/grok-build" -ef "${commands}/bin/grok"
+  ${lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
+    test "${commands}/bin/grok-build" -ef "${builtins.head clients}/Applications/Grok Build.app/Contents/Resources/app/bin/grok-build"
+    test ! -e "${builtins.head clients}/Applications/Cursor.app"
+  ''}
+  ${lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+    grep -Fx 'Name=Grok Build' "${builtins.head clients}/share/applications/cursor.desktop"
+    grep -Fx 'Exec=grok-build %F' "${builtins.head clients}/share/applications/cursor.desktop"
+  ''}
   touch "$out"
 ''
