@@ -198,7 +198,6 @@ let
     };
   };
   clients = mapAttrs (_: r: r.client) routes // {
-    cursor-cli = routes.cursor.client;
     antigravity-cli = routes.antigravity.client;
   };
 in

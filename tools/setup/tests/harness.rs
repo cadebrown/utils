@@ -53,7 +53,7 @@ fn no_installation_or_account_required() {
     let empty = tempfile::tempdir().unwrap();
     let home = empty.path();
     let rows = report(home, "doctor", 0);
-    assert_eq!(rows.as_object().unwrap().len(), 15);
+    assert_eq!(rows.as_object().unwrap().len(), 14);
     for (name, row) in rows.as_object().unwrap() {
         assert_eq!(row["commandPresent"], false);
         assert_eq!(row["config"], "absent");
@@ -91,8 +91,7 @@ fn aliases_use_file_identity_and_never_execute_clients() {
     symlink("../bin/grok", home.join("also bin/agent")).unwrap();
     let rows = report(home, "doctor", 1);
     assert_eq!(rows["claude-code"]["commandPresent"], false);
-    assert_eq!(rows["cursor-cli"]["commandPresent"], true);
-    assert_eq!(rows["cursor-cli"]["aliases"]["agent"], "same");
+    assert!(rows.get("cursor-cli").is_none());
     assert_eq!(rows["grok-build"]["aliases"]["agent"], "different");
     assert_eq!(rows["grok-build"]["shadowed"], json!(["agent"]));
     let text = run(home, "doctor", &[], 1);
@@ -154,7 +153,7 @@ fn preferences_are_distinct_from_files_and_doctor_omits_ids() {
     );
     assert_eq!(rows["vscode"]["config"], "absent");
     assert_eq!(rows["cursor"]["config"], "present");
-    assert_eq!(rows["cursor-cli"]["mcpConfig"], "present");
+    assert_eq!(rows["cursor"]["mcpConfig"], "present");
     let text = run(home, "plugins", &[], 0);
     assert!(text.contains("disabled in settings"));
     assert_eq!(
@@ -212,7 +211,6 @@ fn packages_and_discovery_are_bounded_to_public_identifiers() {
         "kimi",
         "grok-build",
         "cursor",
-        "cursor-cli",
         "zed",
         "copilot",
     ] {

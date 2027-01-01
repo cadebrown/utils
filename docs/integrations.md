@@ -98,7 +98,11 @@ Direct MCP sign-in requires an enabled, recognized endpoint that explicitly repo
 
 Setup never adds a server that cannot sign in, such as a Workspace endpoint without a registered client. A local entry would [hide the claude.ai connector](https://code.claude.com/docs/en/mcp#use-mcp-servers-from-claude-ai) at the same URL.
 
-Use `setup login --plan --all` to discover `harness-` IDs. For example, `setup auth verify harness-cursor-cli` checks the terminal client. Its editor has a separate profile. Some clients support native login but cannot report a verifiable session. Review the client's account, provider and selected model. No model request is needed to open the dashboard.
+Use `setup login --plan --all` to discover `harness-` IDs. For Grok Build v2, run `setup auth verify harness-grok-build` to check the terminal. The CLI checks the explicit account banner from `grok models`. An empty home on 2.0.31 reported a successful process exit even while signed out. Ambiguous output remains unverified. Run `setup login harness-grok-build` for sign-in. An SSH session selects the native device-code flow.
+
+The Grok Build editor keeps the `harness-cursor` identifier, its own account and its existing `.cursor` files. The retired `harness-cursor-cli` no longer appears in the login queue. Existing settings and account data stay on disk.
+
+Some clients support native login but cannot report a verifiable session. Review the client's account, provider and selected model. No model request is needed to open the dashboard.
 
 ## Secrets and automation
 

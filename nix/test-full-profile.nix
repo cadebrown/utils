@@ -21,8 +21,8 @@ let
   bindings = p.packageSettingsManifest.packages;
   vscode = builtins.fromJSON (builtins.unsafeDiscardStringContext
     p.files.".config/setup/templates/vscode-settings.json");
-  expectedCursor = (import ../harnesses/packages/editor-clis.nix { inherit pkgs; }).cursor-cli;
-  cursor = builtins.filter (package: pkgs.lib.getName package == "cursor-cli") p.packages;
+  expectedGrok = (import ../harnesses/packages/editor-clis.nix { inherit pkgs; }).grok-build;
+  grok = builtins.filter (package: pkgs.lib.getName package == "grok-build") p.packages;
   spark = { SUEnableAutomaticChecks = false; SUAutomaticallyUpdate = false; };
   mac = pkgs.stdenv.hostPlatform.isDarwin;
   prefs = if mac then builtins.fromJSON (builtins.unsafeDiscardStringContext
@@ -31,10 +31,11 @@ let
 in
 # The full package graph must contain exactly one provider at the reviewed
 # revision. A standalone harness test missed an older provider in agents.
-assert builtins.map (pkg: pkg.outPath) cursor == [ expectedCursor.outPath ];
-assert p.inventory.versions.cursor-cli == expectedCursor.version;
-assert pkgs.lib.versionAtLeast p.inventory.versions.cursor-cli "0-unstable-2026-12-29";
-assert bindings.cursor-cli.groups == [ "harnesses" ];
+assert builtins.map (pkg: pkg.outPath) grok == [ expectedGrok.outPath ];
+assert p.inventory.versions.grok-build == expectedGrok.version;
+assert !(p.inventory.versions ? cursor-cli);
+assert pkgs.lib.versionAtLeast p.inventory.versions.grok-build "2.0.31";
+assert bindings.grok-build.groups == [ "harnesses" ];
 assert !mac || (prefs.NSGlobalDomain._HIHideMenuBar == false && prefs.NSGlobalDomain.AppleMenuBarVisibleInFullscreen);
 assert (bindings ? thaw) == mac;
 assert !mac || prefs."com.stonerl.Thaw" == spark;
@@ -61,4 +62,4 @@ assert p.inventory.versions ? lean-workstation;
 assert p.inventory.versions ? native-libs;
 assert (bindings ? macprof) == pkgs.stdenv.hostPlatform.isDarwin;
 assert !(p.sessionVariables ? SETUP_DELEGATE_AUTONOMOUS);
-{ inherit system; packages = builtins.length p.inventory.tools; cursorCli = p.inventory.versions.cursor-cli; }
+{ inherit system; packages = builtins.length p.inventory.tools; grokCli = p.inventory.versions.grok-build; }

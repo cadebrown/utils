@@ -15,16 +15,6 @@
     "pluginFile": ".claude/settings.json",
     "pluginFormat": "claude-enabled"
   },
-  "cursor-cli": {
-    "command": "cursor-agent",
-    "aliases": ["agent"],
-    "config": ".cursor/cli-config.json",
-    "mcpConfig": ".cursor/mcp.json",
-    "plugins": "local agent plugins",
-    "install": "Nix package: cursor-cli",
-    "pluginFile": ".cursor/plugins/local",
-    "pluginFormat": "local-manifests"
-  },
   "opencode": {
     "command": "opencode",
     "config": ".config/opencode/opencode.json",

@@ -13,13 +13,12 @@ enum Client {
     OpenCode,
     Pi,
     Gemini,
-    /// Legacy Grok Build agent (cursor-agent)
-    Cursor,
     Kimi,
     Copilot,
     Antigravity,
     Devin,
-    /// Grok Build terminal (grok)
+    /// Grok Build v2 terminal (also accepts agent)
+    #[value(alias = "agent")]
     Grok,
 }
 
@@ -60,7 +59,6 @@ pub fn run(opts: Options) -> io::Result<bool> {
         Client::OpenCode => ("opencode", vec!["run", "--format", "json"]),
         Client::Pi => ("pi", vec!["--print"]),
         Client::Gemini => ("gemini", vec![]),
-        Client::Cursor => ("cursor-agent", vec!["--print"]),
         Client::Kimi => ("kimi", vec!["--prompt", "--stdin"]),
         Client::Copilot => ("copilot", vec![]),
         Client::Antigravity => (

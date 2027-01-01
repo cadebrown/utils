@@ -35,7 +35,8 @@ let
 in
 assert import ../harnesses/packages/test.nix { inherit pkgs; };
 assert names catalog.languages == [ "lean" "ruff" "ty" ];
-assert builtins.length (names catalog.clients) == 15;
+assert names catalog.clients == names (builtins.fromJSON (builtins.readFile ../harnesses/registry.json));
+assert catalog.clients ? grok-build && catalog.clients ? cursor && !(catalog.clients ? cursor-cli);
 assert builtins.length (names catalog.roles) == 12;
 assert names catalog.servers == names codex.mcp_servers;
 assert codex.mcp_servers.playwright.args == [ "--headless" "--isolated" ];

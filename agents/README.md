@@ -18,7 +18,7 @@ nix eval --impure --json --expr '
 ' | jq -r '.[".codex/AGENTS.md"], .[".config/agents/environment.md"]'
 ```
 
-For integration, pass the consumer’s Nixpkgs set as `pkgs`. The result has a list of derivations in `packages` and a map from home-relative paths to text in `files`. The default package list is `[ "codex" "opencode" "pi-coding-agent" ]`. Replace `packageNames` to select a different set or supply `[]` to use existing installations. The optional `claude-code` and `cursor-cli` packages require an appropriate platform and an explicit unfree package policy in the consumer. Package selection is independent of file generation. A consumer can select a subset of the paths.
+For integration, pass the consumer’s Nixpkgs set as `pkgs`. The result has a list of derivations in `packages` and a map from home-relative paths to text in `files`. The default package list is `[ "codex" "opencode" "pi-coding-agent" ]`. Replace `packageNames` to select a different set or supply `[]` to use existing installations. The optional `claude-code` and `grok-build` packages require an appropriate platform and an explicit unfree package policy in the consumer. Package selection is independent of file generation. A consumer can select a subset of the paths.
 
 - Leave `trusted` at its default of `false` to require a specific commit request. Set it to `true` to allow a focused local commit after an authorized implementation passes its checks, subject to project rules. The guidance still requires explicit authorization for pushes, external writes, activation and destructive changes. The switch does not change a client’s approval mode or sandbox.
 - Pass `tools` as a list of public package identifiers. The module sorts and deduplicates it in `~/.config/agents/environment.md`. Supply no secrets or private inventory. Generated content can enter the Nix store and the model’s context.
@@ -99,7 +99,7 @@ Review a diff of every destination, including symlinks and existing role names. 
 
 Run `python3 agents/test.py` with Python 3.11+ and Nix. The test checks both trust policies, valid and rejected inputs, repeatable output, all expected paths and role formats. The optional `--clients` probe uses a disposable home and the installed executables. It inspects discovery without submitting a model task.
 
-Run the discovery probe with installed Codex CLI, Claude Code, OpenCode 1 and Pi in a disposable home. It checks Codex prompt assembly, Claude’s initialization catalog, recognition of both MCP transports in both clients, OpenCode’s reviewer permissions and skills, and Pi’s skill commands. See the separate route tests for Cursor CLI and OpenCode. OpenCode 2 has structural checks only. The MCP probes use a synthetic command and a loopback address. They check parsing and discovery only. No test establishes end-to-end role performance, server connectivity, online authentication or policy enforcement.
+Run the discovery probe with installed Codex CLI, Claude Code, OpenCode 1 and Pi in a disposable home. It checks Codex prompt assembly, Claude’s initialization catalog, recognition of both MCP transports in both clients, OpenCode’s reviewer permissions and skills, and Pi’s skill commands. The separate route tests cover structurally valid Grok settings and OpenCode. OpenCode 2 has structural checks only. The MCP probes use a synthetic command and a loopback address. They check parsing and discovery only. No test establishes end-to-end role performance, server connectivity, online authentication or policy enforcement.
 
 ## Updating mutable preferences
 

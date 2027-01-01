@@ -92,7 +92,6 @@ in {
   claude-code = files [ ".claude/CLAUDE.md" ] // agent [ "claude.json" "claude-mcp.json" "claude-hooks.json" ]
     // variable "DISABLE_AUTOUPDATER" // auth;
   claude-desktop = templates [ "claude-desktop-settings.json" ] // auth;
-  cursor-cli = agent [ "cursor-cli-settings.json" "cursor-mcp.json" ];
   antigravity-cli = files [ ".gemini/GEMINI.md" ] // agent [ "antigravity-cli-settings.json" "antigravity-mcp.json" ]
     // variable "AGY_CLI_DISABLE_AUTO_UPDATE";
   gemini-cli = files [ ".gemini/GEMINI.md" ] // agent [ "gemini-settings.json" "gemini-mcp.json" ]

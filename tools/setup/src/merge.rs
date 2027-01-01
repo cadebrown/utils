@@ -136,7 +136,6 @@ pub(crate) enum Agent {
     Kimi,
     KimiTui,
     Copilot,
-    Cursor,
     Antigravity,
     Grok,
     OpenCode,
@@ -180,7 +179,6 @@ impl Agent {
             Self::Kimi => "kimi-settings.toml",
             Self::KimiTui => "kimi-tui-settings.toml",
             Self::Copilot => "copilot-settings.json",
-            Self::Cursor => "cursor-cli-settings.json",
             Self::Antigravity => "antigravity-cli-settings.json",
             Self::Grok => "grok-settings.toml",
             Self::OpenCode => "opencode-settings.json",
@@ -198,7 +196,6 @@ impl Agent {
             Self::Kimi => ".kimi-code/config.toml",
             Self::KimiTui => ".kimi-code/tui.toml",
             Self::Copilot => ".copilot/settings.json",
-            Self::Cursor => ".cursor/cli-config.json",
             Self::Antigravity => ".gemini/antigravity-cli/settings.json",
             Self::Grok => ".grok/config.toml",
             Self::OpenCode => ".config/opencode/opencode.json",
@@ -217,7 +214,6 @@ impl Agent {
             | Self::Pi
             | Self::Gemini
             | Self::Copilot
-            | Self::Cursor
             | Self::Antigravity
             | Self::OpenCode => serde_json::from_str::<Json>(text)
                 .ok()
@@ -244,7 +240,6 @@ impl Agent {
             | Self::Pi
             | Self::Gemini
             | Self::Copilot
-            | Self::Cursor
             | Self::Antigravity
             | Self::OpenCode => {
                 let mut doc: Json = serde_json::from_str(live).map_err(|_| invalid())?;
@@ -546,7 +541,6 @@ fn execute(
         Agent::Kimi,
         Agent::KimiTui,
         Agent::Copilot,
-        Agent::Cursor,
         Agent::Antigravity,
         Agent::Grok,
         Agent::OpenCode,
@@ -798,6 +792,31 @@ mod tests {
     }
 
     #[test]
+    fn stale_legacy_template_cannot_rewrite_the_retired_cli_file() {
+        let tmp = TempDir::new().unwrap();
+        let h = tmp.path();
+        let old = ".cursor/cli-config.json";
+        write(h, old, r#"{"user":"untouched"}"#);
+        write(
+            h,
+            ".config/setup/desired/cursor-cli-settings.json",
+            r#"{"user":"replacement"}"#,
+        );
+        write(
+            h,
+            ".config/setup/desired/grok-settings.toml",
+            "[cli]\nauto_update = false\n",
+        );
+        let report = attempt(h, true, true);
+        assert!(!report.contains("cursor-cli"));
+        assert_eq!(
+            fs::read_to_string(h.join(old)).unwrap(),
+            r#"{"user":"untouched"}"#
+        );
+        assert!(h.join(".grok/config.toml").is_file());
+    }
+
+    #[test]
     fn additional_clients_merge_repeat_drift_and_block_conflicts() {
         let tmp = TempDir::new().unwrap();
         let home = tmp.path();
@@ -819,11 +838,6 @@ mod tests {
                 r#"{"local":true}"#,
             ),
             (
-                Agent::Cursor,
-                r#"{"approvalMode":"unrestricted"}"#,
-                r#"{"local":true}"#,
-            ),
-            (
                 Agent::Antigravity,
                 r#"{"toolPermission":"always-proceed"}"#,
                 r#"{"local":true}"#,
@@ -839,7 +853,6 @@ mod tests {
             ".kimi-code/config.toml",
             ".kimi-code/tui.toml",
             ".copilot/settings.json",
-            ".cursor/cli-config.json",
             ".gemini/antigravity-cli/settings.json",
             ".grok/config.toml",
         ];
