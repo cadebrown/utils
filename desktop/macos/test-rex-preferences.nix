@@ -4,9 +4,13 @@ let
   layout = (import ./rex-preferences.nix {
     pkgs = {}; theme = {}; layoutOnly = true;
   }).domains."com.superlogical.rex";
+  withSize = fontPointSize: (import ./rex-preferences.nix {
+    pkgs = {}; theme.mono = "Example Mono"; inherit fontPointSize;
+  }).domains."com.superlogical.rex";
 in
 assert profile.files == {};
 assert layout == {
+  "Workspace.terminalFontPointSize" = 28.0;
   "Workspace.tabStyle" = "vertical";
   "Workspace.sidebarPosition" = "left";
   "Workspace.toolbarBehavior" = "alwaysShow";
@@ -23,7 +27,11 @@ assert !(layout ? "rex.client.remoteControl");
 assert prefs."rex.client.remoteControl";
 assert builtins.attrNames profile.domains == [ "com.superlogical.rex" ];
 assert prefs."Workspace.terminalFontName" == "Example Mono";
-assert prefs."Workspace.terminalFontPointSize" == 14.0;
+assert prefs."Workspace.terminalFontPointSize" == 28.0;
+assert (withSize 16)."Workspace.terminalFontPointSize" == 16.0;
+assert (withSize 15.5)."Workspace.terminalFontPointSize" == 15.5;
+assert !(builtins.tryEval (withSize 0)).success;
+assert !(builtins.tryEval (withSize "large")).success;
 assert prefs."Workspace.terminalOptionKeyBehavior" == "leftActsAsAlt";
 assert prefs."Workspace.playsProgramActivitySounds" == false;
 assert prefs."Workspace.quickTerminalDisplay" == "withActiveWindow";

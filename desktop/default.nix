@@ -5,6 +5,7 @@
 , finderList ? null
 , releaseShortcuts ? []
 , nativeRex ? false
+, rexFontPointSize ? null
 , claudeDesktop ? false
 , inspectFinderSidebar ? false
 , macos ? {}
@@ -91,6 +92,7 @@ assert !workstation || interactiveShell != null;
       inherit pkgs;
       theme = style;
       layoutOnly = !nativeRex;
+      fontPointSize = rexFontPointSize;
     }).domains;
   in if linux then base else lib.recursiveUpdate (lib.recursiveUpdate base apps.darwinDefaults)
     { CustomUserPreferences = selected; };

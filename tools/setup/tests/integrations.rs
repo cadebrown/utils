@@ -137,7 +137,7 @@ fn provider_responses_and_mcp_configuration_are_distinct() {
     );
     f.fake(
         "codex",
-        "if test \"$1\" = mcp; then printf '{\"enabled\":true}'; else exit 0; fi",
+        "if test \"$1\" = mcp; then printf '[{\"name\":\"example\",\"enabled\":true}]'; else exit 0; fi",
     );
     f.fake("claude", "printf '{\"loggedIn\":true}'");
     f.fake("tailscale", "printf '{\"BackendState\":\"Running\"}'");
@@ -207,4 +207,112 @@ fn auth_run_scopes_reference_and_masks_other_selected_environment() {
             .status
             .success()
     );
+}
+
+#[test]
+fn no_implicit_login_or_unearned_green_checks() {
+    let f = Fixture::new(
+        json!({"schema":1,"integrations":["github","1password","google","google-cloud","gitlab","huggingface"]}),
+    );
+    f.fake("gh", "exit 1");
+    f.fake("op", r#"printf '%s' '{"user_type":null}'"#);
+    f.fake(
+        "gwscli",
+        r#"printf '%s' '{"files":[],"error":"private failure"}'"#,
+    );
+    f.fake("gcloud", "echo user");
+    f.fake("glab", "printf '%s' '{}'");
+    f.fake("hf", "printf '%s' '{}'");
+    let out = f.run(&["auth", "verify", "--json"]);
+    assert!(!out.status.success());
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("private failure"));
+    let payload = rows(&out);
+    assert!(
+        payload
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["check"] != "passed")
+    );
+    assert_eq!(payload[3]["auth"], "active profile");
+    assert!(!f.calls().contains(" login"));
+    let previous = f.calls();
+    for args in [
+        &["auth", "verify", "github", "invalid"][..],
+        &["auth", "refresh", "github", "gitlab"],
+        &["auth", "tui"],
+        &["login", "--tui"],
+        &["login", "--force"],
+        &["login", "--auto", "--force", "github"],
+    ] {
+        assert!(!f.run(args).status.success(), "{args:?}");
+    }
+    assert_eq!(previous, f.calls());
+}
+
+#[test]
+fn closed_vault_suppresses_prompts_and_regular_verification_skips_references() {
+    let f = Fixture::new(json!({"schema":1,"integrations":["1password"],
+        "references":{"exa":"op://Sample/Example/field","context7":"op://Sample/Reference/field"}}));
+    f.fake("op", "if test \"$1\" = whoami; then exit 1; fi; exit 0");
+    let out = f.run(&["auth", "verify", "--vault", "--json"]);
+    assert!(!out.status.success());
+    let states = rows(&out);
+    assert_eq!(states.as_array().unwrap().len(), 2);
+    assert!(
+        states
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["check"] == "blocked")
+    );
+    assert_eq!(f.calls().lines().count(), 1);
+    assert!(!f.calls().contains("op run"));
+    f.fake(
+        "op",
+        r#"if test "$1" = whoami; then echo '{"account_uuid":"example"}'; else exit 1; fi"#,
+    );
+    let nonvault = f.run(&["auth", "verify", "--json"]);
+    assert!(nonvault.status.success());
+    assert_eq!(rows(&nonvault)[1]["check"], "untested");
+    assert!(!f.calls().contains("op run"));
+    assert!(f.run(&["login", "--all", "--plan"]).status.success());
+    assert!(!f.calls().contains("op://"));
+}
+
+#[test]
+fn verify_batch_uses_one_mcp_probe_and_never_treats_oauth_as_endpoint_health() {
+    let f = Fixture::new(json!({"schema":1,"integrations":[],"mcp":["example","other"]}));
+    f.fake("codex", r#"printf '%s' '[{"name":"example","enabled":false},{"name":"other","enabled":true,"auth_status":"o_auth","transport":{"type":"streamable_http","url":"https://example.invalid"}}]'"#);
+    let out = f.run(&[
+        "auth",
+        "verify",
+        "--json",
+        "mcp-example",
+        "mcp-other",
+        "mcp-example",
+    ]);
+    let report = rows(&out);
+    assert!(!out.status.success());
+    assert_eq!(report.as_array().unwrap().len(), 2);
+    assert_eq!(report[0]["auth"], "disabled");
+    assert_ne!(report[1]["check"], "passed");
+    assert_eq!(f.calls(), "codex mcp list --json\n");
+}
+
+#[test]
+fn selected_machine_fields_cannot_fall_back_to_the_personal_desktop() {
+    let f = Fixture::new(
+        json!({"schema":1,"machine_vault":"Automations","integrations":[],"references":{"exa":"op://Automations/Example/credential"}}),
+    );
+    f.fake("op", "echo must-not-run");
+    let out = f.run(&["auth", "verify", "--json", "exa"]);
+    assert!(!out.status.success());
+    assert_eq!(rows(&out)[0]["check"], "blocked");
+    assert!(
+        !f.run(&["auth", "run", "exa", "--", "/bin/true"])
+            .status
+            .success()
+    );
+    assert!(f.calls().is_empty());
 }

@@ -14,6 +14,8 @@ Start in the context that failed. Record the command, error, working directory, 
 
 If the inventory or CLI is missing, continue with the available local evidence and mark the missing check. Don't install a replacement, request secrets, fetch updates, edit startup files, or activate a generation as a side effect of diagnosis. Apply only changes in the approved scope. Require explicit authorization for activation.
 
+For an account problem, use `setup login --plan --all` offline to find the ID. Prefer the provider CLI when it covers the task. Use `setup auth verify ID` for an authorized live check. An MCP registration or a readable vault item still needs a permitted operation in the consuming client. If a check times out, check the network and keyring before asking the owner to sign in again. Keep provider prompts and one-time codes in the native flow.
+
 On Apple silicon, compare `workstation-app-origins --all` with `workstation-mac-apps check-all` when a profile supplies those commands. The first locates duplicates and running copies. The second checks the pinned vendor versions, signatures and applicable receipts. A successful download alone says nothing about the installed bundle. Keep paths, login state and locally generated reports private.
 
 ## Example
