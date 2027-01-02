@@ -17,6 +17,7 @@ let
     qmd = "Local search qmd";
     ripgrep = "Code search rg";
     playwright-cli = "Browser tests playwright-cli";
+    agent-chrome = "Shared agent Chrome agent-chrome";
   };
   selected = builtins.filter (name: builtins.elem name tools) (attrNames commands);
   lines = concatStringsSep "\n";

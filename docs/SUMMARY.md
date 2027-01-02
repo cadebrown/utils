@@ -19,6 +19,7 @@
 - [Review statement exports](statements.md)
 - [Services](services.md)
 - [Review an agent profile](agents.md)
+- [Shared agent Chrome](agent-chrome.md)
 - [Agent skills](skills.md)
 
 # Documentation

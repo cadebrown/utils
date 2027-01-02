@@ -8,6 +8,8 @@ let
     # never falls back to the legacy initialize handshake.
     nixos = { package = import ./mcp-nixos { inherit pkgs; }; protocol = "2026-07-28"; };
     lean-lsp = { package = pkgs.lean-lsp-mcp; };
+    # Signed-in agent work uses the shared persistent Chrome. Isolated browsers
+    # remain the project-test path through playwright-cli.
     playwright = { package = pkgs.playwright-mcp; args = [ "--headless" "--isolated" ]; };
   };
   selected = lib.unique enable;

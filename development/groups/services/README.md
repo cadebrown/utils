@@ -22,7 +22,7 @@ Without Nix, run `python3 arxiv_search.py --help` here with Python 3.10 or newer
 | Lean research | The hosted [Lean Explore](https://github.com/lean-explore/lean-explore/blob/main/docs/mcp-server.md) preview supports `search_summary`. Check the result against the project's own toolchain with `lake env lean File.lean`. The local [Lean LSP route](../../../integrations/agent-services.nix) uses a separate package. |
 | Wolfram | Use `wolfram` for a persistent local session, notebook operations and tests. Only choose `wolfram-cloud` for a public input you intend to share. |
 | Blender | With Blender installed, run [`blender --background --factory-startup --python-exit-code 1 --python scene.py`](https://docs.blender.org/manual/en/5.1/advanced/command_line/arguments.html) with a trusted script. The [Blender Lab bridge](https://www.blender.org/lab/mcp-server/) requires a separate add-on and can run arbitrary Python. This group does not install or enable the bridge. |
-| Browser automation | Use [agent-browser](https://github.com/vercel-labs/agent-browser) from the quality group or the separate [Playwright MCP](https://github.com/microsoft/playwright-mcp) route with an isolated browser and compatible browser binaries. |
+| Browser automation | Use [agent-browser](https://github.com/vercel-labs/agent-browser) from the quality group or the separate [Playwright MCP](https://github.com/microsoft/playwright-mcp) route. The full workstation attaches Playwright MCP to the shared `agent-chrome` profile. Project tests still use an isolated browser. |
 
 To withdraw these tools, remove the group from the selection and regenerate the profile. Remove any previously accepted connections in each client separately.
 

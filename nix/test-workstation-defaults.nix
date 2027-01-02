@@ -63,6 +63,9 @@ let
   immediate = (render (preset {
     agentOptions.codexThreadUnloadDelaySecs = 0;
   })).codex;
+  chrome = render (preset {
+    agentOptions.chromeDevtoolsExecutable = "/opt/example/Google Chrome";
+  });
   upstream = attrNames (import ../agents/upstream/catalog.nix);
 in
 assert !(defaults {} ? trusted);
@@ -125,10 +128,13 @@ assert base.vscode."security.workspace.trust.untrustedFiles" == "newWindow";
 assert !(base.gemini.general ? defaultApprovalMode);
 assert power.kimi.default_permission_mode == "auto";
 assert base.opencode == { update = "disable"; };
+assert power.ocServers.playwright.command == [ "agent-chrome" "mcp-playwright" ];
+assert power.ocServers.chrome-devtools.command == [ "agent-chrome" "mcp-devtools" ];
 assert if pkgs.stdenv.hostPlatform.isDarwin then
   power.ocServers ? peekaboo && power.ocServers ? chrome-devtools
   && lib.elem "mcp" power.ocServers.peekaboo.command
 else !(base.ocServers ? peekaboo);
+assert chrome.ocServers.chrome-devtools.command == [ "agent-chrome" "mcp-devtools" ];
 assert power.opencode.model == "opencode-go/kimi-k3.2-flash"
   && power.opencode.experimental.subagent_depth == 16
   && power.opencode.plugins == [

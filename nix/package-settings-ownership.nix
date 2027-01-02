@@ -159,7 +159,7 @@ let
       [ "excalidraw-cli" "ntfy-sh" "paper-qa" "wolfram-local-mcp" ])
     (group "native"
       "A signed-in client owns the connection and execution policy. Keep the server on demand."
-      [ "cratesio-mcp" "lean-lsp-mcp" "mcp-nixos" "playwright-mcp" "rust-docs-mcp" ])
+      [ "agent-chrome" "chrome-devtools-mcp" "cratesio-mcp" "lean-lsp-mcp" "mcp-nixos" "playwright-mcp" "rust-docs-mcp" ])
     (group "native"
       "Verify host permissions and device availability. Keep monitoring interactive unless the host defines a separate service."
       [ "glances" "nvitop" ])

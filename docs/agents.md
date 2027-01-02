@@ -55,6 +55,10 @@ The first option sets `agents.max_concurrent_threads_per_session` to a positive 
 
 All list commands support `--from` and `--json`. Use `setup agents delegate codex --cwd "$PWD" --read-only` to preview a separate task. Dispatch requires `--run` and a task on standard input. Choose a trusted client and workspace. A reviewer can examine the rubric separately from the solver prompt. Neither an agent's self-assessment nor a passing fixture establishes correctness.
 
+## Shared agent Chrome
+
+The full workstation gives every agent client the same signed-in Chrome through `agent-chrome`. Chrome DevTools MCP and Playwright MCP attach to that browser. See [Shared agent Chrome](agent-chrome.md). Project tests still use an isolated browser. Login and status commands do not start Chrome. Starting an MCP server does. Headless sessions reuse the same profile.
+
 ## Keep unwanted changes out
 
 The [profile](profile.md) generates one catalog and the native files required for each selection. The [skills checklist](skills.md) covers provenance and testing. Pinned third-party skill directories may contain scripts. Review those scripts before use. Client-owned settings stay writable. Applying a profile and accepting settings changes are separate operations. Preserve a private backup before either one.
