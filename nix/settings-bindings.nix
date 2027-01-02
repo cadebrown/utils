@@ -86,6 +86,25 @@ in {
   gwscli = auth;
   cf = manual "Confirm the intended account and resource before a hosted operation.";
   huggingface-hub = manual "Confirm model access and license terms before downloading weights.";
+  # First-use checks are guidance only. Keep local actions independent of optional online enrollment.
+  awscli2 = manual "Choose the intended profile and region. Verify the account and role before a cloud operation.";
+  cloudflared = manual "Validate local ingress first. Confirm the account and tunnel identity before routing traffic.";
+  jfrog-cli = manual "Choose the approved repository endpoint and sign in there before reading or publishing artifacts.";
+  modal = manual "Verify the workspace, environment and billing scope before running a remote job.";
+  mas = manual "Verify the App Store account and existing entitlement before requesting an app.";
+  docker-credential-helpers = manual "Select the credential store for the intended registry. Approve any keychain access locally.";
+  kubectl = manual "Check the active context, cluster and namespace before contacting the cluster.";
+  kubernetes-helm = manual "Review the chart and values locally. Confirm the target cluster, namespace and release before deploying.";
+  stern = manual "Check cluster and namespace access before reading logs. Keep log output private.";
+  ntfy-sh = manual "Choose the authorized server, account and topic before publishing a notification.";
+  paper-qa = manual "Check the model provider and document permissions before sending any content to a hosted service.";
+  excalidraw-cli = manual "Render locally when possible. Verify the workspace account before accessing hosted diagrams.";
+  entire = manual "Review the repository's session capture and sharing policy before enabling hooks.";
+  wolfram-local-mcp = manual "Confirm the local runtime and its license before use. Never forward a failed computation automatically.";
+  reaper = manual "Review the local license and audio device before using the workstation for a recording.";
+  zotero = manual "Verify the local library first. Check the account and sync destination before enabling sync.";
+  mosh = manual "Verify the SSH identity and remote Mosh support before relying on roaming sessions.";
+  eternal-terminal = manual "Confirm the selected remote host already provides the terminal service before connecting.";
   spotify = auth;
   helix = templates [ "helix.toml" "helix-languages.toml" ];
   neovim = manual "The package includes its own settings. Keep existing user plugins separate and review the active editor and language clients.";

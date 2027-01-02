@@ -8,6 +8,8 @@ strongest available evidence. Both reports omit actual preference values.
 ```sh
 report="$HOME/.config/setup/package-ownership.json"
 jq '.counts, .explain' "$report"
+jq -r '. as $r | .packages | to_entries[] |
+  [.key, .value, $r.reasons[.key]] | @tsv' "$report"
 jq -r '.packages | to_entries[] | select(.value == "review") | .key' "$report"
 setup tools --settings cmake
 setup tools --settings 'language server route'
@@ -35,7 +37,7 @@ can both be relevant to one package.
 | `declared` | At least one selected file, template, variable or native domain. Check the active generation and compare writable settings separately. |
 | `integration` | An integration such as a shell feature, browser module or language server route. Verify the consuming client actually loads it. |
 | `manual` | A first-use or verification step. A sign-in instruction cannot establish that the account works. |
-| `library` | A library, font or data package. Verify the consuming build, font menu or viewer. |
+| `library` | A library, supporting runtime, font or data package. Verify the consuming build, font menu or viewer. |
 | `command` | Prefer invocation flags for this utility. No global preference is implied. |
 | `project` | Look first in the repository for compiler choices, locks, presets and policy. |
 | `native` | Review the platform or vendor's own controls. Identify the installer and version independently. |
@@ -46,6 +48,30 @@ four are explicit policy choices for exact package names. Unknown packages
 default to review. A package with a manual step or an integration alone still
 counts as `withoutBindings` in the stable CLI report. No category proves that
 an app is running or that the active PATH selected the expected executable.
+
+## Read an ownership decision
+
+The [policy](package-settings-ownership.nix) matches exact package names.
+Each selected package has an entry in `reasons`. Shared reasons group tools
+that rely on the same owner. A new versioned package name starts in
+`review` even if a nearby version already has a policy. The reason for an
+explicitly overridden package follows the override. Older reports may
+contain only the general `explain` entries.
+
+| Example | What to verify |
+| --- | --- |
+| `workerd-from-wrangler` | The project uses the runtime selected with its tooling. The presence of an executable does not require a separate user file. |
+| `perfetto.tools` | Choose trace inputs and outputs per invocation. Nothing should start a persistent recorder. |
+| `python3` | Keep the base interpreter available. Respect the project environment and lockfile before choosing dependencies. |
+| `CopyQ` | Check the desktop session, clipboard owner and retention behavior after login. A policy label cannot verify the live contents. |
+| `kubectl` or `awscli2` | Read `setup tools --settings kubectl` or `setup tools --settings awscli2`. Check the intended target before using a provider. Never put account credentials in a setting. |
+
+A manual step describes the boundary for an operation that needs human
+input. Keep unauthenticated and local work available. In particular, a
+diagram can render locally without authorizing access to a hosted workspace.
+Existing templates or managed settings take priority over these notes.
+Evaluating a policy against a previous manifest cannot add new manual steps
+to it. Render the updated profile to include the new [bindings](settings-bindings.nix).
 
 ## Override a choice
 
