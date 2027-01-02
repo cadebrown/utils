@@ -16,6 +16,20 @@ setup accounts verify cloudflare --route cloudflare
 
 The first five commands are offline. They inspect only local files, selected routes and executable names. A gap means a declared program, skill or route is unavailable, with exit code 1. A clean result does not prove authorization. A portal may have no scriptable login. Human-only entries cannot declare sign-in routes. For a provider with multiple routes, select one explicitly so verifying the CLI never silently requests another grant.
 
+## Audit sign-in evidence
+
+```sh
+setup accounts audit
+setup accounts audit --group cloud --access operate --live
+setup accounts audit --group finance --json
+```
+
+The default audit contacts no provider. It reports local prerequisites separately from sign-in. A statement reader with its tools installed can still say `unverified · no named route`. A browser, portal or connector requires its own check.
+
+`--live` applies both filters before checking each eligible native route once. The existing identity checks can contact providers or refresh a CLI session. They never start a login. Personal-only records, the optional bot, vault routes, 1Password, MCP connections (including disabled ones), unselected routes and non-native workflows remain unverified. A passing CLI check covers only that route. It establishes neither the machine identity nor permission to write.
+
+JSON reports `local_gaps`, `requested_access`, `verified_routes`, `unverified_routes` with reasons, and `unverified_path` for manual paths. For example, a verified `cloudflare` CLI can coexist with an untested `cloudflare-api` vault route. Offline success means the inventory was read. A live audit returns 1 for an empty selection, local gaps or any unresolved route or path. Use `setup accounts verify` for one route or `setup accounts headless` for a supported machine check.
+
 ## Select providers privately
 
 Save a UTF-8 TOML manifest at `~/.config/setup/providers.toml` or set `SETUP_PROVIDERS` to its absolute path. Use a different private selection for each context. A minimal example using two [online integrations](integrations.md#selection) follows.
@@ -74,3 +88,46 @@ For CLI coverage use `cf-inventory check`, for statement exports see [statements
 Use `platform_tools.macos = ["example-tool"]` or `platform_tools.linux` inside a provider entry to require an executable only on one platform. These lists extend the common tools for that host.
 
 The headless Cloudflare probe calls `cf user tokens verify` for a user API token and requires an active response. Use the account-specific verification endpoint for account-owned tokens instead. The machine runner clears inherited environment variables. To select an account explicitly, pass its verified non-secret ID to the child with `setup auth run cloudflare-api -- /usr/bin/env CLOUDFLARE_ACCOUNT_ID="$id" wrangler whoami`. Check resource scope separately. This command can display account details. Keep the output private.
+
+## Use a workstation from SSH without a desktop keyring
+
+Select `machineClients = [ "cf" "wrangler" "glab" ];` in a workstation profile that
+already contains the corresponding packages. The default is an empty list.
+An administrator still needs to enroll each machine separately and the owner
+must authorize the provider scopes. Only a vault reference belongs in the
+private selection. The Nix build contains the client names and executable
+paths, never account IDs or credentials.
+
+The opt-in launcher uses a fixed program from the profile for each call.
+It runs a short list of account-wide reads from a neutral directory, so they
+do not load the current project's settings. The checks below show the forms
+that use the machine grant. The account ID is an explicit nonsecret input.
+
+```sh
+cf auth whoami
+CLOUDFLARE_ACCOUNT_ID="$account" cf d1 list
+CLOUDFLARE_ACCOUNT_ID="$account" wrangler d1 list --json
+glab auth status
+glab api user
+glab api projects/1234
+```
+
+Native sign-in, help, completions, local builds, hooks and nonstandard targets
+stay native. Use `SETUP_NATIVE_AUTH=1` for the original client. Explicit CI
+credentials also keep priority. `setup auth verify cloudflare gitlab` checks
+the independent native sessions. `setup accounts headless cloudflare` and
+`setup accounts headless gitlab` verify the unattended route. A personal
+session may be signed out on a remote host while its machine checks pass.
+
+For other approved operations, use the trusted project's normal CLI through
+`setup auth run --machine cloudflare-api -- cf …` or
+`setup auth run --machine gitlab-api -- glab …`. Check the project, account,
+host, target and any child processes first. These programs can run project code.
+The runner clears unrelated environment and passes only one selected secret
+to the intended process. A missing field, denied grant or expired enrollment
+must be resolved in that identity. Never retry with a broader credential.
+
+Keep the independent vault and provider expiration dates. Test renewal with
+a known read after updating the field and before revoking its predecessor.
+The GitLab project index can require a broader scope than a specific
+`projects/ID` read. Test the intended project directly.

@@ -57,6 +57,31 @@ clipboard behavior, account access or endpoint readiness.
 Keep the previous manifest until every consuming CLI understands version 2.
 To roll back, restore the previous manifest before selecting an older binary.
 
+## Check a desktop over SSH
+
+Run `setup services --json check` on the machine you want to inspect. The
+Linux check asks the current user's systemd manager whether a graphical session
+is active. An SSH shell can lack `DISPLAY` even while the desktop is running.
+
+| Running check for a desktop service | State | Check |
+| --- | --- | --- |
+| No desktop, cleanly stopped until login | `pending-gui` | `untested` |
+| Desktop active, service stopped | `inactive` | `failed` |
+| Service crashed | `failed` | `failed` |
+| Session status missing or in transition | `unknown` | `unavailable` |
+| Service running with a live main PID | `running` | `passed` |
+
+Only enabled, loaded user services with a successful stop and no remaining
+main process can wait for login. Both `PartOf` and `WantedBy` must name
+`graphical-session.target`, with only `tray.target` allowed alongside it.
+`RequiredBy` must be empty. Every target that starts the service must be
+inactive. System services, background workers wanted by `default.target` and
+manager-only checks keep their usual requirements.
+
+For example, a running remote terminal and a desktop panel waiting for login
+can pass the aggregate check together. Checking that panel by ID still exits
+unsuccessfully. Sign in graphically and repeat the check to verify the panel.
+
 ## Existing adapters and controls
 
 Versions 1 and 2 also support the original entries.
@@ -105,6 +130,28 @@ restart it. Use the native manager to change that policy.
 unit labels. `next` is operator guidance. Checks report `passed`, `failed`,
 `unknown` for a missing check, `unavailable` for missing evidence, or
 `untested` for skipped checks. A targeted check exits successfully only
-when it passes. The aggregate check requires at least one existing service
-and a passing result for each selected existing service. Planned and
-unmanaged entries remain untested.
+when it passes. The aggregate check requires a passing result for at least
+one existing service and every other existing service due to run now.
+`pending-gui`, planned and unmanaged entries remain untested.
+
+## A desktop on demand
+
+The desktop profile provides `agent-desktop` on Linux and
+`agent-desktop-view` on macOS and Linux. The Linux command starts a
+temporary user service only when requested. It needs a running systemd user
+manager. A host with user lingering can run it at the greeter. Keep SSH,
+remote agents, monitoring and authentication independent of the compositor.
+
+```sh
+ssh example 'agent-desktop start review --demo'
+agent-desktop-view example review
+ssh example 'agent-desktop status review'
+ssh example 'agent-desktop stop review'
+```
+
+Close or save the session's applications before stopping it. The temporary
+home is discarded. Viewing is passive by default. Request `--control` to
+send keyboard and pointer input. Existing computer-use clients need to
+target that session explicitly. A new display separates windows and
+clipboard surfaces, while processes still share the Unix user's file and
+network permissions. For untrusted code, choose a separate account or VM.

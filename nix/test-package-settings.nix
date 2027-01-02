@@ -29,7 +29,59 @@ let
     packageSettings.less.environment.LESS = "-R";
     options.editors.settingsByEditor.cursor."editor.fontSize" = 18;
   };
+  coverage = excludedFiles: build {
+    inherit excludedFiles;
+    versions = lib.genAttrs [
+      "gradle" "ccache" "lld" "ty" "clang-tools" "flint" "chatgpt" "jq" "just"
+      "consumer-specific" "untouched" "firefox-bin" "new-variant" "unknown.dev"
+    ] (_: "1");
+    generatedFiles = {
+      ".config/setup/toolchains/llvm.cmake" = "--ld-path=/example/bin/ld64.lld";
+      ".config/setup/toolchains/apple.cmake" = "no compiler cache";
+      ".config/agents/lsp/servers.json" = builtins.toJSON {
+        clangd.command = "/example/bin/clangd";
+        ty.command = "ty";
+      };
+    };
+    integrations.firefox-bin = [ "browser profile" ];
+    settings = {
+      gradle = import ./package-settings-gradle.nix { parallel = false; };
+      consumer-specific.ownership = "project";
+      new-variant.manual = [ "Review locally." ];
+    };
+  };
+  complete = coverage [];
+  narrow = coverage [ ".config/agents/lsp/servers.json" ".config/setup/toolchains/llvm.cmake" ];
+  classes = complete.ownership.packages;
 in
+assert classes.gradle == "declared";
+assert complete.files.".gradle/gradle.properties" == ''
+  org.gradle.caching=true
+  org.gradle.daemon=true
+  org.gradle.parallel=false
+'';
+assert !(builtins.tryEval (import ./package-settings-gradle.nix { parallel = 1; })).success;
+assert complete.manifest.packages.ccache.files == [];
+assert complete.manifest.packages.lld.files == [ ".config/setup/toolchains/llvm.cmake" ];
+assert narrow.manifest.packages.lld.files == [];
+assert complete.manifest.packages.clang-tools.integrations == [ "Language server route clangd" ];
+assert narrow.manifest.packages.clang-tools.integrations == [];
+assert classes.ty == "integration" && classes.firefox-bin == "integration";
+assert classes.flint == "library" && classes.chatgpt == "native";
+assert classes.jq == "command" && classes.just == "project";
+assert classes.consumer-specific == "project" && classes.untouched == "review";
+assert classes."unknown.dev" == "review" && classes.new-variant == "manual";
+assert builtins.attrNames classes == builtins.attrNames complete.manifest.packages;
+assert builtins.foldl' builtins.add 0 (builtins.attrValues complete.ownership.counts)
+  == builtins.length (builtins.attrNames classes);
+assert !(complete.manifest.packages.consumer-specific ? ownership);
+assert !(lib.hasInfix "Review locally." complete.files.".config/setup/package-ownership.json");
+assert builtins.fromJSON sample.files.".config/setup/package-ownership.json" ==
+  import ./package-settings-ownership.nix { manifest = sample.packageSettingsManifest; };
+assert rejected { demo.ownership = "declared"; };
+assert rejected { demo.ownership = "unrecognized"; };
+assert rejected { demo.ownership = true; };
+assert rejected { demo.files.".config/setup/package-ownership.json" = "override"; };
 assert rows.bat.files == [ ".config/bat/config" ];
 assert rows.fzf.environment == [ "FZF_DEFAULT_OPTS" ];
 assert rows.fzf.groups == [ "shell" ];

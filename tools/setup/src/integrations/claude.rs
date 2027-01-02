@@ -36,8 +36,29 @@ fn needs_client(entry: &Value) -> bool {
 struct Plan {
     /// Name, declared entry and the plain URL entry it replaces.
     changes: Vec<(String, Value, Option<Value>)>,
-    differs: Vec<String>,
+    differs: Vec<(String, &'static str)>,
     skipped: Vec<String>,
+}
+
+fn disabled(entry: &Value) -> bool {
+    entry["enabled"] == false || entry["disabled"] == true
+}
+
+// Only the selected name and a fixed category may appear in the review.
+// Never show a URL, helper command, header name or value from a live file.
+fn difference(want: &Value, have: &Value) -> &'static str {
+    for (field, label) in [
+        ("url", "endpoint"),
+        ("command", "command"),
+        ("headers", "headers"),
+        ("headersHelper", "helper"),
+        ("oauth", "OAuth"),
+    ] {
+        if want.get(field) != have.get(field) {
+            return label;
+        }
+    }
+    "settings"
 }
 
 fn same(a: &Value, b: &Value) -> bool {
@@ -46,11 +67,12 @@ fn same(a: &Value, b: &Value) -> bool {
         let Some(map) = value.as_object() else {
             return value.clone();
         };
-        let empty = |v: &Value| {
-            v.as_array().is_some_and(Vec::is_empty) || v.as_object().is_some_and(Map::is_empty)
-        };
         map.iter()
-            .filter(|(_, v)| !empty(v))
+            .filter(|(k, v)| match k.as_str() {
+                "args" => !v.as_array().is_some_and(Vec::is_empty),
+                "env" => !v.as_object().is_some_and(Map::is_empty),
+                _ => true,
+            })
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect()
     }
@@ -62,6 +84,9 @@ impl Plan {
         let mut plan = Self::default();
         for (name, want) in declared {
             match live.get(name) {
+                have if disabled(want) || have.is_some_and(disabled) => {
+                    plan.differs.push((name.clone(), "disabled"));
+                }
                 None if needs_client(want) => plan.skipped.push(name.clone()),
                 None => plan.changes.push((name.clone(), want.clone(), None)),
                 Some(have) if same(want, have) => (),
@@ -77,7 +102,7 @@ impl Plan {
                     plan.changes
                         .push((name.clone(), want.clone(), Some(have.clone())));
                 }
-                Some(_) => plan.differs.push(name.clone()),
+                Some(have) => plan.differs.push((name.clone(), difference(want, have))),
             }
         }
         plan
@@ -86,6 +111,17 @@ impl Plan {
         self.changes.is_empty() && self.differs.is_empty()
     }
     fn summary(&self) -> String {
+        // When nothing can be registered, the login queue never calls
+        // explain(). Show the actionable names here instead of a login loop.
+        if self.changes.is_empty() && !self.differs.is_empty() {
+            let reasons = self
+                .differs
+                .iter()
+                .map(|(name, reason)| format!("{name} ({reason})"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            return format!("Review Claude MCP settings · {reasons}");
+        }
         let mut parts = Vec::new();
         let added = self.changes.iter().filter(|c| c.2.is_none()).count();
         for (count, label) in [
@@ -107,8 +143,8 @@ impl Plan {
         for (name, _, old) in &self.changes {
             println!("  {} {name}", if old.is_some() { "update" } else { "add" });
         }
-        for name in &self.differs {
-            println!("  review {name}: the current entry has different settings and was kept");
+        for (name, reason) in &self.differs {
+            println!("  review {name} ({reason}) · entry kept");
         }
         if !self.skipped.is_empty() {
             println!(
@@ -277,7 +313,13 @@ pub(super) fn check(row: &mut Row) {
         return;
     };
     row.configured = Some(true);
-    if needs_client(entry) {
+    if disabled(entry) || disabled(&want) {
+        (row.auth, row.check, row.next) = (
+            "disabled",
+            "blocked",
+            "Keep this connection disabled".into(),
+        );
+    } else if needs_client(entry) {
         // Google answers anonymous clients, so a connection proves nothing.
         (row.auth, row.check, row.next) = ("registration", "unknown", REGISTRATION.into());
     } else if !same(entry, &want) {
@@ -382,6 +424,56 @@ mod tests {
     }
 
     #[test]
+    fn review_only_plan_identifies_the_fields_without_echoing_credentials() {
+        let wanted = map(json!({
+            "one": {"url": HUB, "headersHelper": "generated"},
+            "two": {"url": HUB, "headersHelper": "generated"},
+            "three": {"url": HUB},
+            "four": {"url": HUB, "headersHelper": "generated"}
+        }));
+        let live = map(json!({
+            "one": {"url": HUB, "headersHelper": "PRIVATE-helper"},
+            "two": {"url": HUB, "headers": {"PRIVATE-key": "PRIVATE-value"}},
+            "three": {"url": "https://private.example.org"},
+            "four": {"url": HUB, "enabled": false},
+            "PRIVATE-unselected": {"url": HUB}
+        }));
+        let plan = Plan::new(&wanted, &live);
+        assert!(plan.changes.is_empty() && !plan.done());
+        let message = plan.summary();
+        for expected in [
+            "one (helper)",
+            "two (headers)",
+            "three (endpoint)",
+            "four (disabled)",
+        ] {
+            assert!(message.contains(expected), "{message}");
+        }
+        for private in ["setup login", "PRIVATE", "generated", "https://"] {
+            assert!(!message.contains(private), "{message}");
+        }
+        assert!(plan.apply(|| panic!("a review cannot change Claude settings")));
+    }
+
+    #[test]
+    fn disabled_and_empty_access_controls_stay_out_of_automatic_repair() {
+        let wanted = map(json!({
+            "paused": {"url": HUB, "disabled": true, "headersHelper": "generated"},
+            "local": {"type": "stdio", "command": "sample", "args": [], "env": {}},
+            "custom": {"url": HUB, "headersHelper": "generated"}
+        }));
+        let live = map(json!({
+            "local": {"type":"stdio", "command":"sample"},
+            "custom": {"url": HUB, "headersHelper": "generated", "oauth": {}}
+        }));
+        let plan = Plan::new(&wanted, &live);
+        assert!(plan.changes.is_empty());
+        assert!(plan.summary().contains("paused (disabled)"));
+        assert!(plan.summary().contains("custom (OAuth)"));
+        assert!(!plan.summary().contains("local"));
+    }
+
+    #[test]
     fn a_plain_url_gains_the_header_command_and_custom_entries_stay() {
         let live = map(json!({
             "hub": {"type": "http", "url": HUB},
@@ -392,14 +484,14 @@ mod tests {
         }));
         let plan = Plan::new(&declared(), &live);
         assert_eq!(names(&plan), [("hub", true)]);
-        assert_eq!(plan.differs, ["notes"]);
+        assert_eq!(plan.differs, [("notes".to_owned(), "headers")]);
         for custom in [
             json!({"type": "http", "url": HUB, "headers": {"Authorization": "sample"}}),
             json!({"type": "http", "url": "https://example.org/other"}),
             json!({"type": "http"}),
         ] {
             let plan = Plan::new(&declared(), &map(json!({"hub": custom})));
-            assert!(plan.differs.contains(&"hub".to_owned()));
+            assert!(plan.differs.iter().any(|(name, _)| name == "hub"));
         }
         assert!(Plan::new(&live, &live).done());
     }

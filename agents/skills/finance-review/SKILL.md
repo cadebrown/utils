@@ -5,11 +5,16 @@ description: Reconcile read-only card, banking, brokerage and payment statements
 
 # Reconcile financial records
 
-Use the approved financial connector and its scope rules when available. Resolve the requested account privately before reading records. If the connector lacks history, use a user-approved official statement or export. Keep all remote access read-only. Never trade, pay, transfer, dispute, create cards, change limits or modify an account in this workflow.
+Resolve the requested institution, account and period privately. Keep all remote access read-only. Never trade, pay, transfer, dispute, create cards, change limits or modify an account in this workflow.
 
 ## Establish coverage
 
-Where `setup accounts --help` is available, check the selected provider with `setup accounts show ID` or the corresponding ID found by `setup accounts find TERM`. Verify the actual account separately. Record the requested date range, currency, account time zone, statement period, source refresh time and gaps. Use a half-open interval from the first included day to the day after the last included day. Distinguish transaction, posting and settlement dates. Fetch all pages. If the source lacks older data, report the covered interval and leave the rest unknown.
+If the registry is available, use `setup accounts find TERM` and inspect `setup accounts show ID --json` with the returned ID. Respect the selected access and source.
+
+- For `via = statement`, use an explicitly selected local statement or export. This route needs no account login. If the file is missing, identify the institution, date range and export type needed. Never search unrelated folders for financial records.
+- For a selected read connector, verify the active account, coverage and last refresh, then follow its scope rules and pagination. If it lacks older data, report the covered interval and leave the rest unknown. An unavailable connection never establishes zero activity.
+
+Record the requested date range, currency, account time zone, statement period and gaps. Use a half-open interval from the first included day to the day after the last included day. Distinguish transaction, posting and settlement dates.
 
 | Source | Check before combining |
 | --- | --- |
@@ -21,11 +26,12 @@ Where `setup accounts --help` is available, check the selected provider with `se
 
 ## Import and verify
 
-Check `setup statements --help` before using the local CSV reader. For a single-currency USD fixture, start with `setup statements sample.csv --currency USD --json`. Omit the override when the file has a Currency column. If the reader is unavailable or the schema is ambiguous, inspect a redacted header and agree on the column mapping before proceeding.
+Check `setup statements --help` before using the local CSV reader. It expects a regular UTF-8 CSV with a header. For a single-currency USD fixture, start with `setup statements sample.csv --currency USD --json`. Omit the override when the file has a Currency column. Use `--skip-lines N` only for a verified preamble before the header. For a PDF, image or portfolio positions report, stop and select a suitable reader. Never treat a holdings snapshot as transaction history.
 
 - When both transaction and posting dates appear, specify the column that matches the requested basis, such as `--date-column 'Transaction Date'`. Select one signed column with `--amount-column Net` or a pair with `--debit-column Debit --credit-column Credit`. Use `--invert` only for a single column that treats purchases as positive.
 - Check whether the amount already accounts for fees. Where the export has a fee column, `--fee-mode included` leaves a net value intact. Use `signed` to add a signed adjustment or `charge` to subtract a positive fee. Check a known purchase and refund before aggregating.
-- Review counts and candidate duplicate row numbers before using `--totals` for requested private aggregates. Exact repeat flags require review. Raw totals can still include repeats, pending authorizations and transfers. A report alone does not reconcile the account.
+- Read both the exit status and the report. Exit 0 means no exact repeats detected. Exit 1 includes a report with possible repeats in `duplicates`. All rows still contribute to the arithmetic. On a usage or import error, fix the input mapping first. Use `--totals` only for requested private aggregates.
+- Check the original status and date columns separately. The reader aggregates every input row. It does not filter by status, match pending authorizations with final postings, trim dates, pair transfers or classify spending. Two rows for the same 12-unit pending and posted purchase can sum to 24 with no duplicate warning.
 
 1. Keep originals immutable in approved private storage. Preview column names and mapping before import. Preserve provider sign conventions alongside normalized integer minor units or exact decimals. Keep currencies separate unless an actual documented conversion connects them.
 2. Use a source-scoped account alias and stable transaction ID where available. Keep status history. On overlapping exports collapse only identical observations. Link a replaced pending authorization to its final posting when evidence supports the match. Same-day, equal-value charges alone cannot establish duplication.

@@ -30,3 +30,10 @@ Identify the requested outcome, host, account, repository, namespace, source rev
 Give the target, tested revision, actions completed, resulting remote state or digest, and remaining checks. Distinguish access verification, local rehearsal and actual release. Keep a private record of non-public outcomes.
 
 [GitHub CLI](https://cli.github.com/manual/) · [GitLab CLI](https://docs.gitlab.com/cli/) · [Docker contexts](https://docs.docker.com/engine/manage-resources/contexts/) · [Podman connections](https://docs.podman.io/en/latest/markdown/podman-system-connection-list.1.html) · [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/guides/cli)
+
+For a configured headless GitLab host, check `setup accounts headless gitlab`.
+Use `glab api projects/1234` with the intended numeric project ID. A scoped
+grant can read a selected project even when the global project index is
+unavailable. Use `setup auth run --machine gitlab-api -- glab …` only
+for the authorized personal GitLab target in a trusted directory. Keep
+other GitLab instances on their own native login.

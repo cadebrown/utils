@@ -31,6 +31,7 @@ let
     (import ./macos/app-origins/system-apps.nix { inherit pkgs; }));
   macPackages = with pkgs; [
     raycast alt-tab-macos linearmouse qlmarkdown syntax-highlight
+    (import ./agent-desktop-view { inherit pkgs; })
     (if pkgs.stdenv.hostPlatform.system == "aarch64-darwin" && (macos.signedStats or (macos.managedApps or false))
       then import ./macos/managed-apps/stats.nix { inherit pkgs; }
       else stats)
@@ -44,6 +45,8 @@ let
   linuxPackages = with pkgs; [
     foot fuzzel yazi tmux mako swaylock wireplumber playerctl wl-clipboard ghostty
     niri linuxCapture xdg-utils shared-mime-info
+    (import ./linux/agent-desktop.nix { inherit pkgs; })
+    (import ./agent-desktop-view { inherit pkgs; })
   ] ++ session.packages ++ displays.packages;
 in {
   packages = [ pkgs.google-chrome pkgs.ubuntu-classic pkgs.nerd-fonts.symbols-only ]

@@ -131,6 +131,7 @@ sessions-check:
 
 # Render settings and validate client adapters without using a real account
 agents-check:
+    python3 -IB integrations/test-machine-client.py
     python3 agents/test-power-clients.py
     python3 agents/test.py
     python3 agents/test_adapters.py

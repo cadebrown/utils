@@ -36,6 +36,12 @@ enum Action {
     Show { id: String },
     /// Report missing commands, routes or workflow skills without contacting providers
     Gaps,
+    /// Separate local prerequisites from sign-in evidence for each provider
+    Audit {
+        /// Check selected native identities without login, vault reads or connector probes
+        #[arg(long)]
+        live: bool,
+    },
     /// Verify the machine grant, then make a bounded native identity read without desktop sign-in
     Headless { id: String },
     /// Explicitly verify one named account using the existing integration checker
@@ -206,6 +212,103 @@ fn choose(p: &Provider, requested: Option<String>, rows: &[Row]) -> io::Result<S
     Ok(route)
 }
 
+#[derive(Serialize)]
+struct Audit<'a> {
+    id: &'a str,
+    via: &'a str,
+    requested_access: Access,
+    local_gaps: bool,
+    verified_routes: Vec<&'a str>,
+    unverified_routes: BTreeMap<&'a str, &'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unverified_path: Option<&'static str>,
+}
+
+fn audit(
+    providers: &[Description<'_>],
+    selection: &super::Selection,
+    known: &mut [Row],
+    live: bool,
+    json: bool,
+) -> io::Result<bool> {
+    let mut checked = BTreeSet::new();
+    let mut report = Vec::new();
+    for d in providers {
+        let p = d.entry;
+        let mut row = Audit {
+            id: d.id,
+            via: &p.via,
+            requested_access: p.access,
+            local_gaps: d.gaps(),
+            verified_routes: Vec::new(),
+            unverified_routes: BTreeMap::new(),
+            unverified_path: if p.access == Access::Personal {
+                Some("owner only")
+            } else if p.routes.is_empty() {
+                Some("no named route")
+            } else {
+                None
+            },
+        };
+        for id in &p.routes {
+            // Check the provider's policy even if a previous row used the same route.
+            let reason = match known.iter_mut().find(|r| r.id == *id) {
+                None => "unselected",
+                Some(_) if p.access == Access::Personal => "owner only",
+                Some(r) if r.category() == "Bot" => "optional bot",
+                Some(r) if r.category() == "Vault" || id == "1password" => "vault",
+                Some(r) if r.category() == "MCP" => "connector",
+                Some(_) if p.via != "native" => "non-native path",
+                Some(r) if r.installed != Some(true) => "missing command",
+                Some(_) if !live => "offline",
+                Some(r) => {
+                    if checked.insert(id) {
+                        super::check(selection, r);
+                    }
+                    if r.check == "passed" {
+                        row.verified_routes.push(id);
+                        continue;
+                    }
+                    r.auth
+                }
+            };
+            row.unverified_routes.insert(id, reason);
+        }
+        report.push(row);
+    }
+    if json {
+        crate::output_json(&report)?;
+    } else {
+        let mode = if live { "live" } else { "offline" };
+        println!("Account audit · {mode} · no write access verified");
+        for r in &report {
+            let local = if r.local_gaps {
+                "local gaps"
+            } else {
+                "local checks passed"
+            };
+            println!("{} · {} · {local}", r.id, r.via);
+            if let Some(reason) = r.unverified_path {
+                println!("  unverified · {reason}");
+            }
+            for id in &r.verified_routes {
+                println!("  verified   · {id}");
+            }
+            for (id, reason) in &r.unverified_routes {
+                println!("  unverified · {id} · {reason}");
+            }
+        }
+    }
+    Ok(!live
+        || (!report.is_empty()
+            && report.iter().all(|r| {
+                !r.local_gaps
+                    && !r.verified_routes.is_empty()
+                    && r.unverified_routes.is_empty()
+                    && r.unverified_path.is_none()
+            })))
+}
+
 pub fn run(args: Accounts) -> io::Result<bool> {
     let reg = registry()?;
     let selection = selection()?;
@@ -307,6 +410,9 @@ pub fn run(args: Accounts) -> io::Result<bool> {
         if !matches!(action, Action::Gaps) || item.gaps() {
             descriptions.push(item)
         }
+    }
+    if let Action::Audit { live } = action {
+        return audit(&descriptions, &selection, &mut known, live, args.json);
     }
     if args.json {
         crate::output_json(&descriptions)?;

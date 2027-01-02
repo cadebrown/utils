@@ -13,6 +13,7 @@
   reviewedPreferences ? {},
   excludedFiles ? [],
   fullDocs ? true,
+  machineClients ? [],
   manageAppUpdates ? false,
   reviewUserDefaults ? false,
   enable ? [
@@ -37,8 +38,10 @@ let
     integrations = ../integrations;
     harnesses = ../harnesses;
   };
+  clients = import ../integrations/machine-clients.nix { inherit pkgs; clients = machineClients; };
   part = tools: name: import modules.${name} ({
-    inherit pkgs acceleration trusted preferences;
+    pkgs = if machineClients == [] then pkgs else pkgs // clients;
+    inherit acceleration trusted preferences;
     servers = if name == "agents" then servers // (parts.development.servers or {}) else servers;
     inherit tools;
   } // lib.optionalAttrs (name == "shell") {
@@ -137,7 +140,8 @@ let
     reservedFiles = builtins.attrNames (parts.editors.sources or {})
       ++ builtins.attrNames (parts.agents.skillSources or {})
       ++ builtins.attrNames environment.sources;
-    integrations = lib.optionalAttrs (builtins.elem "shell" enable) {
+    integrations = lib.genAttrs machineClients (_: [ "Per-command machine vault integration" ])
+      // lib.optionalAttrs (builtins.elem "shell" enable) {
       fzf = [ "shell integration" ];
       zoxide = [ "shell integration" ];
       yazi = [ "shell directory handoff" ];
@@ -158,6 +162,8 @@ let
     ".config/setup/package-settings.json" = builtins.toJSON bindings.manifest + "\n";
   };
 in
+assert lib.assertMsg (builtins.all (n: builtins.hasAttr n inventory.versions) machineClients)
+  "Machine credentials require selected clients";
 assert lib.assertMsg (reviewedPreferences == {} || reviewUserDefaults)
   "Preference overrides require the reviewed macOS settings workflow";
 assert lib.assertMsg (!reviewUserDefaults || (pkgs.stdenv.hostPlatform.isDarwin && builtins.elem "desktop" enable))

@@ -179,3 +179,126 @@ fn check_only_this_platform_and_support_alternate_skill_roots() {
     assert_eq!(fields[0]["missing_tools"], json!([expected]));
     assert!(!t.path().join("called").exists());
 }
+
+#[test]
+fn offline_audit_distinguishes_installed_tools_from_verified_access() {
+    let t = profile(&PROFILE.replace("skills=[\"example-skill\"]", ""));
+    assert!(run(&t, &["gaps"]).status.success());
+    let output = run(&t, &["audit", "--json"]);
+    assert!(output.status.success());
+    let report = rows(output);
+    assert_eq!(report[0]["id"], "example");
+    assert_eq!(report[0]["local_gaps"], false);
+    assert_eq!(report[0]["verified_routes"], json!([]));
+    assert_eq!(report[0]["unverified_routes"]["github"], "offline");
+    assert_eq!(report[1]["unverified_path"], "owner only");
+    assert!(!t.path().join("called").exists());
+}
+
+#[test]
+fn live_audit_needs_positive_evidence_even_without_gaps() {
+    let t = profile(
+        &PROFILE
+            .replace("via=\"manual\"", "via=\"statement\"")
+            .replace("access=\"personal\"", "access=\"read\""),
+    );
+    for group in ["files", "no-such-group"] {
+        let out = run(&t, &["audit", "--live", "--group", group, "--json"]);
+        assert_eq!(out.status.code(), Some(1));
+        let result = rows(out);
+        if group == "files" {
+            assert_eq!(result[0]["local_gaps"], false);
+            assert_eq!(result[0]["verified_routes"], json!([]));
+            assert_eq!(result[0]["unverified_path"], "no named route");
+        } else {
+            assert_eq!(result, json!([]));
+        }
+    }
+    assert!(!t.path().join("called").exists());
+}
+
+#[test]
+fn live_audit_checks_a_selected_native_route_once_and_filters_before_probing() {
+    let t = profile(&format!(
+        r#"{PROFILE}
+[provider.extra]
+name="Another account"
+access="read"
+group="infra"
+scope="Inspect an existing account"
+via="native"
+routes=["github"]
+
+[provider.other]
+name="Different group"
+access="read"
+group="other"
+scope="Separate access"
+via="native"
+routes=["google"]
+"#
+    ));
+    let out = run(
+        &t,
+        &[
+            "audit", "--live", "--group", "infra", "--access", "read", "--json",
+        ],
+    );
+    assert!(out.status.success());
+    let result = rows(out);
+    assert_eq!(result.as_array().unwrap().len(), 1);
+    assert_eq!(result[0]["id"], "extra");
+    assert_eq!(result[0]["verified_routes"], json!(["github"]));
+    assert_eq!(fs::read_to_string(t.path().join("called")).unwrap(), "gh\n");
+    fs::remove_file(t.path().join("called")).unwrap();
+    let out = run(&t, &["--group", "infra", "audit", "--live", "--json"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("test-user"));
+    let result = rows(out);
+    assert_eq!(result[0]["verified_routes"], json!(["github"]));
+    assert!(result[0]["unverified_routes"]["gitlab"].is_string());
+    assert_eq!(result[0]["local_gaps"], true);
+    let calls = fs::read_to_string(t.path().join("called")).unwrap();
+    assert_eq!(calls.lines().count(), 2);
+    assert_eq!(calls.lines().filter(|v| *v == "gh").count(), 1);
+}
+
+#[test]
+fn audit_skips_connectors_vault_items_bot_unselected_and_personal_access() {
+    let t = profile(&PROFILE.replace(
+        r#"routes=["github","gitlab"]"#,
+        r#"routes=["github-app","mcp-cloudflare","claude-mcp","claude-mcp-cloudflare","exa","unselected","1password"]"#,
+    ));
+    fs::write(
+        t.path().join("routes.json"),
+        json!({
+            "schema":1,"integrations":["github-app","1password","claude"],"mcp":["cloudflare"],
+            "references":{"exa":"op://Example/PRIVATE-MARKER/value"}
+        })
+        .to_string(),
+    )
+    .unwrap();
+    for name in ["codex", "claude"] {
+        fs::copy(t.path().join("op"), t.path().join(name)).unwrap();
+    }
+    let out = run(&t, &["audit", "--live", "--json"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("PRIVATE-MARKER"));
+    let result = rows(out);
+    assert_eq!(result[0]["verified_routes"], json!([]));
+    assert_eq!(result[0]["unverified_routes"].as_object().unwrap().len(), 7);
+    assert_eq!(
+        result[0]["unverified_routes"]["mcp-cloudflare"],
+        "connector"
+    );
+    assert_eq!(result[0]["unverified_routes"]["unselected"], "unselected");
+    assert_eq!(result[1]["unverified_path"], "owner only");
+    for via in ["portal", "statement", "connector", "local", "browser"] {
+        let sample = profile(&PROFILE.replace("via=\"native\"", &format!("via=\"{via}\"")));
+        let out = run(&sample, &["audit", "--live", "--group", "infra"]);
+        assert_eq!(out.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&out.stdout).contains("unverified"));
+        assert!(!sample.path().join("called").exists());
+    }
+    assert!(!t.path().join("called").exists());
+}

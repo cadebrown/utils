@@ -76,6 +76,9 @@ enum AuthAction {
     Machine(service::MachineAction),
     /// Run a command with a single configured 1Password reference
     Run {
+        /// Require a dedicated machine vault. Do not fall back to a personal sign-in.
+        #[arg(long)]
+        machine: bool,
         id: String,
         #[arg(last = true, required = true)]
         command: Vec<String>,
@@ -470,7 +473,9 @@ fn offline(s: &Selection) -> Vec<Row> {
 }
 fn provider_cmd(p: &Provider) -> Command {
     let mut cmd = Command::new(p.exe);
+    // Verify the interactive provider independently of the machine grant.
     cmd.env("NO_COLOR", "1")
+        .env("SETUP_NATIVE_AUTH", "1")
         .env_remove("GH_FORCE_TTY")
         .env_remove("GH_DEBUG")
         .env_remove("DEBUG");
@@ -851,7 +856,11 @@ pub fn auth(a: Auth) -> io::Result<bool> {
         AuthAction::Verify(t) => workflow::report(t, false),
         AuthAction::Doctor(t) => workflow::report(t, true),
         AuthAction::Refresh { accounts } => workflow::refresh(accounts),
-        AuthAction::Run { id, command } => {
+        AuthAction::Run {
+            machine,
+            id,
+            command,
+        } => {
             // /usr/bin/env treats options or assignments without a program
             // as a request to display the environment.
             if command
@@ -868,8 +877,22 @@ pub fn auth(a: Auth) -> io::Result<bool> {
             let (_, _, var) = API_KEYS.iter().find(|(key, _, _)| *key == id).unwrap();
             if service::uses_machine(&s, reference) {
                 service::check(&s)?;
+            } else if machine {
+                return Err(error("Select the dedicated machine vault for this route"));
             }
             let mut cmd = service::reference_command(&s, reference, var)?;
+            if machine {
+                use std::os::unix::process::CommandExt;
+                // The variable name comes from the compiled list. Its value never
+                // appears in the arguments. An empty item must not fall back to OAuth.
+                let gate = format!(
+                    r#"test -n "${var}" || {{ echo 'Empty machine credential' >&2; exit 1; }}; exec "$@""#
+                );
+                return Err(cmd
+                    .args(["/bin/sh", "-c", &gate, "setup"])
+                    .args(command)
+                    .exec());
+            }
             let status = cmd.args(command).status()?;
             Ok(status.success())
         }
@@ -968,7 +991,5 @@ pub fn doctor(status: &crate::state::Status, live: bool, json_output: bool) -> i
     Ok(machine_ok
         && (!live
             || (integrations.iter().all(|r| r.check == "passed")
-                && services.iter().all(|r| {
-                    r["check"] == "passed" || r["state"] == "planned" || r["state"] == "unmanaged"
-                }))))
+                && crate::services::checks_ok(&services))))
 }

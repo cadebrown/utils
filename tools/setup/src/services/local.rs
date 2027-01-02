@@ -85,6 +85,7 @@ impl Observation {
         match self.loaded {
             None => "unavailable",
             Some(false) => "failed",
+            Some(true) if running && self.state == "pending-gui" => "untested",
             Some(true) if running && self.state == "unknown" => "unavailable",
             Some(true) if running && self.state != "running" => "failed",
             Some(true) => "passed",
@@ -92,11 +93,13 @@ impl Observation {
     }
 }
 
-/// Query each macOS table at most once per report, only if requested.
+/// Query each shared table or user target at most once per report.
 #[derive(Default)]
 pub(super) struct Snapshot {
     jobs: OnceCell<Option<String>>,
     processes: OnceCell<Option<String>>,
+    graphical: OnceCell<Option<bool>>,
+    tray: OnceCell<Option<bool>>,
 }
 
 fn read(command: &mut Command) -> Option<String> {
@@ -108,7 +111,7 @@ fn read(command: &mut Command) -> Option<String> {
 }
 
 impl Snapshot {
-    pub(super) fn observe(&self, targets: &Targets, kind: &str) -> Observation {
+    pub(super) fn observe(&self, targets: &Targets, kind: &str, running: bool) -> Observation {
         let Some(target) = targets.platform(env::consts::OS) else {
             return Observation::unavailable();
         };
@@ -135,25 +138,64 @@ impl Snapshot {
                 relative,
             )
         } else {
-            read(&mut systemd_query(kind, &target.unit))
-                .as_deref()
-                .map(systemd)
-                .unwrap_or_else(Observation::unavailable)
+            self.linux(kind, &target.unit, running, read)
+        }
+    }
+
+    fn linux(
+        &self,
+        kind: &str,
+        unit: &str,
+        running: bool,
+        mut query: impl FnMut(&mut Command) -> Option<String>,
+    ) -> Observation {
+        let user_service = kind == "user" && running && unit.ends_with(".service");
+        let Some(fields) = query(&mut systemd_query(kind, unit, user_service)) else {
+            return Observation::unavailable();
+        };
+        let job = systemd(&fields);
+        if !user_service || job.state != "inactive" || !desktop_only(&fields) {
+            return job;
+        }
+        // An SSH shell can lack DISPLAY while the same user's desktop is active.
+        let mut active = |target| {
+            let status = query(&mut systemd_query("user", target, false))?;
+            match (systemd(&status).state, field(&status, "SubState=")) {
+                ("inactive", Some("dead")) => Some(false),
+                ("active", Some("active")) => Some(true),
+                _ => None,
+            }
+        };
+        let graphical = self
+            .graphical
+            .get_or_init(|| active("graphical-session.target"));
+        let tray = field(&fields, "WantedBy=")
+            .is_some_and(|s| s.split_whitespace().any(|u| u == "tray.target"));
+        let tray_active = if tray {
+            *self.tray.get_or_init(|| active("tray.target"))
+        } else {
+            Some(false)
+        };
+        match (*graphical, tray_active) {
+            (Some(false), Some(false)) => Observation::known("pending-gui"),
+            (Some(true), _) | (_, Some(true)) => job,
+            _ => Observation::known("unknown"),
         }
     }
 }
 
-fn systemd_query(kind: &str, unit: &str) -> Command {
+fn systemd_query(kind: &str, unit: &str, user_service: bool) -> Command {
     let mut command = Command::new("systemctl");
     if kind == "user" {
         command.arg("--user");
     }
-    command.args([
-        "show",
-        "--property=LoadState,ActiveState,SubState,MainPID",
-        "--",
-        unit,
-    ]);
+    command.arg("show");
+    if user_service {
+        command.args(["--all", "--property=LoadState,ActiveState,SubState,MainPID,Result,UnitFileState,PartOf,WantedBy,RequiredBy"]);
+    } else {
+        command.arg("--property=LoadState,ActiveState,SubState,MainPID");
+    }
+    command.args(["--", unit]);
     command
 }
 
@@ -200,8 +242,33 @@ fn app(job: Observation, table: Option<&str>, home: Option<&Path>, relative: &st
     })
 }
 
+fn field<'a>(fields: &'a str, key: &str) -> Option<&'a str> {
+    let mut values = fields.lines().filter_map(|line| line.strip_prefix(key));
+    let value = values.next()?;
+    values.next().is_none().then_some(value)
+}
+
+fn desktop_only(fields: &str) -> bool {
+    let get = |key| field(fields, key);
+    // PartOf alone describes stop propagation. Require matching startup
+    // dependencies and a clean stop before deferring any running check.
+    get("SubState=") == Some("dead")
+        && get("MainPID=") == Some("0")
+        && get("Result=") == Some("success")
+        && get("UnitFileState=") == Some("enabled")
+        && get("RequiredBy=") == Some("")
+        && ["PartOf=", "WantedBy="].iter().all(|key| {
+            get(key).is_some_and(|s| {
+                s.split_whitespace()
+                    .any(|u| u == "graphical-session.target")
+                    && s.split_whitespace()
+                        .all(|u| matches!(u, "graphical-session.target" | "tray.target"))
+            })
+        })
+}
+
 fn systemd(fields: &str) -> Observation {
-    let get = |key: &str| fields.lines().find_map(|line| line.strip_prefix(key));
+    let get = |key| field(fields, key);
     match get("LoadState=") {
         Some("loaded") => (),
         Some("not-found" | "masked" | "error" | "bad-setting") => {
@@ -238,7 +305,7 @@ mod tests {
     #[test]
     fn systemd_only_requests_service_metadata_for_the_selected_domain() {
         for kind in ["user", "system"] {
-            let command = systemd_query(kind, "example.service");
+            let command = systemd_query(kind, "example.service", false);
             let mut expected = vec![
                 "show",
                 "--property=LoadState,ActiveState,SubState,MainPID",
@@ -250,6 +317,121 @@ mod tests {
             }
             assert_eq!(command.get_program(), "systemctl");
             assert!(command.get_args().eq(expected));
+        }
+        let command = systemd_query("user", "example.service", true);
+        assert!(command.get_args().eq([
+            "--user", "show", "--all",
+            "--property=LoadState,ActiveState,SubState,MainPID,Result,UnitFileState,PartOf,WantedBy,RequiredBy",
+            "--", "example.service"
+        ]));
+    }
+
+    const IDLE: &str = "LoadState=loaded\nActiveState=inactive\nSubState=dead\n";
+    const ACTIVE: &str = "LoadState=loaded\nActiveState=active\nSubState=active\n";
+    const DESKTOP: &str = "LoadState=loaded\nActiveState=inactive\nSubState=dead\nMainPID=0\nResult=success\nUnitFileState=enabled\nPartOf=graphical-session.target\nWantedBy=graphical-session.target\nRequiredBy=\n";
+
+    #[test]
+    fn desktop_evidence_is_cached_per_report_and_only_deferred_while_logged_out() {
+        for (target, state, check) in [
+            (Some(IDLE), "pending-gui", "untested"),
+            (Some(ACTIVE), "inactive", "failed"),
+            (Some("LoadState=not-found"), "unknown", "unavailable"),
+            (
+                Some("LoadState=loaded\nActiveState=failed"),
+                "unknown",
+                "unavailable",
+            ),
+            (
+                Some("LoadState=loaded\nActiveState=activating"),
+                "unknown",
+                "unavailable",
+            ),
+            (
+                Some("LoadState=loaded\nActiveState=inactive"),
+                "unknown",
+                "unavailable",
+            ),
+            (None, "unknown", "unavailable"),
+        ] {
+            let snapshot = Snapshot::default();
+            let mut calls = 0;
+            for unit in ["bar.service", "menu.service"] {
+                let obs = snapshot.linux("user", unit, true, |cmd| {
+                    let name = cmd.get_args().last().unwrap();
+                    if name == unit {
+                        return Some(DESKTOP.to_owned());
+                    }
+                    assert_eq!(name, "graphical-session.target");
+                    calls += 1;
+                    target.map(str::to_owned)
+                });
+                assert_eq!((obs.state, obs.check(true)), (state, check));
+            }
+            assert_eq!(calls, 1);
+        }
+    }
+
+    #[test]
+    fn desktop_and_tray_must_both_be_idle_if_both_start_the_service() {
+        let bar = DESKTOP.replace(
+            "graphical-session.target",
+            "tray.target graphical-session.target",
+        );
+        for (tray, expected) in [
+            (Some(IDLE), "untested"),
+            (Some(ACTIVE), "failed"),
+            (None, "unavailable"),
+        ] {
+            let obs = Snapshot::default().linux("user", "bar.service", true, |cmd| {
+                match cmd.get_args().last()?.to_str()? {
+                    "bar.service" => Some(bar.clone()),
+                    "graphical-session.target" => Some(IDLE.to_owned()),
+                    "tray.target" => tray.map(str::to_owned),
+                    _ => panic!("unexpected query"),
+                }
+            });
+            assert_eq!(obs.check(true), expected);
+        }
+    }
+
+    #[test]
+    fn unknown_or_non_desktop_jobs_and_real_failures_never_get_a_session_exemption() {
+        let inspect = |kind, running, fields: &str| {
+            Snapshot::default()
+                .linux(kind, "worker.service", running, |cmd| {
+                    assert_eq!(cmd.get_args().last().unwrap(), "worker.service");
+                    Some(fields.to_owned())
+                })
+                .check(running)
+        };
+        assert_eq!(inspect("system", true, DESKTOP), "failed");
+        assert_eq!(inspect("user", false, DESKTOP), "passed");
+        assert_eq!(
+            inspect(
+                "user",
+                true,
+                "LoadState=loaded\nActiveState=active\nSubState=running\nMainPID=9"
+            ),
+            "passed"
+        );
+        assert_eq!(inspect("user", true, "LoadState=masked"), "failed");
+        assert_eq!(inspect("user", true, ""), "unavailable");
+        for (from, to) in [
+            ("inactive", "failed"),
+            ("success", "exit-code"),
+            ("enabled", "disabled"),
+            ("MainPID=0", "MainPID=1"),
+            ("RequiredBy=", "RequiredBy=default.target"),
+            ("WantedBy=", "WantedBy=default.target "),
+            ("PartOf=", "PartOf=default.target "),
+            ("graphical-session.target", "default.target"),
+            ("RequiredBy=", ""),
+        ] {
+            assert_eq!(
+                inspect("user", true, &DESKTOP.replace(from, to)),
+                "failed",
+                "{from}"
+            );
         }
     }
 

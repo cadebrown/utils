@@ -31,4 +31,5 @@ assert pkgs.stdenv.hostPlatform.isDarwin;
 {
   zed-editor = finalize pkgs.zed-editor "Zed";
   mpv = finalize pkgs.mpv "mpv";
+  tigervnc = finalize pkgs.tigervnc "TigerVNC";
 }
