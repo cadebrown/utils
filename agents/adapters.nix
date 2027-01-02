@@ -20,8 +20,6 @@ let
       "Check the active agent profile and its tool permissions. External agents may load their own instructions.";
     ".kimi-code/AGENTS.md" = guide "Kimi Code"
       "Check the active data directory, provider and project trust before using a server.";
-    ".config/devin/AGENTS.md" = guide "Devin CLI"
-      "Check the current checkout and any imported rules. Keep local actions distinct from remote sessions.";
     ".grok/AGENTS.md" = guide "Grok Build terminal"
       "Check the selected project and any imported rules or servers before starting a task.";
     ".copilot/copilot-instructions.md" = guide "GitHub Copilot CLI"
@@ -191,13 +189,6 @@ let
       render = document (s: if s ? command then standard shell s else removeAttrs s [ "cliAuth" ]);
       omit = _: localLimit;
       limitations = "Targets Kimi Code at its default data root. Check KIMI_CODE_HOME and older .kimi installations.";
-    };
-    devin = route {
-      guidance = ".config/devin/AGENTS.md";
-      target = ".config/devin/mcp_config.json";
-      preview = "devin-mcp.json";
-      render = document (standard editor);
-      limitations = "For local Devin CLI. Check imported client files and project overrides before merging.";
     };
     grok-build = route {
       guidance = ".grok/AGENTS.md";

@@ -166,7 +166,7 @@ fn hook_conflict_blocks_all_clients_and_removal_preserves_unrelated_hooks() {
     let h = home.path();
     let hooks = ".codex/hooks.json";
     let desired = ".config/setup/desired/codex-hooks.json";
-    let devin = ".config/devin/config.json";
+    let pi = ".pi/agent/settings.json";
     let other = r#"{"hooks":{"SessionStart":[{"hooks":[]}]}}"#;
     let local = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"example-local"}]}]}}"#;
     let candidate = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"setup agents event codex --record"}]}]}}"#;
@@ -174,14 +174,14 @@ fn hook_conflict_blocks_all_clients_and_removal_preserves_unrelated_hooks() {
     write(h, desired, candidate);
     write(
         h,
-        ".config/setup/desired/devin-settings.json",
-        r#"{"auto_update":false}"#,
+        ".config/setup/desired/pi.json",
+        r#"{"defaultProjectTrust":true}"#,
     );
     for action in ["diff", "apply"] {
         let report = run(h, &["agents", action], 1);
         assert!(report.contains("conflict hooks.Stop"));
         assert!(!report.contains("example-local"));
-        assert!(!h.join(devin).exists());
+        assert!(!h.join(pi).exists());
         assert_eq!(fs::read_to_string(h.join(hooks)).unwrap(), local);
     }
     write(h, hooks, other);
@@ -194,8 +194,8 @@ fn hook_conflict_blocks_all_clients_and_removal_preserves_unrelated_hooks() {
     let after = fs::read_to_string(h.join(hooks)).unwrap();
     assert!(after.contains("SessionStart") && !after.contains("Stop"));
     let updated: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(h.join(devin)).unwrap()).unwrap();
-    assert_eq!(updated["auto_update"], false);
+        serde_json::from_str(&fs::read_to_string(h.join(pi)).unwrap()).unwrap();
+    assert_eq!(updated["defaultProjectTrust"], true);
 }
 
 #[test]

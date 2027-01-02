@@ -265,7 +265,7 @@ assert peekabooBridgeSocket == null
       "antigravity-cli" "grok-build" "github-copilot-cli" "code-cursor"
       "antigravity-ide" "zed-editor" "gemini-cli"
     ];
-    vendorClients = [ "kimi" "devin" ];
+    vendorClients = [ "kimi" ];
   };
   integrations = {
     withGoogle = true;

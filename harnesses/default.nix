@@ -40,7 +40,5 @@ in
       ".config/setup/desired/opencode-major.json" =
         builtins.toJSON (pkgs.lib.toInt (pkgs.lib.versions.major pkgs.opencode.version)) + "\n";
     }
-    // (if withPreferences then extra.files else pkgs.lib.optionalAttrs (builtins.elem "devin" vendorClients) {
-      ".config/setup/desired/devin-settings.json" = builtins.toJSON { auto_update = false; } + "\n";
-    });
+    // pkgs.lib.optionalAttrs withPreferences extra.files;
 }

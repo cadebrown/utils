@@ -330,13 +330,6 @@ fn shared_json_shapes_are_read_back_exactly_and_match_the_base_report() {
             json!({"httpUrl":"https://example.org/mcp"}),
         ),
         (
-            "devin",
-            "devin-mcp.json",
-            ".config/devin/mcp_config.json",
-            "mcpServers",
-            json!({"url":"https://example.org/mcp"}),
-        ),
-        (
             "kimi",
             "kimi-mcp.json",
             ".kimi-code/mcp.json",

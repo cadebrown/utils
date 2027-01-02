@@ -67,7 +67,7 @@ def check():
         ".config/setup/templates/vscode/.github/copilot-instructions.md",
         ".config/setup/templates/cursor/AGENTS.md", ".copilot/copilot-instructions.md",
         ".gemini/GEMINI.md", ".config/zed/AGENTS.md", ".kimi-code/AGENTS.md",
-        ".config/devin/AGENTS.md", ".grok/AGENTS.md",
+        ".grok/AGENTS.md",
     }
     empty = render("{}")
     for key, client in clients.items():
@@ -100,7 +100,7 @@ def check():
             assert client["omitted"] == {}
             local, docs = full["local-index"], full["docs"]
             ref = "${%s}"
-            if key in {"vscode", "cursor", "devin"}:
+            if key in {"vscode", "cursor"}:
                 ref = "${env:%s}"
             if key == "opencode":
                 ref = "{env:%s}"

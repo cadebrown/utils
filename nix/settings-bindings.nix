@@ -133,7 +133,6 @@ in {
     // variable "AGY_CLI_DISABLE_AUTO_UPDATE";
   gemini-cli = files [ ".gemini/GEMINI.md" ] // agent [ "gemini-settings.json" "gemini-mcp.json" ]
     // variable "GEMINI_CLI_DISABLE_AUTO_UPDATE";
-  devin-cli = files [ ".config/devin/AGENTS.md" ] // agent [ "devin-settings.json" "devin-mcp.json" ];
   grok-build = files [ ".grok/AGENTS.md" ] // agent [ "grok-settings.toml" "grok-mcp.toml" ];
   kimi-code = files [ ".kimi-code/AGENTS.md" ] // agent [ "kimi-settings.toml" "kimi-tui-settings.toml" "kimi-mcp.json" ];
   pi-coding-agent = files [ ".pi/agent/AGENTS.md" ] // agent [ "pi.json" "pi-mcp.json" ] // variable "PI_OFFLINE";

@@ -130,7 +130,6 @@ pub(crate) enum Agent {
     Codex,
     CodexHooks,
     Claude,
-    Devin,
     Pi,
     Gemini,
     Kimi,
@@ -173,7 +172,6 @@ impl Agent {
             Self::Codex => "codex.toml",
             Self::CodexHooks => "codex-hooks.json",
             Self::Claude => "claude.json",
-            Self::Devin => "devin-settings.json",
             Self::Pi => "pi.json",
             Self::Gemini => "gemini-settings.json",
             Self::Kimi => "kimi-settings.toml",
@@ -190,7 +188,6 @@ impl Agent {
             Self::Codex => ".codex/config.toml",
             Self::CodexHooks => ".codex/hooks.json",
             Self::Claude => ".claude/settings.json",
-            Self::Devin => ".config/devin/config.json",
             Self::Pi => ".pi/agent/settings.json",
             Self::Gemini => ".gemini/settings.json",
             Self::Kimi => ".kimi-code/config.toml",
@@ -210,7 +207,6 @@ impl Agent {
                 .map_err(|_| io::Error::other("invalid TOML")),
             Self::Claude
             | Self::CodexHooks
-            | Self::Devin
             | Self::Pi
             | Self::Gemini
             | Self::Copilot
@@ -236,7 +232,6 @@ impl Agent {
         match self {
             Self::Claude
             | Self::CodexHooks
-            | Self::Devin
             | Self::Pi
             | Self::Gemini
             | Self::Copilot
@@ -776,7 +771,6 @@ fn execute(
         Agent::Codex,
         Agent::CodexHooks,
         Agent::Claude,
-        Agent::Devin,
         Agent::Pi,
         Agent::Gemini,
         Agent::Kimi,

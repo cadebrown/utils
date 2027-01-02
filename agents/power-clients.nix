@@ -93,7 +93,6 @@ assert builtins.elem copilotEffort [ "none" "minimal" "low" "medium" "high" "xhi
       [upgrade]
       auto_install = false
     '';
-    ".config/setup/desired/devin-settings.json" = json ({ auto_update = false; } // (if trusted then { permission_mode = "dangerous"; } else {}));
     ".config/setup/desired/copilot-settings.json" = json ({
       autoUpdate = false;
       effortLevel = copilotEffort;

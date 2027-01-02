@@ -21,7 +21,7 @@ If the setup CLI is available, `setup agents list roles --json` shows the declar
 setup agents delegate codex --cwd "$PWD" --read-only
 ```
 
-This preview leaves standard input unread. To dispatch, add `--run` and pipe the approved brief on standard input. OpenCode returns JSON events. Devin and Grok use a private temporary prompt file, removed on normal return or handled errors; forced termination can leave it behind. Antigravity outputs stream-json events. The receiving client can use its configured provider and retain local records. The Codex read-only sandbox limits shell actions. Inspect hooks and connected tools separately. The wrapper rejects `--read-only` for other clients. Kimi prompt mode automatically permits regular file operations and shell commands subject to configured deny rules; Copilot's noninteractive permissions may deny unapproved tools. If the restriction matters, preserve it.
+This preview leaves standard input unread. To dispatch, add `--run` and pipe the approved brief on standard input. OpenCode returns JSON events. Grok uses a private temporary prompt file, removed on normal return or handled errors. Forced termination can leave it behind. Antigravity outputs stream-json events. The receiving client can use its configured provider and retain local records. The Codex read-only sandbox limits shell actions. Inspect hooks and connected tools separately. The wrapper rejects `--read-only` for other clients. Kimi prompt mode automatically permits regular file operations and shell commands subject to configured deny rules; Copilot's noninteractive permissions may deny unapproved tools. If the restriction matters, preserve it.
 
 ## Integrate once
 

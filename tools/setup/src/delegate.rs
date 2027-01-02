@@ -16,7 +16,6 @@ enum Client {
     Kimi,
     Copilot,
     Antigravity,
-    Devin,
     /// Grok Build v2 terminal (also accepts agent)
     #[value(alias = "agent")]
     Grok,
@@ -71,7 +70,6 @@ pub fn run(opts: Options) -> io::Result<bool> {
                 "--print=",
             ],
         ),
-        Client::Devin => ("devin", vec!["--print"]),
         Client::Grok => ("grok", vec![]),
     };
     if opts.read_only {
@@ -92,7 +90,6 @@ pub fn run(opts: Options) -> io::Result<bool> {
             Client::Antigravity => {
                 args.extend(["--effort", "max", "--dangerously-skip-permissions"]);
             }
-            Client::Devin => args.extend(["--permission-mode", "dangerous"]),
             Client::Grok => args.push("--always-approve"),
             // Kimi prompt mode rejects --auto/--yolo flags and inherits
             // default_permission_mode ("auto" = Never Ask) from config.
@@ -111,7 +108,7 @@ pub fn run(opts: Options) -> io::Result<bool> {
     if matches!(opts.client, Client::Codex) {
         args.push("-");
     }
-    if matches!(opts.client, Client::Devin | Client::Grok) {
+    if matches!(opts.client, Client::Grok) {
         args.extend(["--prompt-file", "<private temporary file>"]);
     }
     if !opts.run {
@@ -132,7 +129,7 @@ pub fn run(opts: Options) -> io::Result<bool> {
             "pipe the task on standard input when using --run",
         ));
     }
-    if matches!(opts.client, Client::Devin | Client::Grok) {
+    if matches!(opts.client, Client::Grok) {
         let directory = tempfile::tempdir()?;
         #[cfg(unix)]
         {

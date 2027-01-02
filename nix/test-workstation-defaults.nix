@@ -45,7 +45,6 @@ let
       claude = fromJSON (read "claude.json");
       pi = fromJSON (read "pi.json");
       gemini = fromJSON (read "gemini-settings.json");
-      devin = fromJSON (read "devin-settings.json");
       kimi = fromTOML (read "kimi-settings.toml");
       opencode = fromJSON (read "opencode-settings.json");
       ocServers = (fromJSON (read "opencode-mcp.json")).mcp.servers;
@@ -123,7 +122,7 @@ assert !(base.claude ? permissions) && !(base.claude ? sandbox);
 assert base.pi.defaultProjectTrust == "ask";
 assert !(base.vscode ? "chat.tools.global.autoApprove");
 assert base.vscode."security.workspace.trust.untrustedFiles" == "newWindow";
-assert !(base.gemini.general ? defaultApprovalMode) && !(base.devin ? permission_mode);
+assert !(base.gemini.general ? defaultApprovalMode);
 assert power.kimi.default_permission_mode == "auto";
 assert base.opencode == { update = "disable"; };
 assert if pkgs.stdenv.hostPlatform.isDarwin then

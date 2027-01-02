@@ -111,13 +111,6 @@
       { "path": ".kimi/plugins", "format": "local-manifests" }
     ]
   },
-  "devin": {
-    "command": "devin",
-    "config": ".config/devin/config.json",
-    "mcpConfig": ".config/devin/mcp_config.json",
-    "plugins": "account and local manifests require client discovery",
-    "install": "Optional Nix package: devin-cli (unfree), account required"
-  },
   "grok-build": {
     "command": "grok",
     "aliases": ["agent"],
