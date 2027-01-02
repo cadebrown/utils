@@ -63,6 +63,9 @@ let
   immediate = (render (preset {
     agentOptions.codexThreadUnloadDelaySecs = 0;
   })).codex;
+  chrome = render (preset {
+    agentOptions.chromeDevtoolsExecutable = "/opt/example/Google Chrome";
+  });
   upstream = attrNames (import ../agents/upstream/catalog.nix);
 in
 assert !(defaults {} ? trusted);
