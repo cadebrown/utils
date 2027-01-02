@@ -71,8 +71,6 @@ assert trusted["kimi-settings.toml"]["loop_control"] == {
     "compaction_trigger_ratio": 0.99, "reserved_context_size": 16384
 }
 assert base["kimi-tui-settings.toml"] == {"upgrade": {"auto_install": False}}
-assert base["devin-settings.json"] == {"auto_update": False}
-assert trusted["devin-settings.json"] == {"auto_update": False, "permission_mode": "dangerous"}
 assert base["copilot-settings.json"] == {"autoUpdate": False, "effortLevel": "high"}
 assert trusted["copilot-settings.json"]["defaultPermissionMode"] == "allow-all"
 assert "cursor-cli-settings.json" not in base
@@ -81,7 +79,11 @@ assert trusted["antigravity-cli-settings.json"] == {"toolPermission": "always-pr
 assert "antigravity-cli-settings.json" not in base
 assert base["grok-settings.toml"] == {"cli": {"auto_update": False}}
 assert trusted["grok-settings.toml"]["ui"]["permission_mode"] == "always-approve"
-assert len(base) == 7 and len(trusted) == 8
+assert set(base) == {
+    "copilot-settings.json", "gemini-settings.json", "grok-settings.toml",
+    "kimi-settings.toml", "kimi-tui-settings.toml", "opencode-settings.json",
+}
+assert set(trusted) == set(base) | {"antigravity-cli-settings.json"}
 print("candidate fragments parse and trusted modes require opt-in")
 
 subprocess.run(["python3", "-B", root.parent / "harnesses/test-plugins.py"], check=True)

@@ -1,6 +1,6 @@
 # Check local agent clients
 
-For package and update behavior see the [optional Kimi and Devin recipes](packages/README.md).
+For package and update behavior see the [optional Kimi recipe](packages/README.md).
 
 Run `setup agents doctor` to see which commands the shell can find, where a settings file exists and how many plugin records were visible. Use `setup agents plugins` to see identifiers and their sources. These commands never launch a client, contact a provider, install anything or change settings.
 
@@ -47,7 +47,6 @@ The [registry](registry.json) lists home-relative locations. It covers default u
 | [Gemini CLI](https://geminicli.com/docs/extensions/reference/) and [Zed](https://zed.dev/docs/extensions/installing-extensions) | Gemini extension manifest markers and Zed installed extension directories. |
 | [Kimi Code](https://github.com/MoonshotAI/kimi-code/blob/main/packages/agent-core-v2/src/features/plugin/app/store.ts) | Version 1 installation records with enabled flags, plus [legacy plugin manifests](https://moonshotai.github.io/kimi-cli/en/customization/plugins.html). |
 | [Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference) | Marketplace installation folders. Direct installation names are withheld because they encode source identities. |
-| [Devin](https://docs.devin.ai/cli/extensibility/plugins/overview) | Command, user settings and separate MCP file only. Inspect local and account-managed plugins using Devin's own controls. |
 
 ## Automation and compatibility
 

@@ -13,7 +13,6 @@ fn guidance(id: &str) -> &'static str {
         "harness-pi-coding-agent" => "Choose a provider with /login in Pi",
         "harness-copilot" => "Check the active account in Copilot CLI",
         "harness-kimi" => "Verify the active provider in Kimi Code",
-        "harness-devin" => "Check devin auth status locally in a private terminal",
         "harness-opencode" => "Check the selected model's provider in OpenCode",
         "harness-grok-build" => "Check grok models in a private terminal",
         "harness-antigravity-cli" => "Check agy login --status in a private terminal",
@@ -92,7 +91,6 @@ fn native_login(id: &str, ssh: bool) -> Option<Command> {
         "harness-copilot" => command("copilot", &["login"]),
         "harness-grok-build" if ssh => command("grok", &["login", "--device-auth"]),
         "harness-grok-build" => command("grok", &["login"]),
-        "harness-devin" => command("devin", &["auth", "login", "--process-model", "in-process"]),
         "harness-kimi" => command("kimi", &["login"]),
         "harness-opencode" => command("opencode", &["auth", "login", "--standalone"]),
         _ => return None,
@@ -206,7 +204,7 @@ mod tests {
     #[test]
     fn metadata_is_not_authentication() {
         let rows = offline();
-        assert_eq!(rows.len(), 12);
+        assert_eq!(rows.len(), 11);
         for row in rows {
             assert!(row.id.starts_with("harness-"));
             assert!(!matches!(

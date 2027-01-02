@@ -6,7 +6,6 @@ Use this when an application and your setup both edit the same settings file. Ke
 | --- | --- | --- |
 | Codex | `~/.config/setup/desired/codex.toml` | `~/.codex/config.toml` |
 | Codex Stop hook | `~/.config/setup/desired/codex-hooks.json` | `~/.codex/hooks.json` |
-| Devin update setting | `~/.config/setup/desired/devin-settings.json` | `~/.config/devin/config.json` |
 | Pi shell | `~/.config/setup/desired/pi.json` | `~/.pi/agent/settings.json` |
 | Claude Code | `~/.config/setup/desired/claude.json` | `~/.claude/settings.json` |
 | Gemini CLI | `~/.config/setup/desired/gemini-settings.json` | `~/.gemini/settings.json` |

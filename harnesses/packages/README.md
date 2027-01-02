@@ -1,6 +1,6 @@
 # Optional vendor clients
 
-Select both clients with `import ./harnesses/packages { inherit pkgs; enable = [ "kimi" "devin" ]; }`. By default neither is installed. Unknown IDs and unsupported platforms fail evaluation. The supported systems are Apple silicon and x86-64 Linux. Each package fetches a versioned executable or archive by its SHA-256. Selecting a package creates no account.
+Select Kimi Code with `import ./harnesses/packages { inherit pkgs; enable = [ "kimi" ]; }`. The default selection is empty. The module checks the client ID and platform and verifies the vendor download against its SHA-256 hash. Installing Kimi does not create an account.
 
 ## Kimi Code CLI
 
@@ -8,21 +8,9 @@ The [2.12.0 release](https://github.com/MoonshotAI/kimi-code/releases/tag/%40moo
 
 The wrapper sets `KIMI_CODE_NO_AUTO_UPDATE=1`. This disables routine update checks, prompts and background installs. [An interactive session can still check the minimum supported version](https://github.com/MoonshotAI/kimi-code/blob/e5169a94aaa857c4c0267cef7597ba9b494e8586/docs/en/configuration/env-vars.md). Review a new pin if the provider requires a newer version. Preserve any existing rollback copies outside the vendor installer's [temporary backup location](https://github.com/MoonshotAI/kimi-code/blob/e5169a94aaa857c4c0267cef7597ba9b494e8586/README.md).
 
-## Devin CLI
-
-[Devin CLI 3000.18.13](https://docs.devin.ai/cli/changelog/stable) requires explicit Nixpkgs permission for unfree software. Its [versioned manifest](https://static.devin.ai/cli/3000.18.13/manifest.json) identifies the archives with their companion tools and documentation. Review [the provider's terms and setup guidance](https://docs.devin.ai/cli) before signing in.
-
-The profile generates a preview of the following field for `~/.config/devin/config.json`. Review it with `setup agents diff` and adopt with `setup agents apply`. Existing unrelated fields should remain intact.
-
-```json
-{ "auto_update": false }
-```
-
-This turns off background installation. The app can still check for releases, and a manual update remains available.
-
 ## Verify and update
 
-Run this selection check at the repository root. It checks both platforms and rejects unknown client IDs without starting either client.
+Run this selection check at the repository root. It checks both platforms and rejects unknown client IDs without starting Kimi.
 
 ```sh
 nix eval --offline --impure --json --expr '
@@ -32,7 +20,7 @@ nix eval --offline --impure --json --expr '
   }) [ "aarch64-darwin" "x86_64-linux" ]'
 ```
 
-For each update, compare the new stable release with both platforms' vendor checksums. For Kimi also check the license at the release commit and compare the compressed artifact digests with the GitHub release. Verify that the expanded files match the raw hashes. Build each platform's packages before deployment. Fixed hashes verify exact bytes. They cannot guarantee runtime compatibility or account access. To roll back, restore the previous version and hashes together or reselect the previous generation.
+For each update, compare the new stable release with both platforms' vendor checksums. Also check the license at the release commit and compare the compressed artifact digests with the GitHub release. Verify that the expanded files match the raw hashes. Build each platform's packages before deployment. Fixed hashes verify exact bytes. They cannot guarantee runtime compatibility or account access. To roll back, restore the previous version and hashes together or reselect the previous generation.
 
 ## Editor clients
 

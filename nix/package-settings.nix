@@ -42,13 +42,13 @@ let
   # belong to the existing settings and agent mergers, even on a fresh home.
   writable = [
     ".codex/config.toml" ".codex/hooks.json" ".claude/settings.json"
-    ".config/devin/config.json" ".pi/agent/settings.json" ".gemini/settings.json"
+    ".pi/agent/settings.json" ".gemini/settings.json"
     ".kimi-code/config.toml" ".kimi-code/tui.toml" ".copilot/settings.json"
     ".cursor/cli-config.json" ".gemini/antigravity-cli/settings.json"
     ".grok/config.toml" ".config/opencode/opencode.json"
     ".claude.json" ".cursor/mcp.json" ".copilot/mcp-config.json"
     ".gemini/config/mcp_config.json" ".kimi-code/mcp.json" ".pi/agent/mcp.json"
-    ".config/devin/mcp_config.json" ".config/Code/User/mcp.json"
+    ".config/Code/User/mcp.json"
     "Library/Application Support/Code/User/mcp.json"
     ".config/vscode/settings.json" ".config/cursor/settings.json"
     ".config/linearmouse/linearmouse.json" ".config/zed/settings.json"

@@ -53,18 +53,11 @@ fn no_installation_or_account_required() {
     let empty = tempfile::tempdir().unwrap();
     let home = empty.path();
     let rows = report(home, "doctor", 0);
-    assert_eq!(rows.as_object().unwrap().len(), 14);
-    for (name, row) in rows.as_object().unwrap() {
+    assert_eq!(rows.as_object().unwrap().len(), 13);
+    for row in rows.as_object().unwrap().values() {
         assert_eq!(row["commandPresent"], false);
         assert_eq!(row["config"], "absent");
-        assert_eq!(
-            row["plugins"]["status"],
-            if name == "devin" {
-                "unsupported"
-            } else {
-                "absent"
-            }
-        );
+        assert_eq!(row["plugins"]["status"], "absent");
         assert!(row["plugins"].get("entries").is_none());
     }
     assert_eq!(fs::read_dir(home).unwrap().count(), 0);

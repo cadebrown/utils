@@ -33,7 +33,7 @@ Verify actual availability in the client separately.
   preview accept `--home` and `--from`. Apply reads the active home’s generated
   files. Rollback uses the original target and receipt even if the profile changed.
 - Supported clients are Cursor, Antigravity, Pi, Gemini CLI, Copilot CLI,
-  Devin, Kimi, Zed and OpenCode v2 with nested `mcp.servers`. Cursor and
+  Kimi, Zed and OpenCode v2 with nested `mcp.servers`. Cursor and
   Antigravity each share their file with their CLI. Use the default user
   locations and strict JSON. Review project overrides separately.
 - Use plain HTTPS endpoints without credentials, query strings or fragments,

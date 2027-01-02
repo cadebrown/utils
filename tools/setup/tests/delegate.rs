@@ -15,7 +15,7 @@ fn plan_and_dispatch_use_stdin_and_client_flags() {
     fs::create_dir(&bin).unwrap();
     fs::create_dir(&cwd).unwrap();
     for name in [
-        "codex", "claude", "opencode", "pi", "gemini", "kimi", "copilot", "agy", "devin", "grok",
+        "codex", "claude", "opencode", "pi", "gemini", "kimi", "copilot", "agy", "grok",
     ] {
         let script = bin.join(name);
         fs::write(
@@ -66,7 +66,6 @@ exit "${CHILD_EXIT:-0}"
             "antigravity",
             "--input-format\nstream-json\n--output-format\nstream-json\n--print=\n--model\nexample-model\n",
         ),
-        ("devin", "--print\n--model\nexample-model\n--prompt-file\n"),
         ("grok", "--model\nexample-model\n--prompt-file\n"),
         ("agent", "--model\nexample-model\n--prompt-file\n"),
     ] {
@@ -129,7 +128,7 @@ exit "${CHILD_EXIT:-0}"
             assert_eq!(task, b"sensitive task marker \"quoted\"\nsecond line\n");
         }
         let actual_args = fs::read_to_string(root.join("args")).unwrap();
-        if matches!(client, "devin" | "grok" | "agent") {
+        if matches!(client, "grok" | "agent") {
             let task_path = fs::read_to_string(root.join("task-path")).unwrap();
             assert_eq!(actual_args, format!("{expected}{task_path}\n"));
             assert_eq!(
@@ -164,7 +163,6 @@ fn explicit_session_policy_only_adds_supported_flags() {
         ("opencode", "--auto"),
         ("copilot", "--allow-all"),
         ("antigravity", "--dangerously-skip-permissions"),
-        ("devin", "dangerous"),
         ("grok", "--always-approve"),
     ] {
         for value in ["0", "true", "1"] {

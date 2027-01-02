@@ -5,7 +5,6 @@ let
   system = pkgs.stdenv.hostPlatform.system;
   mac = system == "aarch64-darwin";
   kimi = builtins.head (packages [ "kimi" ]);
-  devin = builtins.head (packages [ "devin" ]);
   editors = (import ../. {
     inherit pkgs;
     packageNames = [ "code-cursor" "grok-build" "antigravity-cli" ];
@@ -33,13 +32,12 @@ assert grok.meta.priority == (pkgs.lib.lowPrio pkgs.grok-build).meta.priority;
 assert grok.meta.priority > pkgs.lib.meta.defaultPriority;
 assert (import ./editor-clis.nix { pkgs = unsupportedPkgs; }) == {};
 assert names (packages [ "kimi" "kimi" ]) == [ "kimi-code" ];
-assert names (packages [ "kimi" "devin" ]) == [ "kimi-code" "devin-cli" ];
-assert fixedHash kimi && fixedHash devin;
+assert names (packages [ "kimi" ]) == [ "kimi-code" ];
+assert fixedHash kimi;
 assert kimi.src.url == "https://code.kimi.ai/kimi-code/binaries/${kimi.version}/kimi-code-${if mac then "darwin-arm64" else "linux-x64"}";
-assert devin.src.url == "https://static.devin.ai/cli/${devin.version}/devin-${devin.version}-${if mac then "aarch64-apple-darwin" else "x86_64-unknown-linux"}.tar.gz";
 assert pkgs.lib.hasInfix "--set KIMI_CODE_NO_AUTO_UPDATE 1" kimi.installPhase;
 assert pkgs.lib.hasInfix "share/licenses/kimi-code/LICENSE" kimi.installPhase;
-assert kimi.meta.license.free && !devin.meta.license.free;
+assert kimi.meta.license.free && kimi.meta.mainProgram == "kimi";
 assert !bad.success;
 assert !unsupported.success;
 true

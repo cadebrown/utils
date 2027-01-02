@@ -127,13 +127,6 @@ const ROUTES: &[Route] = &[
         toml: false,
     },
     Route {
-        name: "devin",
-        preview: "devin-mcp.json",
-        target: ".config/devin/mcp_config.json",
-        key: "mcpServers",
-        toml: false,
-    },
-    Route {
         name: "grok-build",
         preview: "grok-mcp.toml",
         target: ".grok/config.toml",
