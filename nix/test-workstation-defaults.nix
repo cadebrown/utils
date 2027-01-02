@@ -51,6 +51,16 @@ let
     };
   base = render plain;
   power = render trusted;
+  workers = (render (preset {
+    trusted = true;
+    agentOptions = {
+      codexMaxConcurrentThreadsPerSession = 48;
+      codexThreadUnloadDelaySecs = 90;
+    };
+  })).codex;
+  immediate = (render (preset {
+    agentOptions.codexThreadUnloadDelaySecs = 0;
+  })).codex;
   upstream = attrNames (import ../agents/upstream/catalog.nix);
 in
 assert !(defaults {} ? trusted);
@@ -75,6 +85,10 @@ assert !(builtins.tryEval (defaults { full = true; })).success;
 assert rejected { agentOptions.trusted = true; };
 assert rejected { trusted = "yes"; };
 assert rejected { agentOptions.codexContext = 999; };
+assert rejected { agentOptions.codexMaxConcurrentThreadsPerSession = 0; };
+assert rejected { agentOptions.codexMaxConcurrentThreadsPerSession = "8"; };
+assert rejected { agentOptions.codexThreadUnloadDelaySecs = -1; };
+assert rejected { agentOptions.codexThreadUnloadDelaySecs = 0.5; };
 assert rejected { agentOptions.claudeContext = 0; };
 assert rejected { agentOptions.piProvider = "example-provider"; };
 assert rejected { agentOptions.redactHistory = false; };
@@ -97,6 +111,10 @@ assert !(plain.options.agents.plugins ? "github@openai-curated");
 assert trusted.options.agents.plugins ? "github@openai-curated";
 assert !(base.codex ? memories) && !(base.claude ? cleanupPeriodDays);
 assert base.codex.agents.max_depth == 2 && !(base.codex.agents ? max_concurrent_threads_per_session);
+assert !(base.codex ? thread_unload_delay_secs) && !(power.codex ? thread_unload_delay_secs);
+assert workers.agents.max_concurrent_threads_per_session == 48 && workers.agents.max_depth == 16;
+assert workers.thread_unload_delay_secs == 90 && !(workers.agents ? thread_unload_delay_secs);
+assert immediate == base.codex // { thread_unload_delay_secs = 0; };
 assert !(base.claude ? permissions) && !(base.claude ? sandbox);
 assert base.pi.defaultProjectTrust == "ask";
 assert !(base.vscode ? "chat.tools.global.autoApprove");
