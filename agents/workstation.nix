@@ -91,7 +91,9 @@ assert chromeDevtoolsExecutable == null
     // lib.optionalAttrs (mac || chromeDevtoolsExecutable != null) {
       chrome-devtools = {
         command = "npx";
-        args = [ "-y" "chrome-devtools-mcp@1.8.0" "--no-usage-statistics" "--no-performance-crux" ]
+        # Isolated profiles let several clients run at once. A consumer that
+        # installs Chrome outside the default channel path supplies that path.
+        args = [ "-y" "chrome-devtools-mcp@1.8.0" "--no-usage-statistics" "--no-performance-crux" "--isolated" ]
           ++ lib.optional (chromeDevtoolsExecutable != null)
             "--executablePath=${chromeDevtoolsExecutable}";
       };
