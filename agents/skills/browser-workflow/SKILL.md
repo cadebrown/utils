@@ -5,7 +5,7 @@ description: Operate an interactive web page or verify a web interface in a brow
 
 # Follow the user's path through the browser
 
-Pin the selected tab, browser profile, intended account or workspace and initial page. Use the user's chosen surface. When testing a local project, prefer an isolated browser context and synthetic data. For repeated checks, use the project's browser test runner. A fresh browser, an embedded preview and a connected tab may each have different state.
+Pin the selected tab, browser profile, intended account or workspace and initial page. Use the user's chosen surface. For signed-in agent work, follow the `agent-chrome` skill and use the Chrome DevTools or Playwright MCP tools already attached to that shared profile. When testing a local project, prefer an isolated browser context and synthetic data. For repeated checks, use the project's browser test runner. A fresh browser, an embedded preview and a connected tab may each have different state.
 
 ## Test one transition at a time
 

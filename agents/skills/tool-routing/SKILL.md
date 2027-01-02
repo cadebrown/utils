@@ -15,7 +15,7 @@ Use the narrowest authorized operation. Check the target account, project, regio
 | Cloudflare | Project `cf`, `wrangler`, `cloudflared` | Operations supported only in an account API or interactive dashboard |
 | Rust and Nix | `cargo metadata --locked --offline`, local rustdoc, `nix eval` on pinned inputs | Cross-version registry data, docs.rs items and channel-wide option search |
 | Lean | `lake env lean File.lean`, `lean-explore` for public statements | Interactive goals, hovers and position-specific diagnostics |
-| Browser | Project Playwright or `playwright-cli` for tests | Existing tabs and authorized interactive sessions |
+| Browser | `agent-chrome` for the shared signed-in profile; project Playwright or `playwright-cli` for isolated tests | Existing tabs and authorized interactive sessions |
 | Papers, models and documentation | `arxiv-search`, `pdftotext`, `hf`, local manuals and project sources | Citation graphs, Hub tools, Context7 and current vendor documentation |
 | Local history and documents | `memex`, `qmd` within the authorized scope | A client's built-in search over the selected local index |
 | 1Password | `op` with the user's approved account | Desktop approvals and Developer Environments |

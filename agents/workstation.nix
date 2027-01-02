@@ -29,6 +29,7 @@
 }:
 let
   inherit (pkgs) lib;
+  agentChrome = import ./agent-chrome.nix { inherit pkgs; chromeExecutable = chromeDevtoolsExecutable; };
   mac = pkgs.stdenv.hostPlatform.isDarwin;
   effort = agentEffort;
   services = import ../integrations/agent-services.nix {
@@ -78,9 +79,16 @@ assert peekabooBridgeSocket == null
   || (builtins.isString peekabooBridgeSocket && peekabooBridgeSocket != "");
 {
   packages = services.packages
+    ++ [ agentChrome ]
     ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.libnotify
     ++ lib.optional mac (import ../development/groups/studio/peekaboo.nix { inherit pkgs; });
   servers = services.servers
+    // {
+      playwright = {
+        command = "agent-chrome";
+        args = [ "mcp-playwright" ];
+      };
+    }
     // lib.optionalAttrs mac {
       # Native macOS computer use (Peekaboo) and DOM-level browser control.
       # Peekaboo's app and CLI are Developer-ID signed, so TCC grants follow the
@@ -94,12 +102,12 @@ assert peekabooBridgeSocket == null
           ++ lib.optionals (peekabooBridgeSocket != null) [ "--bridge-socket" peekabooBridgeSocket ];
       };
     }
-    // lib.optionalAttrs (mac || chromeDevtoolsExecutable != null) {
+    // {
       chrome-devtools = {
-        command = "npx";
-        args = [ "-y" "chrome-devtools-mcp@1.8.0" "--no-usage-statistics" "--no-performance-crux" ]
-          ++ lib.optional (chromeDevtoolsExecutable != null)
-            "--executablePath=${chromeDevtoolsExecutable}";
+        command = "agent-chrome";
+        # One persistent profile is shared by every client. Isolated test
+        # browsers stay on playwright-cli and project suites.
+        args = [ "mcp-devtools" ];
       };
     }
     // lib.optionalAttrs withOnePassword {
@@ -249,6 +257,7 @@ assert peekabooBridgeSocket == null
       Check the selected account, project and billing scope before cloud operations. A disabled connection stays disabled.
       Follow the project's toolchain. Prefer Rust and Ratatui for reusable CLIs, Python with uv for short experiments, TypeScript for web work and CMake with Ninja for native builds.
       Use podman and podman-compose by default and the real docker client for Docker projects.${lib.optionalString mac " Apple's container CLI is available for Mac-specific workflows."} Keep engines on demand. Verify the endpoint before writing. Preserve images, volumes, contexts and VM disks.
+      Signed-in browser work follows the agent-chrome skill and uses the chrome-devtools or Playwright MCP tools attached to the shared agent Chrome. Use an isolated browser for project tests. If a signed-in page shows a login wall, run agent-chrome check and stop for a person to renew that session.
       Check generated profile guides, the active toolchain and the resolved executable before installing a duplicate. Prefer cargo nextest run and cargo test --doc where supported.
       If a provider registry is configured, use setup accounts find TERM and setup accounts show ID before choosing a route. Select by task, approved data, availability, cost and permissions. Prefer a supported CLI when it covers the task. Never silently send a failed local calculation to a hosted service.
       For an exported or generated Lean proof, verify the statement and dependencies. Require an independent fresh check, successful compilation and an axiom audit before certification.
