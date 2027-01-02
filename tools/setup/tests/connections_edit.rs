@@ -147,6 +147,81 @@ fn clean_home_one_server_only_and_reverse_order_rollback() {
 }
 
 #[test]
+fn shared_sign_in_proxy_preserves_the_selected_route_and_rolls_back() {
+    let sample = tempdir().unwrap();
+    let h = sample.path();
+    let original = "{ \"mcpServers\": { \"other\": { \"disabled\": true } } }\n";
+    write(h, TARGET, original);
+    let proxy = json!({"command":"setup","args":["agents","mcp-proxy","google-drive"]});
+    for name in ["google-drive", "files"] {
+        profile(
+            h,
+            "cursor",
+            "cursor-mcp.json",
+            TARGET,
+            json!({"mcpServers":{(name):proxy}}),
+        );
+        edit(h, "preview", "cursor", name, 0);
+        assert_eq!(fs::read_to_string(h.join(TARGET)).unwrap(), original);
+        edit(h, "apply", "cursor", name, 0);
+        let live: Value = serde_json::from_slice(&fs::read(h.join(TARGET)).unwrap()).unwrap();
+        assert_eq!(live["mcpServers"][name], proxy);
+        edit(h, "rollback", "cursor", name, 0);
+        assert_eq!(fs::read_to_string(h.join(TARGET)).unwrap(), original);
+    }
+}
+
+#[test]
+fn a_shared_sign_in_does_not_replace_a_disabled_connection() {
+    let sample = tempdir().unwrap();
+    let h = sample.path();
+    let original =
+        r#"{"mcpServers":{"github":{"disabled":true,"headers":{"X-Local":"NEVER_PRINT"}}}}"#;
+    write(h, TARGET, original);
+    profile(
+        h,
+        "cursor",
+        "cursor-mcp.json",
+        TARGET,
+        json!({"mcpServers":{"github":{"command":"setup","args":["agents","mcp-proxy","github"]}}}),
+    );
+    for action in ["preview", "apply"] {
+        assert!(edit(h, action, "cursor", "github", 3).contains("Existing server differs"));
+    }
+    assert_eq!(fs::read_to_string(h.join(TARGET)).unwrap(), original);
+    assert!(!h.join(RECORDS).exists());
+}
+
+#[test]
+fn refuse_unknown_and_mislabelled_proxy_destinations_before_writing() {
+    let sample = tempdir().unwrap();
+    let h = sample.path();
+    let target = ".config/opencode/opencode.json";
+    for (name, dest) in [
+        ("files", "not-a-provider"),
+        ("google-drive", "google-docs"),
+        ("github", "huggingface"),
+    ] {
+        let proxy = json!({
+            "type":"local","environment":{},
+            "command":["setup","agents","mcp-proxy",dest]
+        });
+        profile(
+            h,
+            "opencode",
+            "opencode-mcp.json",
+            target,
+            json!({"mcp":{"servers":{(name):proxy}}}),
+        );
+        for action in ["preview", "apply"] {
+            assert!(edit(h, action, "opencode", name, 3).contains("Unsupported server shape"));
+        }
+        assert!(!h.join(target).exists());
+        assert!(!h.join(RECORDS).exists());
+    }
+}
+
+#[test]
 fn preserve_unrelated_bytes_and_reject_stale_or_forged_receipts() {
     let sample = tempdir().unwrap();
     let h = sample.path();

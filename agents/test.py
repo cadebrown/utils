@@ -60,40 +60,34 @@ def render(extra="", invalid=False):
 
 
 def check_cli_auth():
+    endpoints = json.loads((ROOT.parent / "integrations/mcp-endpoints.json").read_text())
     hosts = {
-        "github": "https://api.githubcopilot.com/mcp/",
-        "google-cloud": "https://run.googleapis.com/mcp",
-        "huggingface": "https://huggingface.co/mcp",
+        "github": ("https://api.githubcopilot.com/mcp/", "github"),
+        "huggingface": ("https://huggingface.co/mcp", "huggingface"),
+        **{f"google-{k}": (url, "google-workspace") for k, url in endpoints["google"].items()},
+        **{k: (url, "google-cloud") for k, url in endpoints["googleCloud"].items()},
     }
-    entries = "".join(f'{k} = {{ url = "{u}"; cliAuth = "{k}"; }};' for k, u in hosts.items())
-    files = render(f"servers = {{ {entries} }};")["files"]
+    files = render('servers = (import ../integrations/cli-auth.nix).servers;')["files"]
     claude = json.loads(files[DESIRED + "claude-mcp.json"])["mcpServers"]
     codex = tomllib.loads(files[DESIRED + "codex.toml"])["mcp_servers"]
-    with tempfile.TemporaryDirectory() as directory:
-        fake = Path(directory)
-        scripts = {
-            "gh": 'test -z "$SIGNED_OUT" || exit 1\necho synthetic-gh',
-            "gcloud": 'test -z "$SIGNED_OUT" || exit 1\necho synthetic-gcloud',
-            "hf": 'test -z "$SIGNED_OUT" || exit 1\necho synthetic-hf',
-        }
-        for name, body in scripts.items():
-            (fake / name).write_text(f"#!/bin/sh\n{body}\n")
-            (fake / name).chmod(0o700)
-        env = {"PATH": f"{fake}{os.pathsep}{os.environ['PATH']}", "HOME": directory}
-        for name, token in (("github", "gh"), ("google-cloud", "gcloud"), ("huggingface", "hf")):
-            helper = claude[name]["headersHelper"]
-            assert claude[name] == {"type": "http", "url": hosts[name], "headersHelper": helper}
-            assert codex[name] == {"url": hosts[name], "http_headers_helper": helper}
-            # Claude Code stops a helper after ten seconds.
-            out = subprocess.run(["sh", "-c", helper], env=env, capture_output=True, text=True, timeout=9)
-            assert json.loads(out.stdout) == {"Authorization": f"Bearer synthetic-{token}"}, (name, out)
-            out = subprocess.run(["sh", "-c", helper], env=env | {"SIGNED_OUT": "1"},
-                                 capture_output=True, text=True, timeout=9)
-            assert out.stdout == "" and out.stderr == "", (name, out)
+    grok = tomllib.loads(files[DESIRED + "grok-mcp.toml"])["mcp_servers"]
+    assert {name for name, s in codex.items() if "http_headers_helper" in s} == hosts.keys()
+    for name, (url, provider) in hosts.items():
+        # Only the command is declared. The bridge owns every credential lookup.
+        helper = f"setup agents mcp-header {provider}"
+        assert claude[name] == {"type": "http", "url": url, "headersHelper": helper}, name
+        assert codex[name] == {"url": url, "http_headers_helper": helper}, name
+        assert grok[name] == {"url": url, "headers_helper": helper}, name
     for bad in (
         'url = "https://example.org/mcp"; cliAuth = "github";',
         'url = "https://api.githubcopilot.com.example.org/mcp"; cliAuth = "github";',
         'url = "https://example.org/run.googleapis.com/mcp"; cliAuth = "google-cloud";',
+        'url = "https://evil.googleapis.com/other"; cliAuth = "google-workspace";',
+        'url = "https://unlistedmcp.googleapis.com/mcp/v1"; cliAuth = "google-workspace";',
+        'url = "https://drivemcp.googleapis.com/mcp/v1"; cliAuth = "google-cloud";',
+        'url = "https://run.googleapis.com/other"; cliAuth = "google-cloud";',
+        'url = "https://api.githubcopilot.com/not-mcp"; cliAuth = "github";',
+        'url = "https://huggingface.co/other"; cliAuth = "huggingface";',
         'url = "http://localhost/mcp"; cliAuth = "huggingface";',
         'url = "https://huggingface.co/mcp"; cliAuth = "unknown";',
         'url = "https://huggingface.co/mcp"; cliAuth = "huggingface"; bearerTokenEnvVar = "HF_TOKEN";',

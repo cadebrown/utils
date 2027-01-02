@@ -1,6 +1,9 @@
 { pkgs }:
 let
   inherit (pkgs) lib;
+  reserved = builtins.fromJSON (builtins.readFile ../integrations/mcp-reserved.json);
+  workstation = (import ../agents/workstation.nix { inherit pkgs; withOnePassword = true; }).servers
+    // (import ../development/groups/serviceTools.nix { inherit pkgs; }).servers;
   services = import ../integrations/agent-services.nix {
     inherit pkgs;
     enable = [ "openaiDeveloperDocs" "nixos" "lean-lsp" "playwright"
@@ -34,6 +37,7 @@ let
   integrated = name: builtins.hasAttr ".claude/skills/${name}/SKILL.md" selected.files;
 in
 assert import ../harnesses/packages/test.nix { inherit pkgs; };
+assert lib.all (name: (builtins.elem name reserved) == !(workstation.${name} ? cliAuth)) (names workstation);
 assert names catalog.languages == [ "lean" "ruff" "ty" ];
 assert names catalog.clients == names (builtins.fromJSON (builtins.readFile ../harnesses/registry.json));
 assert catalog.clients ? grok-build && catalog.clients ? cursor && !(catalog.clients ? cursor-cli);
@@ -46,7 +50,7 @@ assert lib.mapAttrs (_: s: s.url) (lib.filterAttrs (_: s: s ? http_headers_helpe
   cloud-run = "https://run.googleapis.com/mcp";
   bigquery = "https://bigquery.googleapis.com/mcp";
 };
-assert lib.all (name: lib.hasPrefix "gcloud auth print-access-token 2>/dev/null |" codex.mcp_servers.${name}.http_headers_helper)
+assert lib.all (name: codex.mcp_servers.${name}.http_headers_helper == "setup agents mcp-header google-cloud")
   [ "cloud-storage" "cloud-resmgr" "cloud-run" "bigquery" ];
 assert !(codex.mcp_servers.openaiDeveloperDocs ? http_headers_helper);
 assert integrated "google-cloud" && builtins.elem pkgs.google-cloud-sdk selected.packages;

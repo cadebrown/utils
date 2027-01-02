@@ -28,7 +28,7 @@ let
     roles = mapAttrs (_: role: role.description) roles;
     servers = mapAttrs (_: s: (if s ? command then "local command" else "HTTPS or loopback endpoint")
       + (if s ? bearerTokenEnvVar || (s.envVars or []) != [] then " · requires a runtime environment reference" else "")
-      + (if s ? cliAuth then " · Claude Code and Codex reuse the ${s.cliAuth} CLI sign-in" else "")
+      + (if s ? cliAuth then " · Claude Code, Codex and Grok reuse the ${s.cliAuth} sign-in" else "")
       + " · verify availability in the current client") servers;
     languages = mapAttrs (_: v: builtins.baseNameOf v.command + " · " +
       join (attrNames v.extensionToLanguage)) languages;

@@ -519,6 +519,28 @@ fn provider_cmd(p: &Provider) -> Command {
     cmd
 }
 
+/// MCP helpers must use the same native identity as the interactive checks.
+pub(crate) fn mcp_probe(id: &str, args: &[&str]) -> io::Result<Vec<u8>> {
+    let provider = PROVIDERS
+        .iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| error("Unknown provider"))?;
+    let mut command = provider_cmd(provider);
+    command.current_dir("/").args(args);
+    for var in [
+        "CLOUDSDK_AUTH_ACCESS_TOKEN",
+        "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE",
+        "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE",
+        "CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "GOOGLE_CLOUD_QUOTA_PROJECT",
+        "HF_ENDPOINT",
+    ] {
+        command.env_remove(var);
+    }
+    probe(command)
+}
+
 // Drain output in parallel with the deadline. Never print a provider response.
 // A child retaining the pipe after the direct process exits cannot block us.
 fn probe(mut cmd: Command) -> io::Result<Vec<u8>> {

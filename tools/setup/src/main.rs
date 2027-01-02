@@ -9,6 +9,7 @@ mod github;
 mod harness;
 mod integrations;
 mod keys;
+mod mcp_bridge;
 mod merge;
 mod openers;
 mod ownership;
@@ -148,6 +149,12 @@ enum AgentCommand {
     Connections(connections::Options),
     /// Accept a local completion hook on stdin
     Event(events::Options),
+    /// Print request headers from one provider's existing CLI sign-in
+    McpHeader(mcp_bridge::HeaderOptions),
+    /// Check shared MCP sign-ins without printing credentials
+    McpAuth,
+    /// Bridge a stdio MCP client to one selected hosted server using shared sign-ins
+    McpProxy(mcp_bridge::ProxyOptions),
     /// Show locally recorded completion counts
     Usage(events::UsageOptions),
     /// Compare selected skills with local paths and identify shared directories.
@@ -335,6 +342,9 @@ fn run(command: Command) -> io::Result<bool> {
         Command::Agents(AgentCommand::Connections(o)) => return connections::run(o),
         Command::Agents(AgentCommand::Statusline) => return statusline::run(),
         Command::Agents(AgentCommand::Event(o)) => return events::run(o),
+        Command::Agents(AgentCommand::McpHeader(o)) => return mcp_bridge::header(o),
+        Command::Agents(AgentCommand::McpAuth) => return mcp_bridge::auth_status(),
+        Command::Agents(AgentCommand::McpProxy(o)) => return mcp_bridge::proxy(o),
         Command::Agents(AgentCommand::Usage(o)) => return events::usage(o),
         Command::Agents(AgentCommand::Skills(o)) => return ownership::run(o),
         Command::Agents(AgentCommand::Delegate(o)) => return delegate::run(o),

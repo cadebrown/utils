@@ -49,7 +49,20 @@ Project templates are under `~/.config/setup/templates/` and have no effect ther
 
 Keep secrets out of Nix inputs, including paths, URLs and argument strings. The renderer preserves variable names. The client must have those variables when it starts. Graphical apps may see a different environment from a shell.
 
-- Set `cliAuth` to `github`, `google-cloud` or `huggingface` on a matching provider URL to reuse the sign-in held by `gh`, `gcloud` or `hf`. Claude Code receives a [`headersHelper`](https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication) and Codex an [`http_headers_helper`](https://learn.chatgpt.com/docs/extend/mcp#streamable-http-servers). The client runs that command when it connects. The server gets the same access as the CLI, so review the CLI account and scopes first. Other clients receive the URL alone and need their own sign-in.
+### Share a CLI sign-in
+
+Select `cliAuth` for an exact provider and URL in [the route table](../integrations/cli-auth.nix). The profile supports GitHub, Google Cloud, Google Workspace and Hugging Face. A display alias may point to the registered endpoint. Names reserved for other services are rejected.
+
+1. Check the provider account on the current machine. Run `setup agents mcp-auth` to check whether each provider can supply authorization. It prints only status. It cannot establish permission to read a specific resource.
+2. Inspect `setup agents connections` and compare with the active client. Keep disabled entries and customized headers until reviewed. For VS Code use the active profile’s **MCP: Open User Configuration**. Claude Code can use the generated file explicitly. Codex uses the settings merge.
+3. Confirm that the client can launch the managed `setup` CLI and the provider commands. Reconnect and perform a permitted read. Keep the previous file for rollback.
+
+[Claude Code](https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication), [Codex](https://learn.chatgpt.com/docs/extend/mcp#streamable-http-servers) and [Grok](https://docs.grok.com/build/features/mcp-servers) call `setup agents mcp-header` through a client pipe. Other adapters invoke `setup agents mcp-proxy` with a canonical server name. Both paths use the selected machine’s existing sign-in. Google Cloud uses the active CLI identity without adding a quota-project header. Workspace uses the CLI's saved OAuth grant and asks the CLI to renew it near expiry. No bearer value belongs in generated files.
+
+The proxy handles serial JSON-RPC requests, JSON replies and streamed notifications followed by a reply. It stops after the matching reply. It declines redirects and does not replay tool calls after an authorization failure. Bidirectional server requests require a native transport. Cloudflare uses separate client approval and 1Password uses its desktop application.
+
+### Adapter exceptions
+
 - Antigravity and Zed previews omit commands with required `envVars` and endpoints with a `bearerTokenEnvVar`. The documented settings formats do not establish a portable reference for these values. Configure those servers separately with the client’s supported authentication flow.
 - Kimi Code supports `bearerTokenEnvVar` directly. A command needing `envVars` is omitted until its runtime binding is verified.
 - Pi treats names differing only in `-` and `_` as identical. The renderer omits every member of a conflicting set. Rename the servers in the source selection.

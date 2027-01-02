@@ -1547,6 +1547,7 @@ dependencies = [
  "serde_json",
  "sysinfo",
  "tempfile",
+ "time",
  "toml",
  "toml_edit",
  "unicode-width",

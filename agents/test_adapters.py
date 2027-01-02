@@ -129,12 +129,30 @@ def check():
     ]:
         render(invalid, invalid=True)
     render(major=3, invalid=True)
-    # Only Claude Code and Codex run a header command. Other previews keep the plain URL.
-    signed = render('{ sample = { url = "https://huggingface.co/mcp"; cliAuth = "huggingface"; }; }')
-    for key in set(clients) - {"codex", "claude-code"}:
-        entry = records(signed, key)
-        entry = (entry["servers"] if key == "opencode" else entry)["sample"]
-        assert set(entry) <= {"url", "type", "serverUrl", "httpUrl"}, (key, entry)
+    # Claude Code, Codex and Grok run a header command. Other clients start the local bridge.
+    signed = render('''let routes = (import ../integrations/cli-auth.nix).servers;
+        in routes // { sample = routes.huggingface; }''')
+    grok = records(signed, "grok-build")
+    assert grok["sample"] == grok["huggingface"]
+    names = {name for name, entry in grok.items() if "headers_helper" in entry}
+    for key in set(clients) - {"codex", "claude-code", "grok-build"}:
+        servers = records(signed, key)
+        if key == "opencode":
+            servers = servers["servers"]
+        assert {name for name, entry in servers.items() if "command" in entry} == names
+        for name in names:
+            entry = servers[name]
+            command = entry["command"]
+            command = command if isinstance(command, list) else [command, *entry.get("args", [])]
+            canonical = "huggingface" if name == "sample" else name
+            assert command == ["setup", "agents", "mcp-proxy", canonical], (key, entry)
+            assert "url" not in entry and "headers" not in entry and "Authorization" not in json.dumps(entry)
+    for name, target in [
+        ("github", "huggingface"), ("google-drive", "google-docs"),
+        ("cloud-run", "cloud-storage"), ("cloudflare", "github"),
+        ("1password", "huggingface"), ("wolfram", "google-drive"),
+    ]:
+        render(f'{{ "{name}" = (import ../integrations/cli-auth.nix).servers.{target}; }}', invalid=True)
     print(f"Checked routes for {len(clients)} clients, both OpenCode formats, credential omissions and invalid inputs.")
 
 

@@ -77,7 +77,7 @@ fn route(pick: &Pick) -> io::Result<&'static Route> {
 
 // Accept only credential-free shapes emitted by the profile. Never copy a
 // server with approvals, headers, environment values, or custom launch flags.
-fn permitted(route: &Route, record: &Value) -> bool {
+fn permitted(route: &Route, server: &str, record: &Value) -> bool {
     let Some(map) = record.as_object() else {
         return false;
     };
@@ -110,7 +110,14 @@ fn permitted(route: &Route, record: &Value) -> bool {
         return safe_program
             && (args.is_empty()
                 || args == ["--transport", "stdio"]
-                || args == ["--headless", "--isolated"])
+                || args == ["--headless", "--isolated"]
+                || (program == "setup"
+                    && args.len() == 3
+                    && args[0] == "agents"
+                    && args[1] == "mcp-proxy"
+                    && args[2].as_str().is_some_and(|canonical| {
+                        crate::mcp_bridge::allows_proxy(server, canonical)
+                    })))
             && map.keys().all(|key| match key.as_str() {
                 "command" => true,
                 "args" => !open,
@@ -160,7 +167,7 @@ fn desired(root: &Path, r: &Route, server: &str) -> io::Result<Value> {
     let selected = checked_records(&data, r, server)?
         .get(server)
         .ok_or_else(|| invalid("Server is absent from this client preview"))?;
-    if !permitted(r, selected) {
+    if !permitted(r, server, selected) {
         return Err(invalid(
             "Unsupported server shape. Review authentication, transport and command in the client",
         ));
@@ -328,7 +335,7 @@ fn rollback(
     let selected = checked_records(&current, r, server)?
         .get(server)
         .ok_or_else(stale)?;
-    if !permitted(r, selected) {
+    if !permitted(r, server, selected) {
         return Err(stale());
     }
     let (again, expected) = plan(r, server, selected, prior)?.ok_or_else(stale)?;

@@ -47,7 +47,12 @@ let
     } // (if (s.envVars or [ ]) == [ ] then { } else { env = variables ref s; })
     else { inherit (s) url; } // auth ref s;
   typed = ref: local: s: standard ref s // { type = if s ? command then local else "http"; };
-  entries = convert: mapAttrs (_: convert);
+  # A server that reuses a CLI sign-in cannot carry a token in a settings file.
+  # Clients without a header command reach it through the local stdio bridge.
+  inherit (import ../integrations/cli-auth.nix) resolve;
+  proxied = name: s: if s ? cliAuth
+    then { command = "setup"; args = [ "agents" "mcp-proxy" (resolve name s) ]; } else s;
+  entries = convert: mapAttrs (name: s: convert (proxied name s));
   document = convert: selected: { mcpServers = entries convert selected; };
   openCodeServer = s:
     if s ? command then {
@@ -68,7 +73,10 @@ let
       "url = ${toJSON s.url}\n" +
       (if s ? bearerTokenEnvVar then
         "headers.Authorization = ${toJSON (auth shell s).headers.Authorization}\n"
+      else if s ? cliAuth then
+        "headers_helper = ${toJSON ("setup agents mcp-header " + s.cliAuth)}\n"
       else ""));
+  # Grok can run a header command, so it keeps the hosted URL and does not use the stdio bridge.
   grok = selected: if selected == { } then "[mcp_servers]\n" else
     concatStringsSep "\n" (map (name: grokTable name selected.${name}) (attrNames selected));
 
