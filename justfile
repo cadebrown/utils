@@ -15,6 +15,8 @@ check:
     python3 development/groups/services/test_arxiv_search.py
     python3 remote/test.py
     python3 desktop/test.py
+    python3 -B desktop/macos/permissions/test.py
+    python3 -B desktop/macos/permissions/test_computer_use.py
     python3 templates/setup/test_export.py
     mdbook build
 

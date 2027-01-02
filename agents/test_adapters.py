@@ -120,9 +120,16 @@ def check():
     collision = render('{ a-b.command = "true"; a_b.command = "true"; other.command = "true"; }')
     assert set(records(collision, "pi-coding-agent")) == {"other"}
     assert set(collision["clients"]["pi-coding-agent"]["omitted"]) == {"a-b", "a_b"}
+    pinned = render('{ nixos = { command = "mcp-nixos"; protocol = "2026-07-28"; }; }')
+    assert records(pinned, "opencode")["servers"]["nixos"]["protocol"] == "2026-07-28"
+    v1_raw = render('{ nixos = { command = "mcp-nixos"; protocol = "2026-07-28"; }; }', major=1)["files"][".config/setup/desired/opencode-mcp.json"]
+    assert "protocol" not in json.loads(v1_raw)["mcp"]["nixos"]
+    for key in ("gemini-cli", "zed", "pi-coding-agent"):
+        assert "protocol" not in records(pinned, key)["nixos"], key
     for invalid in [
         '{ bad = { command = "x"; envVars = [ "not valid" ]; }; }',
         '{ bad = { command = "x"; env.API_KEY = "literal"; }; }',
+        '{ bad = { command = "x"; protocol = "bogus"; }; }',
         '{ bad.url = "https://example.org/?token=literal"; }',
         '{ bad = { url = "https://example.org"; bearerToken = "literal"; }; }',
         '{ bad = { command = "x"; url = "https://example.org"; }; }',

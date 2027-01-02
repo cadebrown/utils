@@ -4,14 +4,17 @@ let
   inherit (pkgs) lib;
   inherit (import ./cli-auth.nix) servers;
   local = {
-    nixos = { package = import ./mcp-nixos { inherit pkgs; }; };
+    # mcp-nixos speaks 2026-07-28 natively; pin it for OpenCode so auto-probing
+    # never falls back to the legacy initialize handshake.
+    nixos = { package = import ./mcp-nixos { inherit pkgs; }; protocol = "2026-07-28"; };
     lean-lsp = { package = pkgs.lean-lsp-mcp; };
     playwright = { package = pkgs.playwright-mcp; args = [ "--headless" "--isolated" ]; };
   };
   selected = lib.unique enable;
   server = name:
     if servers ? ${name} then servers.${name}
-    else { command = local.${name}.package.meta.mainProgram; args = local.${name}.args or []; };
+    else { command = local.${name}.package.meta.mainProgram; args = local.${name}.args or []; }
+      // lib.optionalAttrs (local.${name} ? protocol) { inherit (local.${name}) protocol; };
 in
 assert lib.all (name: servers ? ${name} || local ? ${name}) selected;
 {

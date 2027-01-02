@@ -46,6 +46,9 @@ let
       pi = fromJSON (read "pi.json");
       gemini = fromJSON (read "gemini-settings.json");
       devin = fromJSON (read "devin-settings.json");
+      kimi = fromTOML (read "kimi-settings.toml");
+      opencode = fromJSON (read "opencode-settings.json");
+      ocServers = (fromJSON (read "opencode-mcp.json")).mcp.servers;
       vscode = fromJSON (builtins.unsafeDiscardStringContext files.".config/setup/templates/vscode-settings.json");
       guides = map (client: files.${client.guidance}) (builtins.attrValues clients);
     };
@@ -91,6 +94,7 @@ assert rejected { agentOptions.codexThreadUnloadDelaySecs = -1; };
 assert rejected { agentOptions.codexThreadUnloadDelaySecs = 0.5; };
 assert rejected { agentOptions.claudeContext = 0; };
 assert rejected { agentOptions.piProvider = "example-provider"; };
+assert rejected { agentOptions.agentEffort = "bogus"; };
 assert rejected { agentOptions.redactHistory = false; };
 assert plain.options.agents.upstreamSkills == upstream;
 assert lib.all (n: elem n upstream) [ "uv" "lean4" "qmd" "llvm" "blender-core" ];
@@ -120,13 +124,60 @@ assert base.pi.defaultProjectTrust == "ask";
 assert !(base.vscode ? "chat.tools.global.autoApprove");
 assert base.vscode."security.workspace.trust.untrustedFiles" == "newWindow";
 assert !(base.gemini.general ? defaultApprovalMode) && !(base.devin ? permission_mode);
+assert power.kimi.default_permission_mode == "auto";
+assert base.opencode == { update = "disable"; };
+assert if pkgs.stdenv.hostPlatform.isDarwin then
+  power.ocServers ? peekaboo && power.ocServers ? chrome-devtools
+  && lib.elem "mcp" power.ocServers.peekaboo.command
+else !(base.ocServers ? peekaboo);
+assert power.opencode.model == "opencode-go/kimi-k3.2-flash"
+  && power.opencode.experimental.subagent_depth == 16
+  && power.opencode.plugins == [
+    "-opencode.provider.claude-context-caps"
+    "-opencode.provider.openai-context-caps"
+  ]
+  && power.opencode.permissions == [
+    { action = "*"; resource = "*"; effect = "allow"; }
+    { action = "artifact_publish"; resource = "*"; effect = "allow"; }
+  ]
+  && power.opencode.compaction.buffer == "1%"
+  && power.opencode.agents.build.model == "opencode-go/kimi-k3.2-flash#max";
+let
+  launchEnv = import ./agent-environment.nix {
+    inherit lib;
+    sessionVariables = { SETUP_DELEGATE_AUTONOMOUS = "1"; PRIVATE_TOKEN = "not-for-launchd"; };
+  };
+in assert launchEnv.variables == { SETUP_DELEGATE_AUTONOMOUS = "1"; }
+  && lib.hasInfix "SETUP_DELEGATE_AUTONOMOUS" launchEnv.ssh
+  && !(lib.hasInfix "PRIVATE_TOKEN" launchEnv.ssh);
+let
+  partialOc = render (preset { trusted = true; agentOptions.opencodeModel = "provider/custom-model"; });
+  explicitOc = render (preset {
+    trusted = true;
+    agentOptions = { opencodeModel = "provider/custom-model"; opencodeEffort = "high"; };
+  });
+in assert partialOc.opencode.agents.build.model == "provider/custom-model"
+  && explicitOc.opencode.agents.build.model == "provider/custom-model#high"
+  && !(builtins.tryEval (preset { agentOptions.opencodeEffort = "bogus"; }).preferences).success;
+let
+  highEffort = render (preset {
+    trusted = true;
+    agentOptions = { agentEffort = "max"; piProvider = "example-provider"; piModel = "pi-only-model"; codexModel = "codex-model"; };
+  });
+  copilotFromFiles = fromJSON (builtins.unsafeDiscardStringContext highEffort.files.".config/setup/desired/copilot-settings.json");
+in assert highEffort.codex.model_reasoning_effort == "max"
+  && highEffort.claude.effortLevel == "max"
+  && highEffort.pi.defaultThinkingLevel == "max"
+  && highEffort.pi.defaultModel == "pi-only-model"
+  && copilotFromFiles.effortLevel == "max";
 assert !(base.files ? ".config/setup/desired/cursor-cli-settings.json");
 assert power.codex.model == power.pi.defaultModel && power.pi.defaultModel == "example-model";
 assert power.claude.modelSettings."example-chat".autoCompactWindow == 125000;
 assert power.codex.model_context_window == 250000 && !(power.codex ? model_auto_compact_token_limit);
 assert power.codex.default_permissions == ":danger-full-access" && power.codex.approval_policy == "never";
 assert power.codex.agents.max_depth == 16 && power.codex.agents.max_concurrent_threads_per_session == 1024;
-assert power.claude.permissions.defaultMode == "bypassPermissions" && !power.claude.sandbox.enabled;
+assert power.claude.permissions.defaultMode == "bypassPermissions" && !power.claude.sandbox.enabled
+  && power.claude.skipDangerousModePermissionPrompt;
 assert power.pi.defaultProjectTrust == "always" && power.vscode."chat.tools.global.autoApprove";
 assert trusted.packageSettings.setup.environment.SETUP_DELEGATE_AUTONOMOUS == "1";
 assert trusted.options.integrations.history.redact;

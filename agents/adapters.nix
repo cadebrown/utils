@@ -55,12 +55,14 @@ let
   entries = convert: mapAttrs (name: s: convert (proxied name s));
   document = convert: selected: { mcpServers = entries convert selected; };
   openCodeServer = s:
-    if s ? command then {
-      type = "local";
-      command = [ s.command ] ++ (s.args or [ ]);
-      environment = variables openCode s;
-    } else { type = "remote"; inherit (s) url; } // auth openCode s
-      // (if s ? bearerTokenEnvVar then { oauth = false; } else { });
+    if s ? command then
+      ({
+        type = "local";
+        command = [ s.command ] ++ (s.args or [ ]);
+        environment = variables openCode s;
+      } // (if opencodeMajor == 2 && s ? protocol then { inherit (s) protocol; } else { }))
+    else ({ type = "remote"; inherit (s) url; } // auth openCode s
+      // (if s ? bearerTokenEnvVar then { oauth = false; } else { }));
   # Grok expands shell-style references. Dotted assignments keep each table
   # independent, even when a server or variable has a hyphen in its name.
   grokTable = name: s:
