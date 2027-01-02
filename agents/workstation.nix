@@ -24,6 +24,7 @@
   opencodeModel ? null,
   opencodeEffort ? null,
   chromeDevtoolsExecutable ? null,
+  peekabooBridgeSocket ? null,
   extraContext ? "",
 }:
 let
@@ -73,6 +74,8 @@ assert piProvider != null -> (codexModel != null || piModel != null);
 assert builtins.isString extraContext;
 assert chromeDevtoolsExecutable == null
   || (builtins.isString chromeDevtoolsExecutable && chromeDevtoolsExecutable != "");
+assert peekabooBridgeSocket == null
+  || (builtins.isString peekabooBridgeSocket && peekabooBridgeSocket != "");
 {
   packages = services.packages
     ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.libnotify
@@ -83,9 +86,12 @@ assert chromeDevtoolsExecutable == null
       # Peekaboo's app and CLI are Developer-ID signed, so TCC grants follow the
       # signature across Nix store upgrades. Grant Accessibility and Screen
       # Recording to peekaboo in System Settings before native UI control.
+      # Optional bridge socket pin avoids races when several MCP clients spawn
+      # at once and otherwise discover different on-demand bridge sockets.
       peekaboo = {
         command = "peekaboo";
-        args = [ "mcp" "serve" "--allow-foreground" "--allow-temporary-clipboard" ];
+        args = [ "mcp" "serve" "--allow-foreground" "--allow-temporary-clipboard" ]
+          ++ lib.optionals (peekabooBridgeSocket != null) [ "--bridge-socket" peekabooBridgeSocket ];
       };
     }
     // lib.optionalAttrs (mac || chromeDevtoolsExecutable != null) {
