@@ -53,7 +53,47 @@ let
   complete = coverage [];
   narrow = coverage [ ".config/agents/lsp/servers.json" ".config/setup/toolchains/llvm.cmake" ];
   classes = complete.ownership.packages;
+  owners = build {
+    versions = lib.genAttrs [
+      "CopyQ" "gecode" "rg-future" "libnotify" "rclone" "agent-browser" "mlir-tools-999"
+      "clang22-tools" "clang29-tools" "ffmpeg-full" "perfetto.tools" "workerd-from-wrangler"
+      "workstation-capture" "mpv-with-scripts" "lld" "python3" "awscli2" "kubectl"
+      "cloudflared" "wolfram-local-mcp" "mosh" "stern" "mas" "blender" "rtk" "nodejs"
+    ] (_: "1");
+    generatedFiles = {
+      ".config/setup/templates/hammerspoon-init.lua" = "-- synthetic";
+      ".config/setup/toolchains/llvm.cmake" = "--ld-path=/example/bin/ld64.lld";
+    };
+    integrations.mpv-with-scripts = [ "home module" ];
+    settings = {
+      rtk.ownership = "review";
+      nodejs.ownership = "command";
+      awscli2.ownership = "command";
+      blender.files.".config/example/selection" = "local choice";
+    };
+  };
+  selected = owners.ownership.packages;
+  notes = owners.ownership.reasons;
 in
+assert selected.CopyQ == "native" && selected."perfetto.tools" == "command";
+assert selected.gecode == "library" && selected.libnotify == "library";
+assert selected.workerd-from-wrangler == "library";
+assert selected.agent-browser == "project" && selected.python3 == "project";
+assert selected.clang22-tools == "project" && selected.clang29-tools == "review";
+assert selected.rg-future == "review" && selected.mlir-tools-999 == "review";
+assert selected.rtk == "review" && selected.nodejs == "command";
+assert notes.rtk == owners.ownership.explain.review;
+assert selected.lld == "declared" && selected.blender == "declared";
+assert selected.workstation-capture == "declared" && selected.mpv-with-scripts == "integration";
+assert notes.blender == owners.ownership.explain.declared;
+assert builtins.all (id:
+  selected.${id} == "manual" && owners.manifest.packages.${id}.manual != []
+  && owners.manifest.packages.${id}.files == [] && owners.manifest.packages.${id}.environment == []
+) [ "awscli2" "kubectl" "cloudflared" "wolfram-local-mcp" "mosh" "stern" "mas" ];
+assert builtins.attrNames notes == builtins.attrNames selected;
+assert lib.hasInfix "session" notes.CopyQ;
+assert lib.hasInfix "trace" notes."perfetto.tools";
+assert !(lib.hasInfix "local choice" (builtins.toJSON owners.ownership));
 assert classes.gradle == "declared";
 assert complete.files.".gradle/gradle.properties" == ''
   org.gradle.caching=true
