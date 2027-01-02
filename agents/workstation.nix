@@ -19,12 +19,17 @@
   claudeModel ? null,
   claudeContext ? null,
   piProvider ? null,
+  piModel ? null,
+  agentEffort ? "high",
+  opencodeModel ? null,
+  opencodeEffort ? null,
+  chromeDevtoolsExecutable ? null,
   extraContext ? "",
 }:
 let
   inherit (pkgs) lib;
   mac = pkgs.stdenv.hostPlatform.isDarwin;
-  effort = "high";
+  effort = agentEffort;
   services = import ../integrations/agent-services.nix {
     inherit pkgs;
     enable = [
@@ -56,17 +61,42 @@ assert builtins.isAttrs codexDesktop && lib.all (key: builtins.elem key [
   "git-pull-request-merge-method" "reviewDelivery" "worktree-upstream-refresh-mode"
   "ambient-suggestions-enabled" "appshotAlwaysSendToMini" "toys-audio-visualizer-enabled"
 ]) (builtins.attrNames codexDesktop);
-assert lib.all validName [ codexModel claudeModel piProvider ];
+assert lib.all validName [ codexModel claudeModel piProvider piModel opencodeModel ];
+assert builtins.elem agentEffort [ "low" "medium" "high" "xhigh" "max" ];
 assert codexMaxConcurrentThreadsPerSession == null ||
   (builtins.isInt codexMaxConcurrentThreadsPerSession && codexMaxConcurrentThreadsPerSession > 0);
 assert codexThreadUnloadDelaySecs == null ||
   (builtins.isInt codexThreadUnloadDelaySecs && codexThreadUnloadDelaySecs >= 0);
+assert opencodeEffort == null || builtins.elem opencodeEffort [ "none" "minimal" "low" "medium" "high" "xhigh" "max" ];
 assert contextFor codexModel codexContext && contextFor claudeModel claudeContext;
-assert piProvider != null -> codexModel != null;
+assert piProvider != null -> (codexModel != null || piModel != null);
 assert builtins.isString extraContext;
+assert chromeDevtoolsExecutable == null
+  || (builtins.isString chromeDevtoolsExecutable && chromeDevtoolsExecutable != "");
 {
-  packages = services.packages ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.libnotify;
-  servers = services.servers // lib.optionalAttrs withOnePassword {
+  packages = services.packages
+    ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.libnotify
+    ++ lib.optional mac (import ../development/groups/studio/peekaboo.nix { inherit pkgs; });
+  servers = services.servers
+    // lib.optionalAttrs mac {
+      # Native macOS computer use (Peekaboo) and DOM-level browser control.
+      # Peekaboo's app and CLI are Developer-ID signed, so TCC grants follow the
+      # signature across Nix store upgrades. Grant Accessibility and Screen
+      # Recording to peekaboo in System Settings before native UI control.
+      peekaboo = {
+        command = "peekaboo";
+        args = [ "mcp" "serve" "--allow-foreground" "--allow-temporary-clipboard" ];
+      };
+    }
+    // lib.optionalAttrs (mac || chromeDevtoolsExecutable != null) {
+      chrome-devtools = {
+        command = "npx";
+        args = [ "-y" "chrome-devtools-mcp@1.8.0" "--no-usage-statistics" "--no-performance-crux" ]
+          ++ lib.optional (chromeDevtoolsExecutable != null)
+            "--executablePath=${chromeDevtoolsExecutable}";
+      };
+    }
+    // lib.optionalAttrs withOnePassword {
     "1password" = {
       command = if mac then "/Applications/1Password.app/Contents/MacOS/1password-mcp"
         else "/run/current-system/sw/bin/1password-mcp";
@@ -166,6 +196,7 @@ assert builtins.isString extraContext;
       // lib.optionalAttrs trusted {
         teammateMode = "auto";
         permissions.defaultMode = "bypassPermissions";
+        skipDangerousModePermissionPrompt = true;
         sandbox.enabled = false;
       };
 
@@ -182,7 +213,7 @@ assert builtins.isString extraContext;
       retry = { enabled = true; maxRetries = 3; baseDelayMs = 2000; };
     } // lib.optionalAttrs (piProvider != null) {
       defaultProvider = piProvider;
-      defaultModel = codexModel;
+      defaultModel = if piModel != null then piModel else codexModel;
     };
   };
 
@@ -220,6 +251,8 @@ assert builtins.isString extraContext;
   };
   harnesses = {
     withPreferences = true;
+    inherit opencodeModel opencodeEffort;
+    copilotEffort = agentEffort;
     pluginManifest = if withPlugins then pluginPolicy.manifest else null;
     packageNames = [
       # This group resolves the pinned CLI overlay, independently of the GUI.

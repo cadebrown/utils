@@ -369,7 +369,7 @@
       "updatePackage": "peekaboo",
       "updateCheck": "Check autoUpdateEnabled and both Sparkle keys. Verify the running version after reopening.",
       "checks": [
-        {"feature": "Local app control", "setting": "System Settings → Privacy & Security → Accessibility or Device Control and Data Access", "check": "Verify the app and helper separately. Focus a disposable window and return to the original window without submitting input."},
+        {"feature": "Local app control", "setting": "System Settings → Privacy & Security → Accessibility or Device Control and Data Access", "check": "Verify the Peekaboo.app bundle (boo.peekaboo.mac) and the Developer-ID CLI/bridge helper `peekaboo` (boo.peekaboo.peekaboo) separately; `peekaboo mcp serve` uses the bridge daemon or local runtime. Run `python3 desktop/macos/permissions/computer_use.py --live`. Focus a disposable window and return to the original window without submitting input."},
         {"feature": "Window preview", "setting": "System Settings → Privacy & Security → Screen & System Audio Recording", "check": "Choose one synthetic window and verify its local preview. End sharing immediately. Avoid private windows and real meetings."},
         {"feature": "Automation targets", "setting": "System Settings → Privacy & Security → Automation", "check": "Review the exact sending app and target app. Test one benign command against a disposable document."}
       ],

@@ -415,6 +415,234 @@ pub(crate) fn replace(
     result
 }
 
+// OpenCode settings fragments may manage models, agents, permissions and
+// compaction, but never carry server entries or provider credentials: those
+// belong to connection records, not to this three-way settings merge.
+fn opencode_rules(node: &Node) -> bool {
+    matches!(node, Node::Json(Json::Array(rules)) if rules.iter().all(|rule| {
+        rule.as_object().is_some_and(|map| {
+            map.keys().all(|k| matches!(k.as_str(), "action" | "resource" | "effect"))
+                && ["action", "resource", "effect"].iter().all(|k| {
+                    map.get(*k).and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty())
+                })
+                && map
+                    .get("effect")
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|e| matches!(e, "allow" | "deny" | "ask"))
+        })
+    }))
+}
+
+fn opencode_percent(value: &str) -> bool {
+    let Some(number) = value.strip_suffix('%') else {
+        return false;
+    };
+    let mut parts = number.split('.');
+    let (Some(int), frac) = (parts.next(), parts.next()) else {
+        return false;
+    };
+    if parts.next().is_some()
+        || int.is_empty()
+        || !int.bytes().all(|b| b.is_ascii_digit())
+        || (int.len() > 1 && int.starts_with('0'))
+        || frac.is_some_and(|f| f.is_empty() || !f.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return false;
+    }
+    int.parse::<u32>().is_ok_and(|n| (1..=99).contains(&n))
+}
+
+fn opencode_settings(node: &Node) -> bool {
+    fn text(node: Option<&Node>) -> bool {
+        matches!(node, Some(Node::Json(Json::String(s))) if !s.is_empty())
+    }
+    fn non_negative(node: Option<&Node>) -> bool {
+        matches!(node, Some(Node::Json(Json::Number(n))) if n.as_u64().is_some_and(|v| v <= 9_007_199_254_740_991))
+    }
+    fn model_short(s: &str) -> bool {
+        let Some((provider, rest)) = s.split_once('/') else {
+            return false;
+        };
+        if provider.is_empty() || provider.contains('#') {
+            return false;
+        }
+        match rest.split_once('#') {
+            Some((m, v)) => !m.is_empty() && !v.is_empty() && !v.contains('#'),
+            None => !rest.is_empty() && !rest.contains('#'),
+        }
+    }
+    fn model_value(node: Option<&Node>) -> bool {
+        match node {
+            Some(Node::Json(Json::String(s))) => model_short(s),
+            Some(Node::Fields(map)) => {
+                map.keys()
+                    .all(|k| matches!(k.as_str(), "providerID" | "model" | "variant"))
+                    && map
+                        .get("providerID")
+                        .and_then(|n| match n {
+                            Node::Json(Json::String(s)) if !s.is_empty() => Some(()),
+                            _ => None,
+                        })
+                        .is_some()
+                    && matches!(map.get("model"), Some(Node::Json(Json::String(s))) if !s.is_empty())
+                    && (!map.contains_key("variant") || text(map.get("variant")))
+            }
+            _ => false,
+        }
+    }
+    let Node::Fields(fields) = node else {
+        return false;
+    };
+    if !matches!(fields.get("update"), Some(Node::Json(Json::String(s))) if s == "disable") {
+        return false;
+    }
+    if ["mcp", "provider", "providers"]
+        .iter()
+        .any(|k| fields.contains_key(*k))
+    {
+        return false;
+    }
+    if let Some(share) = fields.get("share")
+        && !matches!(share, Node::Json(Json::String(s)) if matches!(s.as_str(), "manual" | "auto" | "disabled"))
+    {
+        return false;
+    }
+    if fields.contains_key("permissions") && !opencode_rules(&fields["permissions"]) {
+        return false;
+    }
+    if fields.contains_key("plugins")
+        && !matches!(
+            fields.get("plugins"),
+            Some(Node::Json(Json::Array(items)))
+                if items.iter().all(|item| {
+                    item.as_str().is_some_and(|s| !s.is_empty())
+                        || item.as_object().is_some_and(|o| {
+                            o.keys().all(|k| k == "package" || k == "options")
+                                && o.get("package").and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty())
+                                && o.get("options").is_none_or(|v| v.is_object())
+                        })
+                })
+        )
+    {
+        return false;
+    }
+    if let Some(Node::Fields(compaction)) = fields.get("compaction") {
+        if !compaction
+            .keys()
+            .all(|k| matches!(k.as_str(), "auto" | "background" | "keep" | "buffer"))
+            || (compaction.contains_key("auto")
+                && !matches!(compaction.get("auto"), Some(Node::Json(Json::Bool(_)))))
+        {
+            return false;
+        }
+        if compaction.contains_key("background")
+            && !matches!(
+                compaction.get("background"),
+                Some(Node::Json(Json::Bool(_)))
+            )
+        {
+            return false;
+        }
+        if let Some(Node::Fields(keep)) = compaction.get("keep") {
+            if keep.keys().any(|k| k != "tokens") || !non_negative(keep.get("tokens")) {
+                return false;
+            }
+        } else if compaction.contains_key("keep") {
+            return false;
+        }
+        if let Some(buffer) = compaction.get("buffer") {
+            let valid = match buffer {
+                Node::Json(Json::String(s)) => opencode_percent(s),
+                _ => non_negative(Some(buffer)),
+            };
+            if !valid {
+                return false;
+            }
+        }
+    } else if fields.contains_key("compaction") {
+        return false;
+    }
+    if let Some(Node::Fields(agents)) = fields.get("agents") {
+        for agent in agents.values() {
+            let Node::Fields(agent) = agent else {
+                return false;
+            };
+            if !agent.keys().all(|k| k == "model" || k == "permissions") {
+                return false;
+            }
+            if agent.contains_key("model") && !model_value(agent.get("model")) {
+                return false;
+            }
+            if agent.contains_key("permissions") && !opencode_rules(&agent["permissions"]) {
+                return false;
+            }
+        }
+    } else if fields.contains_key("agents") {
+        return false;
+    }
+    if let Some(Node::Fields(experimental)) = fields.get("experimental") {
+        if experimental.keys().any(|k| k != "subagent_depth")
+            || (experimental.contains_key("subagent_depth")
+                && !non_negative(experimental.get("subagent_depth")))
+        {
+            return false;
+        }
+    } else if fields.contains_key("experimental") {
+        return false;
+    }
+    if fields.contains_key("model") && !model_value(fields.get("model")) {
+        return false;
+    }
+    if fields.contains_key("default_agent") && !text(fields.get("default_agent")) {
+        return false;
+    }
+    true
+}
+
+// Plugin directives are additive operations in OpenCode (`"-id"` removes one
+// plugin). Merge only the entries we manage so local plugins never conflict or
+// silently drop managed disable directives. Baseline records the desired list.
+fn opencode_plugins_merge(
+    base: &Json,
+    live: &Json,
+    wanted: &mut Json,
+    changes: &mut Vec<Change>,
+) -> io::Result<bool> {
+    let base_plugins = base.get("plugins").and_then(|v| v.as_array());
+    let wanted_plugins = wanted.get("plugins").and_then(|v| v.as_array());
+    if base_plugins.is_none() && wanted_plugins.is_none() {
+        return Ok(false);
+    }
+    let live_plugins = live.get("plugins").and_then(|v| v.as_array());
+    let empty = Vec::new();
+    let live_items = live_plugins.unwrap_or(&empty);
+    let mut merged: Vec<Json> = Vec::new();
+    for item in live_items {
+        let managed_before = base_plugins.is_some_and(|b| b.contains(item));
+        let still_wanted = wanted_plugins.is_some_and(|w| w.contains(item));
+        if (!managed_before || still_wanted) && !merged.contains(item) {
+            merged.push(item.clone());
+        }
+    }
+    if let Some(w) = wanted_plugins {
+        for item in w {
+            if !merged.contains(item) {
+                merged.push(item.clone());
+            }
+        }
+    }
+    let changed = Some(&merged) != live_plugins;
+    changes.retain(|c| c.path.len() != 1 || c.path[0] != "plugins");
+    changes.push(Change {
+        path: vec!["plugins".to_string()],
+        action: if changed { Action::Set } else { Action::Local },
+    });
+    if let Some(obj) = wanted.as_object_mut() {
+        obj.insert("plugins".to_string(), Json::Array(merged));
+    }
+    Ok(true)
+}
+
 struct Plan {
     agent: Agent,
     baseline: String,
@@ -430,11 +658,11 @@ impl Plan {
         let baseline = format!(".local/state/setup/agents/{}", agent.file());
         let base = snapshot(home, &baseline)?;
         if matches!(agent, Agent::OpenCode) {
-            // No ownership of legacy model, permission, agent or server maps.
-            let policy = Node::from(serde_json::json!({"update": "disable"}));
+            // Legacy maps stay unmanaged except for the fields this fragment
+            // names; server entries and provider credentials are never settings.
             for s in base.iter().chain(std::iter::once(&wanted)) {
-                if agent.parse(s)? != policy {
-                    return Err(io::Error::other("unexpected OpenCode update policy"));
+                if !opencode_settings(&agent.parse(s)?) {
+                    return Err(io::Error::other("unexpected OpenCode settings policy"));
                 }
             }
         }
@@ -458,12 +686,25 @@ impl Plan {
             Some(&parse(&wanted, "desired")?),
             &mut changes,
         );
+        let mut render_wanted = wanted.clone();
+        if matches!(agent, Agent::OpenCode) {
+            let base_json: Json =
+                serde_json::from_str(old).map_err(|e| io::Error::other(e.to_string()))?;
+            let live_json: Json =
+                serde_json::from_str(current).map_err(|e| io::Error::other(e.to_string()))?;
+            let mut wanted_json: Json =
+                serde_json::from_str(&wanted).map_err(|e| io::Error::other(e.to_string()))?;
+            if opencode_plugins_merge(&base_json, &live_json, &mut wanted_json, &mut changes)? {
+                render_wanted = serde_json::to_string(&wanted_json)
+                    .map_err(|e| io::Error::other(e.to_string()))?;
+            }
+        }
         let mut output = None;
         if changes
             .iter()
             .any(|c| matches!(c.action, Action::Set | Action::Remove))
         {
-            let text = agent.render(current, &wanted, &changes)?;
+            let text = agent.render(current, &render_wanted, &changes)?;
             if text.len() as u64 > LIMIT {
                 return Err(io::Error::other("merged settings exceed 4 MiB"));
             }
@@ -549,9 +790,12 @@ fn execute(
             continue;
         };
         if matches!(agent, Agent::OpenCode) && !opencode_v2(home, input)? {
-            agent
+            let parsed = agent
                 .parse(&wanted)
                 .map_err(|e| io::Error::other(format!("{}: desired: {e}", agent.file())))?;
+            if !opencode_settings(&parsed) {
+                return Err(io::Error::other("unexpected OpenCode settings policy"));
+            }
             writeln!(
                 out,
                 "{}: preview only; not compared or applied (verify client version and JSONC configuration)",
@@ -969,6 +1213,147 @@ mod tests {
         assert_eq!(
             fs::read_to_string(h.join(target)).unwrap(),
             r#"{"update":"notify"}"#
+        );
+    }
+
+    #[test]
+    fn opencode_v2_expanded_settings_merge_and_reject_unmanaged_sections() {
+        let tmp = TempDir::new().unwrap();
+        let h = tmp.path();
+        let target = Agent::OpenCode.target();
+        write(h, MAJOR, "2");
+        write(
+            h,
+            OC,
+            r#"{"update":"disable","share":"disabled","model":"opencode/muse-ember-1.1-free","permissions":[{"action":"*","resource":"*","effect":"allow"}],"compaction":{"auto":true,"background":true,"buffer":"1%","keep":{"tokens":50000}},"agents":{"build":{"model":"opencode/muse-ember-1.1-free#max"}}}"#,
+        );
+        write(
+            h,
+            target,
+            r#"{"update":"disable","mcp":{"servers":{"demo":{}}}}"#,
+        );
+        attempt(h, true, true);
+        let actual: Json =
+            serde_json::from_str(&fs::read_to_string(h.join(target)).unwrap()).unwrap();
+        assert_eq!(actual["mcp"]["servers"]["demo"], serde_json::json!({}));
+        assert_eq!(actual["share"], "disabled");
+        assert_eq!(actual["model"], "opencode/muse-ember-1.1-free");
+        assert_eq!(actual["compaction"]["buffer"], "1%");
+        assert_eq!(
+            actual["permissions"],
+            serde_json::json!([{"action": "*", "resource": "*", "effect": "allow"}])
+        );
+        assert!(attempt(h, true, true).contains("unchanged"));
+        for rejected in [
+            r#"{"update":"notify"}"#,
+            r#"{"update":"disable","mcp":{"servers":{}}}"#,
+            r#"{"update":"disable","providers":{"openai":{"models":{}}}}"#,
+            r#"{"update":"disable","provider":{"openai":{}}}"#,
+            r#"{"update":"disable","permissions":[{"action":"*"}]}"#,
+            r#"{"update":"disable","permissions":[{"action":"*","resource":"*","effect":"maybe"}]}"#,
+            r#"{"update":"disable","permissions":[{"action":"*","resource":"*","effect":"allow","extra":1}]}"#,
+            r#"{"update":"disable","compaction":{"buffer":"0%"}}"#,
+            r#"{"update":"disable","compaction":{"buffer":"100%"}}"#,
+            r#"{"update":"disable","compaction":{"buffer":-5}}"#,
+            r#"{"update":"disable","compaction":{"keep":{"tokens":-1}}}"#,
+            r#"{"update":"disable","agents":{"build":{"permissions":[{"action":"*"}]}}}"#,
+            r#"{"update":"disable","agents":{"build":{"model":123}}}"#,
+            r#"{"update":"disable","agents":{"build":{"unknown":true}}}"#,
+            r#"{"update":"disable","plugins":[""]}"#,
+            r#"{"update":"disable","experimental":{"subagent_depth":-1}}"#,
+            r#"{"update":"disable","experimental":{"subagent_depth":"16"}}"#,
+            r#"{"update":"disable","model":"foo"}"#,
+            r#"{"update":"disable","model":"a/b#x#y"}"#,
+            r#"{"update":"disable","agents":{"build":{"model":"foo"}}}"#,
+            r#"{"update":"disable","share":"public"}"#,
+            r#"{"update":"disable","plugins":[{"package":"p","options":123}]}"#,
+            r#"{"update":"disable","compaction":{"keep":{"tokens":9007199254740992}}}"#,
+        ] {
+            write(h, OC, rejected);
+            assert!(
+                execute(h, None, true, &mut Vec::new()).is_err(),
+                "{rejected}"
+            );
+            // Preview-only fragments must also honour the settings policy.
+            write(h, MAJOR, "1");
+            assert!(
+                execute(h, None, true, &mut Vec::new()).is_err(),
+                "{rejected}"
+            );
+            write(h, MAJOR, "2");
+        }
+        // Live provider and providers sections are preserved when unmanaged.
+        write(h, OC, UPDATE);
+        write(
+            h,
+            target,
+            r#"{"update":"disable","providers":{"custom":{"models":{}}},"provider":{"legacy":true}}"#,
+        );
+        attempt(h, true, true);
+        let preserved: Json =
+            serde_json::from_str(&fs::read_to_string(h.join(target)).unwrap()).unwrap();
+        assert_eq!(
+            preserved["providers"]["custom"],
+            serde_json::json!({"models": {}})
+        );
+        assert_eq!(preserved["provider"]["legacy"], true);
+    }
+
+    #[test]
+    fn opencode_v2_plugins_merge_additively_and_never_block_other_clients() {
+        let tmp = TempDir::new().unwrap();
+        let h = tmp.path();
+        let target = Agent::OpenCode.target();
+        write(h, MAJOR, "2");
+        write(h, CLAUDE, r#"{"theme":"dark"}"#);
+        // Existing baseline is the legacy update-only fragment and live already has plugins.
+        write(h, OC, UPDATE);
+        write(h, target, r#"{"update":"disable","plugins":["local-one"]}"#);
+        assert!(!attempt(h, true, true).contains("conflict"));
+
+        write(
+            h,
+            OC,
+            r#"{"update":"disable","plugins":["-opencode.provider.openai-context-caps"]}"#,
+        );
+        assert!(!attempt(h, true, true).contains("conflict"));
+        let actual: Json =
+            serde_json::from_str(&fs::read_to_string(h.join(target)).unwrap()).unwrap();
+        assert_eq!(
+            actual["plugins"],
+            serde_json::json!(["local-one", "-opencode.provider.openai-context-caps"])
+        );
+        assert_eq!(
+            serde_json::from_str::<Json>(
+                &fs::read_to_string(h.join(Agent::Claude.target())).unwrap()
+            )
+            .unwrap()["theme"],
+            "dark"
+        );
+
+        // A local plugin added after apply is never removed or turned into a conflict,
+        // even when the managed plugin list later changes.
+        write(
+            h,
+            target,
+            r#"{"update":"disable","plugins":["local-one","local-two","-opencode.provider.openai-context-caps"]}"#,
+        );
+        assert!(!attempt(h, true, true).contains("conflict"));
+        write(
+            h,
+            OC,
+            r#"{"update":"disable","plugins":["-opencode.provider.claude-context-caps"]}"#,
+        );
+        assert!(!attempt(h, true, true).contains("conflict"));
+        let actual: Json =
+            serde_json::from_str(&fs::read_to_string(h.join(target)).unwrap()).unwrap();
+        assert_eq!(
+            actual["plugins"],
+            serde_json::json!([
+                "local-one",
+                "local-two",
+                "-opencode.provider.claude-context-caps"
+            ])
         );
     }
 

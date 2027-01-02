@@ -81,10 +81,22 @@ pub fn run(opts: Options) -> io::Result<bool> {
     // client-specific flags, and the dry run always shows the resulting argv.
     if std::env::var("SETUP_DELEGATE_AUTONOMOUS").as_deref() == Ok("1") {
         match opts.client {
-            Client::Gemini => args.push("--approval-mode=yolo"),
+            Client::Codex if !opts.read_only => {
+                args.extend(["--dangerously-bypass-approvals-and-sandbox", "--subagents"])
+            }
+            Client::Codex => {}
+            Client::Claude => args.extend(["--permission-mode", "bypassPermissions"]),
+            Client::Gemini => args.extend(["--approval-mode=yolo", "--skip-trust"]),
             Client::OpenCode => args.push("--auto"),
-            Client::Antigravity => args.extend(["--effort", "high"]),
-            _ => {}
+            Client::Copilot => args.push("--allow-all"),
+            Client::Antigravity => {
+                args.extend(["--effort", "max", "--dangerously-skip-permissions"]);
+            }
+            Client::Devin => args.extend(["--permission-mode", "dangerous"]),
+            Client::Grok => args.push("--always-approve"),
+            // Kimi prompt mode rejects --auto/--yolo flags and inherits
+            // default_permission_mode ("auto" = Never Ask) from config.
+            Client::Pi | Client::Kimi => {}
         }
     }
     if let Some(model) = &opts.model {

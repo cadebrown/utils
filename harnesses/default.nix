@@ -1,6 +1,9 @@
-{ pkgs, packageNames ? [ ], vendorClients ? [ ], trusted ? false, withPreferences ? false, pluginManifest ? null, registry ? builtins.fromJSON (builtins.readFile ./registry.json), ... }:
+{ pkgs, packageNames ? [ ], vendorClients ? [ ], trusted ? false, withPreferences ? false, pluginManifest ? null, opencodeModel ? null, opencodeEffort ? null, copilotEffort ? null, registry ? builtins.fromJSON (builtins.readFile ./registry.json), ... }:
 let
-  extra = import ../agents/power-clients.nix { inherit pkgs trusted; };
+  extra = import ../agents/power-clients.nix ({ inherit pkgs trusted; }
+    // pkgs.lib.optionalAttrs (opencodeModel != null) { inherit opencodeModel; }
+    // pkgs.lib.optionalAttrs (opencodeEffort != null) { inherit opencodeEffort; }
+    // pkgs.lib.optionalAttrs (copilotEffort != null) { inherit copilotEffort; });
   macApps = pkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "aarch64-darwin") {
     code-cursor = import ../desktop/macos/managed-apps/cursor.nix { inherit pkgs; };
     antigravity-ide = import ../desktop/macos/managed-apps/antigravity-ide.nix { inherit pkgs; };

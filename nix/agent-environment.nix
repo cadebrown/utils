@@ -9,6 +9,7 @@ let
     "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER"
     "AGY_CLI_DISABLE_AUTO_UPDATE" "COPILOT_AUTO_UPDATE" "DISABLE_AUTOUPDATER"
     "OPENCODE_DISABLE_AUTOUPDATE" "GEMINI_CLI_DISABLE_AUTO_UPDATE" "PI_OFFLINE"
+    "SETUP_DELEGATE_AUTONOMOUS"
   ];
   variables = lib.filterAttrs (key: _: builtins.elem key keys) sessionVariables;
   # Non-login commands do not source .zprofile. Keep SSH protocol output

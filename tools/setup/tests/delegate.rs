@@ -158,9 +158,14 @@ exit "${CHILD_EXIT:-0}"
 #[test]
 fn explicit_session_policy_only_adds_supported_flags() {
     for (client, flag) in [
+        ("codex", "--dangerously-bypass-approvals-and-sandbox"),
+        ("claude", "bypassPermissions"),
         ("gemini", "--approval-mode=yolo"),
         ("opencode", "--auto"),
-        ("antigravity", "--effort"),
+        ("copilot", "--allow-all"),
+        ("antigravity", "--dangerously-skip-permissions"),
+        ("devin", "dangerous"),
+        ("grok", "--always-approve"),
     ] {
         for value in ["0", "true", "1"] {
             let plan = Command::new(env!("CARGO_BIN_EXE_setup"))
@@ -170,12 +175,42 @@ fn explicit_session_policy_only_adds_supported_flags() {
                 .unwrap();
             assert!(plan.status.success());
             let printed = String::from_utf8(plan.stdout).unwrap();
-            assert_eq!(printed.contains(flag), value == "1");
-            if client == "antigravity" && value == "1" {
-                assert!(printed.contains("\"high\""));
+            assert_eq!(
+                printed.contains(flag),
+                value == "1",
+                "{client} {value}: {printed}"
+            );
+            if value == "1" {
+                match client {
+                    "gemini" => assert!(printed.contains("--skip-trust")),
+                    "antigravity" => assert!(printed.contains("\"max\"")),
+                    "codex" => assert!(printed.contains("--subagents")),
+                    _ => {}
+                }
             }
         }
     }
+    // Kimi prompt mode forbids --auto/--yolo flags and inherits config permission mode.
+    for value in ["0", "1"] {
+        let plan = Command::new(env!("CARGO_BIN_EXE_setup"))
+            .env("SETUP_DELEGATE_AUTONOMOUS", value)
+            .args(["agents", "delegate", "kimi", "--cwd", "."])
+            .output()
+            .unwrap();
+        let printed = String::from_utf8(plan.stdout).unwrap();
+        assert!(
+            !printed.contains("--auto") && !printed.contains("--yolo"),
+            "{printed}"
+        );
+    }
+    // Read-only dispatch never adds the bypass flags.
+    let plan = Command::new(env!("CARGO_BIN_EXE_setup"))
+        .env("SETUP_DELEGATE_AUTONOMOUS", "1")
+        .args(["agents", "delegate", "codex", "--cwd", ".", "--read-only"])
+        .output()
+        .unwrap();
+    let printed = String::from_utf8(plan.stdout).unwrap();
+    assert!(printed.contains("read-only") && !printed.contains("bypass-approvals"));
 }
 
 #[test]

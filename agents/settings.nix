@@ -13,10 +13,11 @@ let
   validServer = name: server:
     match "[A-Za-z0-9_-]+" name != null && isAttrs server &&
     (if server ? command then
-      only [ "command" "args" "envVars" ] server &&
+      only [ "command" "args" "envVars" "protocol" ] server &&
       isString server.command && server.command != "" &&
       isList (server.args or [ ]) && all isString (server.args or [ ]) &&
-      isList (server.envVars or [ ]) && all variable (server.envVars or [ ])
+      isList (server.envVars or [ ]) && all variable (server.envVars or [ ]) &&
+      elem (server.protocol or "auto") [ "legacy" "auto" "2026-07-28" ]
     else
       only [ "url" "bearerTokenEnvVar" "cliAuth" ] server && isString (server.url or null) &&
       match "(https://[A-Za-z0-9._-]+|http://(localhost|127[.]0[.]0[.]1))(:[0-9]+)?(/[^[:space:]?#]*)?" server.url != null &&
