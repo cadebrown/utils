@@ -27,6 +27,21 @@ just agents doctor --home "$demo"
 
 Expect the handoff skill and reviewer role. The inspector uses the real command search path and the temporary home. It cannot establish that a tool is signed in or that a plugin is running. A warning about multiple commands means shells may resolve different installations.
 
+## Set Codex worker capacity and idle delay
+
+A session can need many workers for a short burst. In a full workstation profile, set the worker limit and the unload delay independently.
+
+```nix
+agentOptions = {
+  codexMaxConcurrentThreadsPerSession = 48;
+  codexThreadUnloadDelaySecs = 90;
+};
+```
+
+The first option sets `agents.max_concurrent_threads_per_session` to a positive integer. By default, trusted profiles select 1,024 and other profiles leave the choice to Codex. The second sets `thread_unload_delay_secs` at the root of `config.toml`. Omit it to use the client default, or set it to zero for immediate unloading once eligible.
+
+[Codex starts the timer](https://developers.openai.com/codex/config-reference/) when a thread is idle and its owner has released it. A parent conversation can keep a finished worker and its MCP connections open. The delay cannot force an attached worker to exit. Check the generated TOML with `setup agents diff`. Remove both options to restore the profile defaults.
+
 ## What reaches a client
 
 | Stage | Example | Inspect |

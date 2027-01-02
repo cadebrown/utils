@@ -14,6 +14,8 @@
   redactHistory ? true,
   codexModel ? null,
   codexContext ? null,
+  codexMaxConcurrentThreadsPerSession ? (if trusted then 1024 else null),
+  codexThreadUnloadDelaySecs ? null,
   claudeModel ? null,
   claudeContext ? null,
   piProvider ? null,
@@ -55,6 +57,10 @@ assert builtins.isAttrs codexDesktop && lib.all (key: builtins.elem key [
   "ambient-suggestions-enabled" "appshotAlwaysSendToMini" "toys-audio-visualizer-enabled"
 ]) (builtins.attrNames codexDesktop);
 assert lib.all validName [ codexModel claudeModel piProvider ];
+assert codexMaxConcurrentThreadsPerSession == null ||
+  (builtins.isInt codexMaxConcurrentThreadsPerSession && codexMaxConcurrentThreadsPerSession > 0);
+assert codexThreadUnloadDelaySecs == null ||
+  (builtins.isInt codexThreadUnloadDelaySecs && codexThreadUnloadDelaySecs >= 0);
 assert contextFor codexModel codexContext && contextFor claudeModel claudeContext;
 assert piProvider != null -> codexModel != null;
 assert builtins.isString extraContext;
@@ -107,12 +113,15 @@ assert builtins.isString extraContext;
       agents = {
         enabled = true;
         default_subagent_reasoning_effort = effort;
-      } // lib.optionalAttrs trusted {
-        max_concurrent_threads_per_session = 1024;
-        max_depth = 16;
-      };
+      } // lib.optionalAttrs trusted { max_depth = 16; }
+        // lib.optionalAttrs (codexMaxConcurrentThreadsPerSession != null) {
+          max_concurrent_threads_per_session = codexMaxConcurrentThreadsPerSession;
+        };
     } // lib.optionalAttrs (codexModel != null) { model = codexModel; }
       // lib.optionalAttrs (codexContext != null) { model_context_window = codexContext; }
+      // lib.optionalAttrs (codexThreadUnloadDelaySecs != null) {
+        thread_unload_delay_secs = codexThreadUnloadDelaySecs;
+      }
       // lib.optionalAttrs withPlugins { plugins = pluginPolicy.codexSettings; }
       // lib.optionalAttrs localHistory {
         history.persistence = "save-all";
